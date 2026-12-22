@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: minisoc-ci-${{ github.ref }}
+  group: minisoc-phase2-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
