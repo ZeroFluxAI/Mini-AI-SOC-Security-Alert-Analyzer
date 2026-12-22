@@ -1,7 +1,7 @@
 """Deterministic, evidence-linked starter detections (no AI in the decision path)."""
 from collections import defaultdict
 from datetime import timedelta
-from uuid import UUID, uuid4
+from uuid import UUID, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel, Field
 
@@ -52,7 +52,13 @@ class FailedAuthenticationBurstRule:
                     left += 1
                 window_events = ordered[left:right + 1]
                 if len(window_events) >= self.threshold:
+                    evidence_ids = [item.event_id for item in window_events]
+                    stable_id = uuid5(
+                        NAMESPACE_URL,
+                        f"{self.rule_id}:{key}:" + ":".join(str(item) for item in evidence_ids),
+                    )
                     alerts.append(Alert(
+                        alert_id=stable_id,
                         rule_id=self.rule_id,
                         title=self.title,
                         severity=Severity.HIGH,
