@@ -34,6 +34,13 @@ class HostTelemetryPayload(BaseModel):
             raise ValueError("host and event_code must not be blank")
         return value
 
+    @field_validator("message")
+    @classmethod
+    def reject_nul_message(cls, value: str) -> str:
+        if "\\x00" in value:
+            raise ValueError("host telemetry message contains a NUL byte")
+        return value
+
     @field_validator("observed_at")
     @classmethod
     def require_timezone(cls, value: datetime) -> datetime:
