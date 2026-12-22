@@ -233,6 +233,10 @@ def test_maximum_batch_ingests_250_flows_without_loss_or_asset_churn():
         observed = [asset for asset in assets if "10.20.5.10" in asset["ip_addresses"]]
         assert len(observed) == 1
         assert observed[0]["version"] == 1
+        metrics = client.get("/metrics", headers=HEADERS["admin"])
+        assert metrics.status_code == 200
+        assert "minisoc_ot_flows_total 250" in metrics.text
+        assert 'minisoc_ot_flows{protocol="modbus-tcp"} 250' in metrics.text
 
 
 def test_ot_flow_backup_restore_preserves_flows_and_audit_integrity(tmp_path):
