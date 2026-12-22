@@ -37,11 +37,18 @@ This is a normalized HTTP ingestion contract, not an installed Windows Event Log
     $body = @{ message = '<34>1 2026-12-22T08:30:00Z linux-01 sshd 123 ID47 - Failed password' } | ConvertTo-Json
     Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8765/api/v1/collectors/syslog' -Headers $headers -ContentType 'application/json' -Body $body
 
+## Optional one-shot forwarder examples
+
+- Linux journald: run agents/linux_journald_forwarder.py on a systemd host with MINISOC_API_URL and MINISOC_API_TOKEN configured. It reads a bounded recent journal window and forwards normalized host records.
+- Windows Security log: run agents/windows_eventlog_forwarder.ps1 from a PowerShell session whose account can read the Security log. It forwards a bounded lookback of selected authentication/audit event IDs.
+
+Both examples use HTTPS for non-loopback endpoints and deterministic event IDs for replay deduplication. They are one-shot examples, not installed services. The PowerShell script has not been executed in a Windows lab in this code-only phase; validate permissions, event field mapping and scheduling in a controlled environment before use.
+
 ## Not yet implemented
 
 - Native UDP/TCP syslog listener and durable queue.
 - Collector enrollment, heartbeat, health and key revocation.
-- Windows Event Log, journald and endpoint telemetry adapters.
+- Managed Windows/Linux service installation and endpoint telemetry agents beyond the supplied one-shot forwarders.
 - Collector-to-site mapping and per-site authorization.
 - Backpressure, retry, dead-letter handling and load testing.
 
