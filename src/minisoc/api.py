@@ -72,6 +72,14 @@ def create_app(
             "authentication_configured": application.state.authenticator.configured,
         }
 
+    @application.get("/api/v1/me")
+    def get_current_principal(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, str]:
+        principal = _principal(request, x_soc_token)
+        return {"subject": principal.subject, "role": principal.role.value}
+
     @application.post("/api/v1/events", status_code=status.HTTP_202_ACCEPTED)
     def ingest_event(
         event: SecurityEvent,
