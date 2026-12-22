@@ -60,7 +60,7 @@ Flow IDs are idempotent. Flow evidence, normalized security events, optional ale
 
 The platform passively enriches the endpoint associated with the recognized industrial service port. It preserves analyst-managed asset identity, environment, ownership and criticality. Newly discovered endpoints are explicitly tagged classification-unverified and criticality-unassessed; the default medium criticality is not an assessment. Validate asset identity and business criticality against approved engineering records.
 
-Rule MINISOC-OT-001 creates a high-severity review alert when known industrial-protocol metadata crosses two different sensor-supplied zones. This is not proof of malicious or unauthorized traffic. Analysts must compare the observed path with approved conduits and change records. No automatic containment or control action follows.
+Rule MINISOC-OT-001 creates a medium-severity review alert when known industrial-protocol metadata crosses two different sensor-supplied zones. This is not proof of malicious or unauthorized traffic. Analysts must compare the observed path with approved conduits and change records. No automatic containment or control action follows.
 
 Zone topology is only as accurate as the sensor's source/destination zone labels. Unknown-protocol flows remain visible in topology when both zones are supplied, but they do not create an OT protocol alert or auto-discovered OT asset.
 
