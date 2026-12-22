@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from minisoc.backup import create_verified_backup
+from minisoc.backup import create_verified_backup, restore_verified_backup
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
 
@@ -29,3 +29,22 @@ def test_verified_backup_preserves_events_and_audit_chain(tmp_path):
 def test_verified_backup_rejects_missing_database(tmp_path):
     with pytest.raises(FileNotFoundError, match="does not exist"):
         create_verified_backup(tmp_path / "missing.db", tmp_path / "backups")
+
+
+def test_verified_restore_creates_new_database_without_overwriting(tmp_path):
+    database = tmp_path / "source.db"
+    store = EventStore(database)
+    store.add(SecurityEvent(
+        source="restore-agent", source_type="test", event_type="host.event",
+        observed_at=datetime.now(UTC),
+    ))
+    store.record_audit("admin-1", "restore.test", "test", "one", {})
+    backup = create_verified_backup(database, tmp_path / "backups")
+
+    destination = restore_verified_backup(backup, tmp_path / "restored" / "restored.db")
+    restored = EventStore(destination)
+    assert len(restored.list_events()) == 1
+    assert restored.verify_audit_chain().valid is True
+
+    with pytest.raises(FileExistsError, match="already contains data"):
+        restore_verified_backup(backup, destination)
