@@ -14,7 +14,7 @@ from minisoc.auth import (
     Role,
 )
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
-from minisoc.collector_registry import CollectorCreate, CollectorRegistry
+from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
@@ -458,14 +458,14 @@ def create_app(
         return request.app.state.store.list_audit(limit, entity_type, entity_id)
 
     @application.post(
-        "/api/v1/collectors", response_model=__import__("minisoc.collector_registry", fromlist=["CollectorEnrollment"]).CollectorEnrollment,
+        "/api/v1/collectors", response_model=CollectorEnrollment,
         status_code=status.HTTP_201_CREATED,
     )
     def enroll_collector(
         payload: CollectorCreate,
         request: Request,
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ):
+    ) -> CollectorEnrollment:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ADMIN)
         enrollment = request.app.state.collectors.enroll(payload)
@@ -481,7 +481,7 @@ def create_app(
         request: Request,
         limit: int = Query(default=200, ge=1, le=1000),
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ):
+    ) -> list[CollectorRecord]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ADMIN)
         return request.app.state.collectors.list_collectors(limit)
@@ -491,7 +491,7 @@ def create_app(
         collector_id: UUID,
         request: Request,
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ):
+    ) -> CollectorRecord:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ADMIN)
         record = request.app.state.collectors.revoke(collector_id)
