@@ -6,6 +6,7 @@ field modifiers. It never evaluates Python or arbitrary Sigma condition expressi
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 
 import yaml
@@ -60,7 +61,7 @@ class SigmaRule(BaseModel):
     level: Severity = Severity.MEDIUM
     logsource: dict[str, str] = Field(default_factory=dict)
     selections: dict[str, dict[str, Any]]
-    condition: str
+    condition: str = Field(max_length=512)
     tags: list[str] = Field(default_factory=list, max_length=128)
 
     @field_validator("rule_id", "title")
@@ -189,20 +190,20 @@ class SigmaRuleParser:
 
 
 class SigmaRuleEngine:
-    """Evaluate the supported Sigma subset without dynamic code execution."""
+    """Evaluate a bounded Sigma condition grammar without dynamic code execution."""
 
     def evaluate(self, rule: SigmaRule, events: list[SecurityEvent]) -> list[SigmaMatch]:
-        names = self._selected_names(rule)
+        condition_tree = self._parse_condition(rule)
+        names = self._condition_names(condition_tree)
         matches: list[SigmaMatch] = []
         for event in events:
             if not self._logsource_matches(rule.logsource, event):
                 continue
-            results = [
-                self._selection_matches(rule.selections[name], event) for name in names
-            ]
-            condition = rule.condition.casefold()
-            matched = all(results) if condition.startswith("all of ") else any(results)
-            if matched:
+            results = {
+                name: self._selection_matches(rule.selections[name], event)
+                for name in names
+            }
+            if self._evaluate_condition(condition_tree, results):
                 matches.append(SigmaMatch(
                     rule_id=rule.rule_id,
                     title=rule.title,
@@ -213,23 +214,132 @@ class SigmaRuleEngine:
         return matches
 
     @staticmethod
-    def _selected_names(rule: SigmaRule) -> list[str]:
-        condition = rule.condition
-        if condition in rule.selections:
-            return [condition]
-        if condition == "1 of them":
-            return list(rule.selections)
-        if condition == "all of them":
-            return list(rule.selections)
-        if condition.startswith("1 of ") or condition.startswith("all of "):
-            pattern = condition.split(" of ", 1)[1]
-            if not pattern.endswith("*"):
-                raise ValueError("Sigma wildcard conditions must end with '*'")
-            prefix = pattern[:-1]
-            names = [name for name in rule.selections if name.startswith(prefix)]
-            if names:
-                return names
-        raise ValueError("unsupported Sigma condition; use selection, 1 of them or all of <prefix>*")
+    def _tokenize_condition(condition: str) -> list[str]:
+        pattern = re.compile(r"\\s*(\\(|\\)|[0-9]+|[A-Za-z_][A-Za-z0-9_.-]*\\*?)")
+        tokens: list[str] = []
+        position = 0
+        while position < len(condition):
+            match = pattern.match(condition, position)
+            if match is None:
+                raise ValueError("unsupported Sigma condition syntax")
+            tokens.append(match.group(1))
+            position = match.end()
+            if len(tokens) > 128:
+                raise ValueError("Sigma condition contains too many tokens")
+        if not tokens:
+            raise ValueError("Sigma condition must not be empty")
+        return tokens
+
+    @classmethod
+    def _parse_condition(cls, rule: SigmaRule) -> tuple:
+        tokens = cls._tokenize_condition(rule.condition)
+        position = 0
+
+        def peek() -> str | None:
+            return tokens[position] if position < len(tokens) else None
+
+        def take() -> str:
+            nonlocal position
+            if position >= len(tokens):
+                raise ValueError("incomplete Sigma condition")
+            token = tokens[position]
+            position += 1
+            return token
+
+        def parse_primary() -> tuple:
+            token = take()
+            folded = token.casefold()
+            if token == "(":
+                expression = parse_or()
+                if take() != ")":
+                    raise ValueError("unbalanced Sigma condition parentheses")
+                return expression
+            if folded == "all" or token.isdigit():
+                if take().casefold() != "of":
+                    raise ValueError("expected 'of' in Sigma threshold condition")
+                pattern = take()
+                if pattern.casefold() == "them":
+                    selected = list(rule.selections)
+                elif pattern.endswith("*"):
+                    prefix = pattern[:-1]
+                    selected = [
+                        name for name in rule.selections if name.startswith(prefix)
+                    ]
+                elif pattern in rule.selections:
+                    selected = [pattern]
+                else:
+                    selected = []
+                if not selected:
+                    raise ValueError("Sigma condition references no known selections")
+                required = len(selected) if folded == "all" else int(token)
+                if required < 1 or required > len(selected):
+                    raise ValueError("Sigma threshold exceeds the number of selections")
+                return ("threshold", required, tuple(selected))
+            if token not in rule.selections:
+                raise ValueError(f"unknown Sigma selection in condition: {token}")
+            return ("selection", token)
+
+        def parse_unary() -> tuple:
+            if (peek() or "").casefold() == "not":
+                take()
+                return ("not", parse_unary())
+            return parse_primary()
+
+        def parse_and() -> tuple:
+            expression = parse_unary()
+            while (peek() or "").casefold() == "and":
+                take()
+                expression = ("and", expression, parse_unary())
+            return expression
+
+        def parse_or() -> tuple:
+            expression = parse_and()
+            while (peek() or "").casefold() == "or":
+                take()
+                expression = ("or", expression, parse_and())
+            return expression
+
+        tree = parse_or()
+        if position != len(tokens):
+            raise ValueError("unsupported trailing Sigma condition tokens")
+        return tree
+
+    @classmethod
+    def _selected_names(cls, rule: SigmaRule) -> list[str]:
+        return sorted(cls._condition_names(cls._parse_condition(rule)))
+
+    @staticmethod
+    def _condition_names(tree: tuple) -> set[str]:
+        kind = tree[0]
+        if kind == "selection":
+            return {tree[1]}
+        if kind == "threshold":
+            return set(tree[2])
+        if kind == "not":
+            return SigmaRuleEngine._condition_names(tree[1])
+        return (
+            SigmaRuleEngine._condition_names(tree[1])
+            | SigmaRuleEngine._condition_names(tree[2])
+        )
+
+    @staticmethod
+    def _evaluate_condition(tree: tuple, results: dict[str, bool]) -> bool:
+        kind = tree[0]
+        if kind == "selection":
+            return results[tree[1]]
+        if kind == "threshold":
+            return sum(results[name] for name in tree[2]) >= tree[1]
+        if kind == "not":
+            return not SigmaRuleEngine._evaluate_condition(tree[1], results)
+        if kind == "and":
+            return (
+                SigmaRuleEngine._evaluate_condition(tree[1], results)
+                and SigmaRuleEngine._evaluate_condition(tree[2], results)
+            )
+        return (
+            SigmaRuleEngine._evaluate_condition(tree[1], results)
+            or SigmaRuleEngine._evaluate_condition(tree[2], results)
+        )
 
     @staticmethod
     def _logsource_matches(logsource: dict[str, str], event: SecurityEvent) -> bool:
