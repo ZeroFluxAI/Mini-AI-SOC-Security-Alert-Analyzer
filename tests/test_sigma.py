@@ -189,3 +189,9 @@ def test_sigma_rule_registry_rejects_stale_updates():
     assert store.set_sigma_rule_enabled(
         rule.rule_id, SigmaRuleStateUpdate(enabled=True, expected_version=1), "analyst-1"
     ) is None
+
+
+def test_sigma_parser_rejects_multiple_field_modifiers():
+    malformed = RULE.replace("message|contains", "message|endswith|contains")
+    with pytest.raises(ValueError, match="only one Sigma field modifier"):
+        SigmaRuleParser().parse(malformed)
