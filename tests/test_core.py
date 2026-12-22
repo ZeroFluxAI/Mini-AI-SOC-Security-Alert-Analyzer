@@ -13,7 +13,7 @@ ADMIN = "a" * 32
 VIEWER = "v" * 32
 COLLECTOR = "c" * 32
 ANALYST = "n" * 32
-TOKENS = {ADMIN: "admin", VIEWER: "viewer", COLLECTOR: "collector", ANALYST: "analyst"}
+TOKENS = {ADMIN: "admin", VIEWER: "viewer", COLLECTOR: "collector:unit-test", ANALYST: "analyst"}
 ADMIN_HEADERS = {"X-SOC-Token": ADMIN}
 VIEWER_HEADERS = {"X-SOC-Token": VIEWER}
 COLLECTOR_HEADERS = {"X-SOC-Token": COLLECTOR}
@@ -199,3 +199,15 @@ def test_api_key_minimum_length_is_enforced():
 
     with pytest.raises(ValueError, match="at least 24 characters"):
         ApiKeyAuthenticator({"short": "admin"})
+
+
+
+def test_collector_cannot_spoof_source_or_read_global_events():
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        event = make_event().model_copy(update={"source": "other-collector"})
+        response = client.post(
+            "/api/v1/events", json=event.model_dump(mode="json"),
+            headers=COLLECTOR_HEADERS,
+        )
+        assert response.status_code == 403
+        assert client.get("/api/v1/events", headers=COLLECTOR_HEADERS).status_code == 403
