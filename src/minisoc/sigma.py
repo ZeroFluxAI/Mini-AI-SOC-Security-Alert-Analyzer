@@ -149,22 +149,37 @@ class SigmaRuleParser:
             for field, expected in selection.items():
                 if not isinstance(field, str) or not field.strip():
                     raise ValueError("selection field names must be non-empty strings")
-                if field.count("|") > 1:
-                    raise ValueError("only one Sigma field modifier is supported")
-                modifier = field.rsplit("|", 1)[-1] if "|" in field else ""
-                if modifier and modifier not in {
-                    "contains", "startswith", "endswith", "cidr", "exists", "all"
-                }:
-                    raise ValueError(f"unsupported Sigma field modifier: {modifier}")
+                modifiers = field.split("|")[1:]
+                if len(modifiers) > 2 or any(
+                    modifier not in {
+                        "contains", "startswith", "endswith", "cidr", "exists", "all"
+                    }
+                    for modifier in modifiers
+                ):
+                    raise ValueError("unsupported Sigma field modifier combination")
+                base_modifiers = [modifier for modifier in modifiers if modifier != "all"]
+                if len(base_modifiers) > 1 or (
+                    "all" in modifiers and base_modifiers == ["exists"]
+                ):
+                    raise ValueError("unsupported Sigma field modifier combination")
+                modifier = base_modifiers[0] if base_modifiers else ""
                 values = expected if isinstance(expected, list) else [expected]
                 if not values or any(
                     value is None or isinstance(value, (dict, list)) for value in values
                 ):
                     raise ValueError("selection values must be non-null scalar values")
-                if modifier == "exists" and any(not isinstance(value, bool) for value in values):
-                    raise ValueError("exists modifier values must be booleans")
-                if modifier == "cidr" and any(not isinstance(value, str) for value in values):
-                    raise ValueError("cidr modifier values must be strings")
+                if modifier == "exists" and (
+                    len(values) != 1 or not isinstance(values[0], bool)
+                ):
+                    raise ValueError("exists modifier requires one boolean value")
+                if modifier == "cidr":
+                    if any(not isinstance(value, str) for value in values):
+                        raise ValueError("cidr modifier values must be strings")
+                    try:
+                        for value in values:
+                            ipaddress.ip_network(value, strict=False)
+                    except ValueError as exc:
+                        raise ValueError("cidr modifier contains an invalid network") from exc
         logsource = raw.get("logsource", {})
         if not isinstance(logsource, dict) or any(
             not isinstance(key, str) or not isinstance(value, str)
@@ -379,14 +394,22 @@ class SigmaRuleEngine:
     @classmethod
     def _selection_matches(cls, selection: dict[str, Any], event: SecurityEvent) -> bool:
         for expression, expected in selection.items():
-            field, _, modifier = expression.partition("|")
+            parts = expression.split("|")
+            field = parts[0]
+            modifiers = parts[1:]
+            require_all = "all" in modifiers
+            base_modifier = next(
+                (modifier for modifier in modifiers if modifier != "all"), ""
+            )
             actual = cls._field_value(field, event)
             values = expected if isinstance(expected, list) else [expected]
-            if modifier == "all":
-                matched = all(cls._value_matches(actual, value, "") for value in values)
+            if require_all:
+                matched = all(
+                    cls._value_matches(actual, value, base_modifier) for value in values
+                )
             else:
                 matched = any(
-                    cls._value_matches(actual, value, modifier) for value in values
+                    cls._value_matches(actual, value, base_modifier) for value in values
                 )
             if not matched:
                 return False
