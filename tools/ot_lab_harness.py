@@ -64,6 +64,7 @@ def run_validation(records: int = 1000, batch_size: int = 100, sensor_format: st
     with TestClient(create_app(store, TOKENS)) as client:
         headers = {"X-SOC-Token": COLLECTOR}
         # Normal operation: measure real API route and persistence path.
+        measurement_started = time.perf_counter()
         for offset in range(0, len(online_batch), batch_size):
             batch = online_batch[offset:offset + batch_size]
             start = time.perf_counter()
@@ -72,6 +73,7 @@ def run_validation(records: int = 1000, batch_size: int = 100, sensor_format: st
             latencies.append((time.perf_counter() - start) * 1000)
             response.raise_for_status()
             accepted += response.json()["accepted"]
+        measured_seconds = max(time.perf_counter() - measurement_started, 1e-9)
 
         # Simulated sensor/collector outage: records are held, not discarded.
         # Recovery replays the queued records through the same authenticated API.
@@ -115,6 +117,8 @@ def run_validation(records: int = 1000, batch_size: int = 100, sensor_format: st
         "persisted_records": persisted,
         "unexplained_loss": loss,
         "measured_batches": len(latencies),
+        "measured_ingest_records_per_second": round(accepted / measured_seconds, 2),
+        "measured_ingest_seconds": round(measured_seconds, 4),
         "batch_latency_ms_p50": round(statistics.median(latencies), 3) if latencies else 0,
         "batch_latency_ms_p95": round(sorted(latencies)[max(0, int(len(latencies) * .95) - 1)], 3)
             if latencies else 0,
