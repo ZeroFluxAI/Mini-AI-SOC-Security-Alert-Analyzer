@@ -576,11 +576,14 @@ class EventStore:
         payload = asset.model_dump(mode="json")
         with self._lock, closing(self._connect()) as conn, conn:
             cursor = conn.execute(
-                "INSERT OR IGNORE INTO assets VALUES (?, ?, ?, ?, ?, ?)",
+                """INSERT OR IGNORE INTO assets
+                   (asset_id, name, hostname, environment, criticality, payload, version, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     str(asset.asset_id), asset.name, asset.hostname,
                     asset.environment, asset.criticality,
                     json.dumps(payload, separators=(",", ":"), sort_keys=True),
+                    asset.version, asset.updated_at.isoformat(),
                 ),
             )
             return cursor.rowcount == 1
