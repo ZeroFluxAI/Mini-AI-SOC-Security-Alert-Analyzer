@@ -4,26 +4,35 @@ A local-first defensive security operations platform for small IT environments, 
 
 **Product boundary:** Mini SOC handles telemetry ingestion, inventory, detections, investigations and reporting. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
 
-## What exists today
+## Current capabilities
 
-### API foundation
+### Event and asset foundation
 - FastAPI service with validated, versioned event ingestion and bounded event queries.
-- SQLite single-node event persistence with idempotent event IDs.
+- SQLite single-node persistence with idempotent event IDs and consistent backup support.
 - Small-environment asset inventory with IT/OT classification, criticality, hostname and IP metadata.
 - Deterministic failed-authentication burst detection with supporting event IDs.
-- Health endpoint and isolated test app/store factory.
+
+### Phase 2 operational workflows in development
+- API-key authentication with viewer, analyst, collector and administrator roles.
+- Collector keys can be bound to a named source identity; collectors can ingest but cannot browse the global event store or admin audit.
+- Persistent alerts with acknowledgement, suppression and closure states, version checks and audit records.
+- Persistent incident creation, assignment, investigation lifecycle and optimistic concurrency.
+- RFC5424/RFC3164 syslog message parser and authenticated syslog ingestion endpoint.
+
+These are API foundations, not yet a complete user-management platform or a live syslog daemon. There is no browser login, password store, SSO, tenant/site isolation, automatic collector enrollment, or built-in TLS termination.
 
 ### Existing CSV analyst prototype
-The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has been hardened, detection rules now exclude invalid timestamps and only count failed web requests, CSV exports neutralize formula-leading cells, and the optional Ollama advisory is loopback-only and evidence-bounded.
+The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has bounded file/row limits, invalid timestamp handling, deterministic starter rules, evidence-linked findings and safer exports. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
-The Streamlit prototype still uses session-state triage and is not yet a persistent multi-user SOC console. It must not be described as real-time monitoring.
+The Streamlit prototype still uses session-state triage and is not yet a persistent multi-user SOC console. It does not collect live endpoint/network telemetry.
 
 ## Safety and deployment boundary
-- OT asset records are descriptive only. No PLC writes, active OT scans, or control actions are implemented.
+- OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
 - Deterministic rules are authoritative; optional AI text is advisory and must be analyst-validated.
-- The current API has **no authentication or authorization**. Bind it to loopback for local development only; do not expose it to a LAN or the internet.
+- Protected API routes fail closed when no API keys are configured. Configure `MINISOC_API_TOKENS` before use.
+- The API does not provide TLS. Keep it bound to loopback or place it behind a correctly configured TLS reverse proxy and network firewall.
 - SQLite is for local single-node use. Shared/multi-site deployments require a separately tested PostgreSQL profile.
-- Do not upload customer logs, secrets, model weights or environment files to source control.
+- Do not upload customer logs, secrets, API keys or environment files to source control.
 
 ## Development
 
@@ -38,11 +47,14 @@ pytest
 ruff check src tests
 ```
 
-Run the local development API:
+Generate separate random keys for administrators, analysts, viewers and collectors. Example PowerShell setup (replace values with independently generated secrets):
 
-```bash
+```powershell
+$env:MINISOC_API_TOKENS = "REPLACE_WITH_32_PLUS_CHAR_ADMIN_KEY=admin:local-admin,REPLACE_WITH_32_PLUS_CHAR_ANALYST_KEY=analyst:analyst-01,REPLACE_WITH_32_PLUS_CHAR_VIEWER_KEY=viewer:read-only,REPLACE_WITH_32_PLUS_CHAR_COLLECTOR_KEY=collector:edge-gateway-01"
 uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 ```
+
+Send the key in the `X-SOC-Token` header. Keys are loaded at process startup; rotate by updating the environment and restarting the service. See [security configuration](docs/SECURITY.md) and [collector guide](docs/COLLECTORS.md).
 
 Run the legacy CSV dashboard from its own directory:
 
@@ -53,6 +65,6 @@ python -m streamlit run app.py
 
 ## Delivery status
 
-**Phase 1 local foundation is complete.** The GitHub Actions matrix passed on Python 3.11, 3.12 and 3.13, including API, CSV pipeline, local-AI boundary and headless dashboard smoke tests. This is a development foundation, not a production/industrial deployment certification: authentication, live collectors, persistent incident workflows and live environment validation remain future work.
+**Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 implementation is underway on `feature/phase-2-operational-soc`; it is not yet declared complete. Live customer/industrial environment testing is not included in code-only verification.
 
-See [Phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
+See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
