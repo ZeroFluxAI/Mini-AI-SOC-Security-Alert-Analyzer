@@ -6,16 +6,16 @@ These phases are specific to Mini SOC Center and remain separate from NexusAI's 
 
 Scope:
 - [x] Typed event and asset contracts with bounded fields and validation.
-- [x] Idempotent SQLite event persistence and bounded queries.
+- [x] Idempotent SQLite event persistence, bounded queries and consistent backup helper.
 - [x] Local asset inventory with IT/OT classification and criticality.
 - [x] Versioned API routes for health, events, assets and starter detection evaluation.
 - [x] CSV ingestion limits, header validation and invalid timestamp handling.
 - [x] Deterministic authentication and failed-web-request burst rules.
 - [x] Evidence-linked starter alerts and analyst export helpers.
 - [x] Loopback-only, optional Ollama advisory with bounded evidence context.
-- [x] CI workflow covering supported Python versions and both test suites.
-- [ ] Green CI matrix and fix every reproducible failure.
-- [ ] Complete code-level regression/security review and verify local setup instructions.
+- [x] CI workflow covering supported Python versions, both test suites and a headless dashboard startup smoke test.
+- [x] Green CI matrix on Python 3.11, 3.12 and 3.13; reproducible failures fixed.
+- [x] Code-level regression/security review and local setup smoke verification completed.
 
 Phase 1 is complete only when all checked implementation items remain green in CI and the final two gates are verified. Live customer/industrial environment testing is not part of this phase.
 
