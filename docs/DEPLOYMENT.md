@@ -21,11 +21,33 @@ Generate high-entropy keys outside the repository:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Configure separate keys for admin, analyst, viewer and each collector. For rotation, add a newly generated key with the same role and subject, restart the API, move the client/collector to the new key, then remove the old key and restart again. This permits a short overlap without changing audit identity. The environment variable format is:
+Configure static keys for at least an administrator and analyst, plus optional viewer accounts. The environment variable format is:
 
 `MINISOC_API_TOKENS=KEY=role:subject,KEY=role:subject`
 
-Supported roles are `admin`, `analyst`, `viewer` and `collector`. Use your operating-system secret store or a protected service environment to inject the values. Do not commit keys or store them in source files. Restart the API after changing keys; the current implementation loads keys at startup.
+Supported roles are `admin`, `analyst`, `viewer` and `collector`. Use your operating-system secret store or a protected service environment to inject static keys. Do not commit keys or store them in source files. Static keys are loaded at API startup.
+
+### Managed collector enrollment
+
+Use an administrator key to create a managed collector. The API returns its high-entropy token once; store it in the collector host's protected secret store. Only the token digest is persisted.
+
+```bash
+curl -X POST http://127.0.0.1:8765/api/v1/collectors \
+  -H "X-SOC-Token: $MINISOC_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"linux-edge-01","site":"plant-a"}'
+```
+
+Use the returned token as `MINISOC_API_TOKEN` for the forwarder. Collector credentials are restricted to telemetry ingestion and heartbeat; they cannot read events, assets, incidents or audit data. The authenticated heartbeat updates `last_seen_at`.
+
+Rotate a collector token without changing its identity:
+
+```bash
+curl -X POST "http://127.0.0.1:8765/api/v1/collectors/COLLECTOR_UUID/rotate" \
+  -H "X-SOC-Token: $MINISOC_ADMIN_TOKEN"
+```
+
+The new token is returned once and the previous token stops authenticating immediately. Revoke access with `DELETE /api/v1/collectors/COLLECTOR_UUID`. Enrollment, rotation and revocation are audit logged. Protect the admin key and the one-time returned collector secret.
 
 ## 3. Start the API
 
@@ -52,7 +74,7 @@ Enter the API URL and an analyst or viewer key. Viewer keys can read records but
 - Linux: set `MINISOC_API_URL` and `MINISOC_API_TOKEN`, then run `python agents/linux_journald_forwarder.py`.
 - Windows: set the same environment variables and run `agents/windows_eventlog_forwarder.ps1` from a PowerShell session allowed to read the Security event log.
 
-Use a collector-role key with a unique subject for each host. Remote collector URLs must use HTTPS. The sample scripts are one-shot forwarders; scheduling, managed service installation, heartbeats and durable retry queues are not included. The Windows script has not been lab-executed in this code-only phase.
+Use a collector-role key with a unique subject for each host. Remote collector URLs must use HTTPS. The sample scripts remain one-shot forwarders; managed service installation and durable offline retry queues are not included. Collector heartbeats are available through the authenticated API. The Windows script has not been lab-executed in this code-only phase.
 
 ## 6. Backup and restore
 
