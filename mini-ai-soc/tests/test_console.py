@@ -169,3 +169,44 @@ def test_analyst_console_enables_and_submits_asset_write_action():
         for method, url, payload in calls
     )
     assert any("Registered asset asset-created-001" in item.value for item in app.success)
+
+
+def test_console_loads_passive_ot_flows_and_zone_topology():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    requested = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        requested.append(url)
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "viewer-ot", "role": "viewer"}
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("v" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+
+    assert not app.exception
+    assert any(url.endswith("/api/v1/ot/flows?limit=500") for url in requested)
+    assert any(url.endswith("/api/v1/ot/topology?limit=1000") for url in requested)
+    assert any("criticality-unassessed" in item.value for item in app.warning)
