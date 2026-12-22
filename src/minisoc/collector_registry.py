@@ -119,6 +119,22 @@ class CollectorRegistry:
             )
         return Principal(subject=match["subject"], role=Role.COLLECTOR)
 
+    def rotate(self, collector_id: UUID) -> CollectorEnrollment | None:
+        """Replace an active collector secret; the previous token stops working immediately."""
+        token = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "UPDATE collectors SET token_hash=? WHERE collector_id=? AND status='active'",
+                (digest, str(collector_id)),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = conn.execute(
+                "SELECT * FROM collectors WHERE collector_id=?", (str(collector_id),)
+            ).fetchone()
+        return CollectorEnrollment(collector=self._record(row), token=token)
+
     def revoke(self, collector_id: UUID) -> CollectorRecord | None:
         with self._lock, closing(self._connect()) as conn, conn:
             cursor = conn.execute(
