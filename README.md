@@ -53,6 +53,6 @@ python -m streamlit run app.py
 
 ## Delivery status
 
-Phase 1 is the local foundation: validated ingestion contracts, bounded CSV pipeline, durable single-node storage, inventory, deterministic starter detections, safe exports, local-only advisory boundary and automated CI. Phase 1 is not declared complete until the CI matrix is green and remaining code-level gaps are resolved.
+**Phase 1 local foundation is complete.** The GitHub Actions matrix passed on Python 3.11, 3.12 and 3.13, including API, CSV pipeline, local-AI boundary and headless dashboard smoke tests. This is a development foundation, not a production/industrial deployment certification: authentication, live collectors, persistent incident workflows and live environment validation remain future work.
 
 See [Phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
