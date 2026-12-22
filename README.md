@@ -25,7 +25,7 @@ The Sigma evaluator intentionally supports a limited, documented condition/modif
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has bounded file/row limits, invalid timestamp handling, deterministic starter rules, evidence-linked findings and safer exports. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
-The Streamlit prototype still uses session-state triage and is not yet a persistent multi-user SOC console. It does not collect live endpoint/network telemetry.
+The original CSV prototype still uses session-state triage. A separate API-backed Streamlit console is available at `mini-ai-soc/console.py`; it reads and updates persistent API records using the authenticated analyst role. Neither UI collects live endpoint/network telemetry by itself.
 
 ## Safety and deployment boundary
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
@@ -68,4 +68,4 @@ python -m streamlit run app.py
 
 **Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 implementation is underway on `feature/phase-2-operational-soc`; it is not yet declared complete. Live customer/industrial environment testing is not included in code-only verification.
 
-See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
+See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md) and [collector guide](docs/COLLECTORS.md).
