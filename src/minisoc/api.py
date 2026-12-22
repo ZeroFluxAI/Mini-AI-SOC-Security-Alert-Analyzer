@@ -50,7 +50,7 @@ def _principal(request: Request, token: str | None) -> Principal:
     collector = request.app.state.collectors.authenticate(token)
     if collector is not None:
         return collector
-    if not authenticator.configured:
+    if not authenticator.configured and not request.app.state.collectors.configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="No API credentials are configured; set MINISOC_API_TOKENS or enroll a collector",
@@ -487,6 +487,25 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ADMIN)
         return request.app.state.collectors.list_collectors(limit)
+
+    @application.post(
+        "/api/v1/collectors/{collector_id}/rotate", response_model=CollectorEnrollment,
+    )
+    def rotate_collector(
+        collector_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> CollectorEnrollment:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        enrollment = request.app.state.collectors.rotate(collector_id)
+        if enrollment is None:
+            raise HTTPException(status_code=404, detail="active collector not found")
+        request.app.state.store.record_audit(
+            principal.subject, "collector.credential_rotated", "collector",
+            str(collector_id), {},
+        )
+        return enrollment
 
     @application.delete("/api/v1/collectors/{collector_id}")
     def revoke_collector(
