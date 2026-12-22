@@ -18,6 +18,9 @@ from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, Col
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
+from minisoc.ot_visibility import (
+    OTFlowBatch, OTFlowRecord, OTIngestResult, identify_protocol, service_endpoint_ip,
+)
 from minisoc.sigma import (
     SigmaRuleEngine,
     SigmaRuleImport,
@@ -237,6 +240,64 @@ def create_app(
             {"inserted": str(inserted), "platform": payload.platform, "host": payload.host},
         )
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
+
+    @application.post("/api/v1/ot/flows", response_model=OTIngestResult,
+                      status_code=status.HTTP_202_ACCEPTED)
+    def ingest_ot_flows(
+        batch: OTFlowBatch,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> OTIngestResult:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
+        accepted = duplicates = discovered_assets = alerts_created = 0
+        protocols: dict[str, int] = {}
+        for flow in batch.observations:
+            protocol = identify_protocol(flow)
+            record = OTFlowRecord(
+                flow=flow, sensor_id=principal.subject, protocol=protocol,
+            )
+            inserted, alert_created = request.app.state.store.ingest_ot_flow(record)
+            if not inserted:
+                duplicates += 1
+                continue
+            accepted += 1
+            protocols[protocol.value] = protocols.get(protocol.value, 0) + 1
+            alerts_created += int(alert_created)
+            if protocol.value != "unknown":
+                service_ip = service_endpoint_ip(flow)
+                service_is_destination = service_ip == flow.destination_ip
+                segment = flow.destination_segment if service_is_destination else flow.source_segment
+                zone = flow.destination_zone if service_is_destination else flow.source_zone
+                _, created = request.app.state.store.upsert_passive_ot_asset(
+                    service_ip, protocol, segment, zone, principal.subject,
+                )
+                discovered_assets += int(created)
+        return OTIngestResult(
+            accepted=accepted, duplicates=duplicates,
+            discovered_assets=discovered_assets, alerts_created=alerts_created,
+            protocols=protocols,
+        )
+
+    @application.get("/api/v1/ot/flows", response_model=list[OTFlowRecord])
+    def get_ot_flows(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[OTFlowRecord]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.list_ot_flows(limit)
+
+    @application.get("/api/v1/ot/topology")
+    def get_ot_topology(
+        request: Request,
+        limit: int = Query(default=1000, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ):
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.ot_topology(limit)
 
     @application.get("/api/v1/alerts", response_model=list[AlertRecord])
     def get_alerts(
