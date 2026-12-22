@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Asset(BaseModel):
@@ -23,6 +23,8 @@ class Asset(BaseModel):
     owner: str | None = Field(default=None, max_length=160)
     tags: list[str] = Field(default_factory=list, max_length=64)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    version: int = Field(default=1, ge=1)
 
     @field_validator("name", "asset_type")
     @classmethod
@@ -58,9 +60,39 @@ class Asset(BaseModel):
             raise ValueError("tags must be non-blank and at most 128 characters")
         return normalized
 
-    @field_validator("created_at")
+    @field_validator("created_at", "updated_at")
     @classmethod
     def require_timezone(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("created_at must include a timezone")
+            raise ValueError("asset timestamps must include a timezone")
         return value
+
+
+class AssetUpdate(BaseModel):
+    """Optimistic asset inventory update; nullable fields can be cleared explicitly."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    asset_type: str | None = Field(default=None, min_length=1, max_length=64)
+    environment: Literal["it", "ot", "hybrid", "other"] | None = None
+    criticality: Literal["low", "medium", "high", "critical"] | None = None
+    hostname: str | None = Field(default=None, max_length=255)
+    ip_addresses: list[str] | None = Field(default=None, max_length=64)
+    site: str | None = Field(default=None, max_length=160)
+    owner: str | None = Field(default=None, max_length=160)
+    tags: list[str] | None = Field(default=None, max_length=64)
+    expected_version: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> "AssetUpdate":
+        changes = self.model_fields_set.intersection({
+            "name", "asset_type", "environment", "criticality", "hostname",
+            "ip_addresses", "site", "owner", "tags",
+        })
+        if not changes:
+            raise ValueError("at least one asset field must be updated")
+        for field in ("name", "asset_type", "environment", "criticality", "ip_addresses", "tags"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
