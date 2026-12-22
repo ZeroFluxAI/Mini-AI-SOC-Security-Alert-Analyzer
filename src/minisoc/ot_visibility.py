@@ -129,6 +129,15 @@ def identify_protocol(flow: OTFlowObservation) -> OTProtocol:
     )
 
 
+
+def service_endpoint_ip(flow: OTFlowObservation) -> str:
+    """Return the endpoint using the known industrial service port, when identifiable."""
+    if (flow.transport, flow.destination_port) in _PORT_PROTOCOLS:
+        return flow.destination_ip
+    if (flow.transport, flow.source_port) in _PORT_PROTOCOLS:
+        return flow.source_ip
+    return flow.destination_ip
+
 def to_event(record: OTFlowRecord) -> SecurityEvent:
     flow = record.flow
     event_id = uuid5(NAMESPACE_URL, f"minisoc-ot-flow:{flow.flow_id}")
