@@ -205,6 +205,55 @@ def main() -> None:
             st.dataframe(pd.DataFrame(assets), hide_index=True)
         else:
             st.info("No assets have been registered.")
+        with st.form("create_asset_form"):
+            st.markdown("**Register an asset**")
+            new_asset_name = st.text_input("Asset name")
+            new_asset_type = st.text_input("Asset type", value="server")
+            new_environment = st.selectbox("Environment", ["it", "ot", "hybrid", "other"])
+            new_criticality = st.selectbox(
+                "Business criticality", ["low", "medium", "high", "critical"]
+            )
+            new_hostname = st.text_input("Hostname")
+            new_ips = st.text_input("IP addresses, comma-separated")
+            new_site = st.text_input("Site")
+            new_zone = st.text_input("OT zone")
+            new_segment = st.text_input("Network segment / VLAN")
+            new_vendor = st.text_input("Manufacturer")
+            new_model = st.text_input("Device model")
+            new_protocols = st.text_input("Protocols, comma-separated")
+            create_asset = st.form_submit_button("Register asset", disabled=not can_write)
+        if create_asset:
+            try:
+                payload = {
+                    "name": new_asset_name,
+                    "asset_type": new_asset_type,
+                    "environment": new_environment,
+                    "criticality": new_criticality,
+                    "ip_addresses": [item.strip() for item in new_ips.split(",") if item.strip()],
+                    "protocols": [
+                        item.strip() for item in new_protocols.split(",") if item.strip()
+                    ],
+                }
+                optional_fields = {
+                    "hostname": new_hostname,
+                    "site": new_site,
+                    "zone": new_zone,
+                    "network_segment": new_segment,
+                    "manufacturer": new_vendor,
+                    "model": new_model,
+                }
+                payload.update({
+                    key: value.strip()
+                    for key, value in optional_fields.items()
+                    if value.strip()
+                })
+                created = api_request(
+                    safe_url, token, "POST", "/api/v1/assets", payload
+                )
+                st.success(f"Registered asset {created['asset_id']}.")
+            except Exception as exc:
+                show_api_error(exc)
+
         with st.form("update_asset_form"):
             asset_id = st.text_input("Asset ID to update")
             asset_version = st.number_input("Expected asset version", min_value=1, value=1)
