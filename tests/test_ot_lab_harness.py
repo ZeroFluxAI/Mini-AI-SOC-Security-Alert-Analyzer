@@ -1,4 +1,11 @@
-from tools.ot_lab_harness import run_validation
+import importlib.util
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "ot_lab_harness.py"
+SPEC = importlib.util.spec_from_file_location("ot_lab_harness", SCRIPT)
+harness = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(harness)
+run_validation = harness.run_validation
 
 
 def test_controlled_ot_lab_recovery_and_replay_has_zero_loss():
