@@ -28,6 +28,7 @@ from minisoc.workflows import (
     AlertRecord,
     AlertStatus,
     AlertStatusUpdate,
+    AuditIntegrity,
     AuditRecord,
     Incident,
     IncidentCreate,
@@ -365,6 +366,15 @@ def create_app(
                 detail="incident missing or version conflict; reload before updating",
             )
         return incident
+
+    @application.get("/api/v1/audit/integrity", response_model=AuditIntegrity)
+    def get_audit_integrity(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AuditIntegrity:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        return request.app.state.store.verify_audit_chain()
 
     @application.get("/api/v1/audit", response_model=list[AuditRecord])
     def get_audit(
