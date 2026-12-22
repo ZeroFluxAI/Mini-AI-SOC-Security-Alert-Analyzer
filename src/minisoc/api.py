@@ -80,7 +80,9 @@ def create_app(
         return {
             "status": "ok",
             "service": "mini-soc-center",
-            "authentication_configured": application.state.authenticator.configured,
+            "authentication_configured": (
+                application.state.authenticator.configured or application.state.collectors.configured
+            ),
         }
 
     @application.get("/api/v1/me")
@@ -510,9 +512,7 @@ def create_app(
     ):
         principal = _principal(request, x_soc_token)
         _require(principal, Role.COLLECTOR)
-        request.app.state.store.record_audit(
-            principal.subject, "collector.heartbeat", "collector", principal.subject, {},
-        )
+        # Successful authentication already updates the collector's last_seen_at.
         return {"status": "ok", "collector": principal.subject, "received_at": datetime.now(UTC)}
 
     return application
