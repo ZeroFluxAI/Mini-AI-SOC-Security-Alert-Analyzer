@@ -70,3 +70,60 @@ def test_spool_deduplicates_repeated_source_file_and_rejects_bad_ack(tmp_path):
             reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 2)
     assert spool.count() == 2
     spool.close()
+
+
+def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    collector_key = "c" * 32
+    with TestClient(create_app(
+        EventStore(":memory:"), {collector_key: "collector:ot-lab"}
+    )) as client:
+        payload = {
+            "flow_id": str(uuid4()),
+            "observed_at": datetime.now(UTC).isoformat(),
+            "source_ip": "10.20.1.10",
+            "destination_ip": "10.30.1.10",
+            "source_port": 45000,
+            "destination_port": 502,
+            "transport": "tcp",
+            "source_zone": "IT-OT-DMZ",
+            "destination_zone": "OT-CELL-1",
+            "packet_count": 2,
+            "byte_count": 120,
+        }
+        spool = reliable.OTSpool(tmp_path / "ot-spool.sqlite3")
+        spool.enqueue([payload])
+
+        def accept_then_drop_ack(url, **kwargs):
+            response = client.post(
+                "/api/v1/ot/flows", json=kwargs["json"], headers=kwargs["headers"]
+            )
+            assert response.status_code == 202
+            raise requests.ConnectionError("simulated response loss after API commit")
+
+        with patch.object(reliable.requests, "post", side_effect=accept_then_drop_ack):
+            with pytest.raises(requests.ConnectionError):
+                reliable.flush_spool(spool, "http://127.0.0.1:8765", collector_key, 1)
+        assert spool.count() == 1
+
+        def replay(url, **kwargs):
+            return client.post(
+                "/api/v1/ot/flows", json=kwargs["json"], headers=kwargs["headers"]
+            )
+
+        with patch.object(reliable.requests, "post", side_effect=replay):
+            result = reliable.flush_spool(spool, "http://127.0.0.1:8765", collector_key, 1)
+        assert result["accepted"] == 0
+        assert result["duplicates"] == 1
+        assert spool.count() == 0
+        metrics = client.get("/metrics", headers={"X-SOC-Token": collector_key})
+        # Collector credentials cannot access administrator metrics.
+        assert metrics.status_code == 403
+        spool.close()
