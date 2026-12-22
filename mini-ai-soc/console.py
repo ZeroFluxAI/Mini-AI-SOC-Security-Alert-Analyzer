@@ -205,6 +205,34 @@ def main() -> None:
             st.dataframe(pd.DataFrame(assets), hide_index=True)
         else:
             st.info("No assets have been registered.")
+        with st.form("update_asset_form"):
+            asset_id = st.text_input("Asset ID to update")
+            asset_version = st.number_input("Expected asset version", min_value=1, value=1)
+            asset_criticality = st.selectbox(
+                "Asset criticality", ["low", "medium", "high", "critical"]
+            )
+            asset_site = st.text_input("Site (leave blank to keep unchanged)")
+            asset_owner = st.text_input("Owner (leave blank to keep unchanged)")
+            update_asset = st.form_submit_button("Update asset", disabled=not can_write)
+        if update_asset:
+            try:
+                payload = {
+                    "criticality": asset_criticality,
+                    "expected_version": int(asset_version),
+                }
+                if asset_site.strip():
+                    payload["site"] = asset_site.strip()
+                if asset_owner.strip():
+                    payload["owner"] = asset_owner.strip()
+                updated = api_request(
+                    safe_url, token, "PATCH",
+                    f"/api/v1/assets/{quote(asset_id.strip(), safe='')}", payload,
+                )
+                st.success(
+                    f"Asset updated (version {updated['version']})."
+                )
+            except Exception as exc:
+                show_api_error(exc)
 
     with alert_tab:
         st.subheader("Persistent alerts")
