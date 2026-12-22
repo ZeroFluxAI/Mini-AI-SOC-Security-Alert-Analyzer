@@ -64,6 +64,18 @@ Rule MINISOC-OT-001 creates a medium-severity review alert when known industrial
 
 Zone topology is only as accurate as the sensor's source/destination zone labels. Unknown-protocol flows remain visible in topology when both zones are supplied, but they do not create an OT protocol alert or auto-discovered OT asset.
 
+## PLC, SCADA and engineering-workstation event logs
+
+Collectors can also submit structured device-log events through:
+- POST /api/v1/ot/logs: collector-only, maximum 250 observations per request.
+- GET /api/v1/ot/logs?limit=200: viewer/analyst access to validated OT device-log events.
+
+Each event includes a stable event UUID, timezone-aware observation time, host, device role (PLC, SCADA or engineering workstation), normalized event code, severity, message and optional inventory asset ID. The authenticated collector identity is attached server-side. Duplicate event UUIDs are ignored. Events, optional alerts and audit records are persisted transactionally.
+
+Rule MINISOC-OT-LOG-001 raises analyst-review alerts for selected codes such as program downloads, logic changes, firmware updates, mode changes, safety trips, controller faults, unexpected stops and remote engineering sessions. Controller faults, safety trips and unexpected stops are high severity; other listed changes are medium severity. These are review signals, not proof of unauthorized activity or automatic commands.
+
+This is a generic normalized event contract, not a vendor-specific PLC/SCADA parser. Map source-system event codes to the documented normalized codes in an approved upstream integration. No controller configuration or control operation is performed.
+
 ## Safety and validation boundary
 
 - Passive metadata only; no active scanning, PLC writes, protocol commands, firewall changes or automated production response.
