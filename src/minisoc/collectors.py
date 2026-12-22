@@ -17,6 +17,23 @@ _RFC3164 = re.compile(
 _MAX_SYSLOG_BYTES = 16_384
 
 
+class SyslogPayload(BaseModel):
+    """Single bounded syslog message received over an authenticated collector API key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=_MAX_SYSLOG_BYTES)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        if "\\x00" in value:
+            raise ValueError("syslog message contains a NUL byte")
+        if len(value.encode("utf-8")) > _MAX_SYSLOG_BYTES:
+            raise ValueError("syslog message exceeds 16384 bytes")
+        return value
+
+
 class CollectorIdentity(BaseModel):
     """Configured identity for a trusted upstream collector, not a client-supplied identity."""
 
