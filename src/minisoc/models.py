@@ -1,10 +1,14 @@
 """Validated event contracts for the Mini SOC ingestion boundary."""
+import json
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+MAX_RAW_EVENT_BYTES = 65_536
 
 
 class Severity(StrEnum):
@@ -46,3 +50,29 @@ class SecurityEvent(BaseModel):
         if not value.strip():
             raise ValueError("value must not be blank")
         return value.strip()
+
+    @field_validator("asset_id", "host")
+    @classmethod
+    def normalize_optional_identity(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("identity fields must not be blank")
+        return value.strip() if value is not None else None
+
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, values: list[str]) -> list[str]:
+        normalized = [value.strip() for value in values]
+        if any(not value or len(value) > 128 for value in normalized):
+            raise ValueError("tags must be non-blank and at most 128 characters")
+        return normalized
+
+    @field_validator("raw")
+    @classmethod
+    def bound_raw_payload(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("raw payload must be JSON serializable") from exc
+        if len(encoded) > MAX_RAW_EVENT_BYTES:
+            raise ValueError(f"raw payload exceeds {MAX_RAW_EVENT_BYTES} bytes")
+        return value
