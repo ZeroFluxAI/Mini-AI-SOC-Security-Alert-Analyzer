@@ -1,5 +1,5 @@
 """Authenticated API boundary for the Mini SOC operational workflows."""
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, status
 
@@ -14,6 +14,14 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
+from minisoc.sigma import (
+    SigmaRuleEngine,
+    SigmaRuleImport,
+    SigmaRuleParser,
+    SigmaRuleRecord,
+    SigmaRuleStateUpdate,
+    SigmaMatch,
+)
 from minisoc.store import EventStore
 from minisoc.workflows import (
     AlertRecord,
@@ -194,6 +202,84 @@ def create_app(
                 detail="alert missing or version conflict; reload before updating",
             )
         return record
+
+    @application.post("/api/v1/rules/import", response_model=SigmaRuleRecord)
+    def import_sigma_rule(
+        payload: SigmaRuleImport,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> SigmaRuleRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            rule = SigmaRuleParser().parse(payload.document)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return request.app.state.store.upsert_sigma_rule(rule, principal.subject)
+
+    @application.get("/api/v1/rules", response_model=list[SigmaRuleRecord])
+    def get_sigma_rules(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[SigmaRuleRecord]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.list_sigma_rules(limit)
+
+    @application.patch("/api/v1/rules/{rule_id}", response_model=SigmaRuleRecord)
+    def set_sigma_rule_state(
+        rule_id: str,
+        update: SigmaRuleStateUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> SigmaRuleRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        record = request.app.state.store.set_sigma_rule_enabled(
+            rule_id, update, principal.subject
+        )
+        if record is None:
+            raise HTTPException(
+                status_code=409, detail="rule missing or version conflict; reload before updating"
+            )
+        return record
+
+    @application.post("/api/v1/rules/{rule_id}/evaluate", response_model=list[SigmaMatch])
+    def evaluate_sigma_rule(
+        rule_id: str,
+        request: Request,
+        limit: int = Query(default=1000, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[SigmaMatch]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        record = request.app.state.store.get_sigma_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="rule not found")
+        if not record.enabled:
+            raise HTTPException(status_code=409, detail="rule is disabled")
+        events = request.app.state.store.list_events(limit)
+        matches = SigmaRuleEngine().evaluate(record.rule, events)
+        event_by_id = {str(event.event_id): event for event in events}
+        for match in matches:
+            event = event_by_id[match.event_id]
+            request.app.state.store.save_alert(Alert(
+                alert_id=uuid5(NAMESPACE_URL, f"SIGMA:{rule_id}:{match.event_id}"),
+                rule_id=rule_id,
+                title=record.rule.title,
+                severity=record.rule.level,
+                description=f"Sigma rule matched event {match.event_id}.",
+                event_ids=[event.event_id],
+                asset_id=event.asset_id,
+                host=event.host,
+            ))
+        request.app.state.store.record_audit(
+            principal.subject, "sigma_rule.evaluated", "sigma_rule", rule_id,
+            {"events_reviewed": str(len(events)), "matches": str(len(matches)),
+             "version": str(record.version)},
+        )
+        return matches
 
     @application.post(
         "/api/v1/incidents", response_model=Incident, status_code=status.HTTP_201_CREATED
