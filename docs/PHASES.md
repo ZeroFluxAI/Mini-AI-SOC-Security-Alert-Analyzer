@@ -20,7 +20,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 
 ## Phase 2 — Operational SOC workflows
 
-### Implemented on the Phase 2 branch; pending complete CI and review
+### Implemented on the Phase 2 branch
 - [x] API-key authentication with viewer, analyst, collector and admin role checks.
 - [x] Versioned IT/OT asset inventory with zone, network segment, manufacturer, model and protocol metadata, audited updates and optimistic concurrency.
 - [x] Collector source identity binding and ingestion-only access.
@@ -31,7 +31,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Administrator-only Prometheus-compatible aggregate metrics endpoint.
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
 - [x] Sigma-style subset parser/evaluator, rule registry, version checks, suppression and alert evidence linking.
-- [ ] Green CI on the complete Phase 2 branch and fixes for every reproducible failure.
+- [x] Green CI on Python 3.11, 3.12 and 3.13, including the console, host forwarder and operational workflow tests.
 - [ ] Security review of API-key handling, audit integrity and storage migrations.
 
 ### Remaining Phase 2 work
