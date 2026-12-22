@@ -136,6 +136,8 @@ def main() -> None:
             st.error("The API has no configured keys. Set MINISOC_API_TOKENS and restart it.")
             return
         # Verify the supplied key before loading any operational data.
+        identity = api_request(safe_url, token, "GET", "/api/v1/me")
+        can_write = identity.get("role") in {"analyst", "admin"}
         events = api_request(safe_url, token, "GET", "/api/v1/events?limit=100")
     except Exception as exc:
         show_api_error(exc)
@@ -158,9 +160,13 @@ def main() -> None:
         item for item in incidents if item.get("status") not in {"resolved", "closed"}
     ]
     st.caption(
+        f"Signed in as {identity.get('subject')} ({identity.get('role')}) · "
         f"Connected to {safe_url} · {len(events)} recent events · "
         f"{len(assets)} assets · {len(rules)} rules"
     )
+
+    if not can_write:
+        st.info("Viewer role: data is read-only. Analyst or admin role is required for changes.")
 
     overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab = st.tabs(
         ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules"]
@@ -212,7 +218,7 @@ def main() -> None:
             alert_status = st.selectbox(
                 "New alert status", ["acknowledged", "suppressed", "closed"]
             )
-            update_alert = st.form_submit_button("Update alert")
+            update_alert = st.form_submit_button("Update alert", disabled=not can_write)
         if update_alert:
             try:
                 result = api_request(
@@ -235,7 +241,7 @@ def main() -> None:
             severity = st.selectbox("Severity", ["low", "medium", "high", "critical"])
             linked_alert_ids = st.text_input("Linked alert IDs (comma-separated)")
             linked_event_ids = st.text_input("Linked event IDs (comma-separated)")
-            create_incident = st.form_submit_button("Create incident")
+            create_incident = st.form_submit_button("Create incident", disabled=not can_write)
         if create_incident:
             try:
                 created = api_request(
@@ -261,7 +267,7 @@ def main() -> None:
                 ["investigating", "contained", "resolved", "closed"],
             )
             assignee = st.text_input("Assigned analyst (leave blank to keep unchanged)")
-            update_incident = st.form_submit_button("Update incident")
+            update_incident = st.form_submit_button("Update incident", disabled=not can_write)
         if update_incident:
             try:
                 payload = {
@@ -308,7 +314,7 @@ def main() -> None:
                 ),
                 height=220,
             )
-            import_rule = st.form_submit_button("Import or update rule")
+            import_rule = st.form_submit_button("Import or update rule", disabled=not can_write)
         if import_rule:
             try:
                 imported = api_request(
@@ -322,7 +328,9 @@ def main() -> None:
                 show_api_error(exc)
         with st.form("evaluate_rule_form"):
             evaluate_rule_id = st.text_input("Rule ID to evaluate")
-            evaluate_rule = st.form_submit_button("Evaluate rule against stored events")
+            evaluate_rule = st.form_submit_button(
+                "Evaluate rule against stored events", disabled=not can_write
+            )
         if evaluate_rule:
             try:
                 matches = api_request(
@@ -336,7 +344,7 @@ def main() -> None:
             rule_id = st.text_input("Rule ID to enable or disable")
             rule_version = st.number_input("Expected rule version", min_value=1, value=1)
             enabled = st.selectbox("Rule state", ["enabled", "disabled"])
-            update_rule = st.form_submit_button("Update rule state")
+            update_rule = st.form_submit_button("Update rule state", disabled=not can_write)
         if update_rule:
             try:
                 result = api_request(
