@@ -7,9 +7,9 @@ Protected API routes require the X-SOC-Token header. Configure keys in the proce
 MINISOC_API_TOKENS=key=role[:subject],key=role[:subject]
 
 Supported roles:
-- viewer: read events, assets, alerts and incidents.
-- analyst: viewer permissions plus asset creation, detection evaluation and alert/incident updates.
-- collector: submit events and syslog messages only. A collector key is bound to its configured subject and cannot spoof the event source field.
+- viewer: read events, assets, alerts, incidents and detection rules.
+- analyst: viewer permissions plus asset creation/updates, detection evaluation, rule management and alert/incident updates.
+- collector: submit normalized events, syslog and host telemetry only. A collector key is bound to its configured subject and cannot spoof the event source field.
 - admin: all API permissions, including audit-log reads.
 
 Every key must contain at least 24 characters. Use independently generated high-entropy values, do not reuse keys between collectors or people, and never commit them to source control. A role can have a stable audit identity by adding a subject after a colon, for example collector:edge-gateway-01.
@@ -26,7 +26,7 @@ The API does not terminate TLS. Bind to 127.0.0.1 for local use. For remote coll
 
 ## Audit and storage
 
-Incident and alert status changes are version-checked and audited. Asset creation, detection evaluations, syslog and host telemetry ingestion, Sigma rule imports/state changes and evaluations also produce audit records. Audit entries are linked with a SHA-256 hash chain and administrators can verify it at /api/v1/audit/integrity. This is tamper-evident, not tamper-proof: a database administrator with write access could rewrite the database and recompute the chain. Production use should export/anchor audit hashes to an independently controlled system.
+Incident and alert status changes are version-checked and audited. Asset creation/updates, detection evaluations, syslog and host telemetry ingestion, Sigma rule imports/state changes and evaluations also produce audit records. Audit entries are linked with a SHA-256 hash chain and administrators can verify it at /api/v1/audit/integrity. This is tamper-evident, not tamper-proof: a database administrator with write access could rewrite the database and recompute the chain. Production use should export/anchor audit hashes to an independently controlled system.
 
 SQLite is suitable only for a local single-node deployment. Create a verified snapshot with python -m minisoc.backup --database data/minisoc.db --output-dir backups. The command checks SQLite integrity and the audit hash chain. Restore a snapshot into a new database path with python -m minisoc.backup --restore-from backups/minisoc-<timestamp>.sqlite3 --database data/restored.db; a non-empty destination is never overwritten. Backups contain sensitive event data: protect the destination with operating-system permissions and encrypted storage. Application-level database encryption, automated scheduling, retention and restore drills are not yet implemented.
 
