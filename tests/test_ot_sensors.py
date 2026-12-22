@@ -62,3 +62,31 @@ def test_sensor_adapters_reject_non_flow_or_non_tcp_udp_records():
             "ts": 1797930000, "id.orig_h": "10.0.0.1", "id.orig_p": 1,
             "id.resp_h": "10.0.0.2", "id.resp_p": 2, "proto": "icmp",
         })
+
+
+def test_sensor_embedded_zone_labels_are_preserved():
+    zeek = zeek_conn_to_flow({
+        **{
+            "ts": 1797930000.0, "uid": "zone-flow-01",
+            "id.orig_h": "10.20.1.25", "id.orig_p": 53000,
+            "id.resp_h": "10.20.5.10", "id.resp_p": 502, "proto": "tcp",
+        },
+        "source_zone": "IT-OT-DMZ",
+        "destination_zone": "OT-CELL-1",
+        "source_segment": "engineering",
+        "destination_segment": "cell-1",
+    })
+    assert zeek.source_zone == "IT-OT-DMZ"
+    assert zeek.destination_segment == "cell-1"
+
+    suricata = suricata_eve_to_flow({
+        "timestamp": "2026-12-22T09:00:00+00:00",
+        "event_type": "flow",
+        "src_ip": "10.20.1.25", "src_port": 53000,
+        "dest_ip": "10.20.5.10", "dest_port": 502, "proto": "TCP",
+        "flow_id": 1001, "flow": {},
+        "source_zone": "IT-OT-DMZ",
+        "destination_zone": "OT-CELL-1",
+    })
+    assert suricata.source_zone == "IT-OT-DMZ"
+    assert suricata.destination_zone == "OT-CELL-1"
