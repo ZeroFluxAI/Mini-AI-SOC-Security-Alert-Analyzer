@@ -196,7 +196,8 @@ class EventStore:
                 "ot_flows": conn.execute("SELECT COUNT(*) FROM ot_flows").fetchone()[0],
                 "ot_device_logs": conn.execute(
                     """SELECT COUNT(*) FROM events WHERE event_type IN
-                       ('ot.plc.event', 'ot.scada.event', 'ot.engineering-workstation.event')"""
+                       ('ot.plc.event', 'ot.scada.event', 'ot.engineering-workstation.event')
+                       AND json_extract(payload, '$.source_type') = 'ot-device-log'"""
                 ).fetchone()[0],
                 "ot_protocols": {
                     row["protocol"]: row["total"]
@@ -674,6 +675,7 @@ class EventStore:
             rows = conn.execute(
                 """SELECT payload FROM events WHERE event_type IN
                    ('ot.plc.event', 'ot.scada.event', 'ot.engineering-workstation.event')
+                   AND json_extract(payload, '$.source_type') = 'ot-device-log'
                    ORDER BY observed_at DESC, event_id DESC LIMIT ?""",
                 (limit,),
             ).fetchall()
