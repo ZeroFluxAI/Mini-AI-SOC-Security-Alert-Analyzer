@@ -28,7 +28,7 @@ The API does not terminate TLS. Bind to 127.0.0.1 for local use. For remote coll
 
 Incident and alert status changes are version-checked and audited. Asset creation, detection evaluations, syslog and host telemetry ingestion, Sigma rule imports/state changes and evaluations also produce audit records. Audit entries are linked with a SHA-256 hash chain and administrators can verify it at /api/v1/audit/integrity. This is tamper-evident, not tamper-proof: a database administrator with write access could rewrite the database and recompute the chain. Production use should export/anchor audit hashes to an independently controlled system.
 
-SQLite is suitable only for a local single-node prototype. Protect database files and backups with operating-system permissions and encrypted storage. Application-level database encryption and automated retention are not yet implemented.
+SQLite is suitable only for a local single-node deployment. Create a verified snapshot with python -m minisoc.backup --database data/minisoc.db --output-dir backups. The command checks SQLite integrity and the audit hash chain. Backups contain sensitive event data: protect the destination with operating-system permissions and encrypted storage. Application-level database encryption, automated scheduling, retention and restore drills are not yet implemented.
 
 ## Industrial safety
 
