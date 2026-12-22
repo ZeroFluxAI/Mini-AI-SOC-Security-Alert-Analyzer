@@ -68,7 +68,7 @@ def read_observations(
                     source_segment=source_segment,
                     destination_segment=destination_segment,
                 ).model_dump(mode="json"))
-            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            except (json.JSONDecodeError, TypeError, ValueError, OverflowError) as exc:
                 raise ValueError(f"invalid {sensor_format} record on line {line_number}: {exc}") from exc
     return observations
 
