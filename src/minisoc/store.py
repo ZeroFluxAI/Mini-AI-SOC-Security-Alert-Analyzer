@@ -1,21 +1,23 @@
-"""Small, dependency-free SQLite event store for development and single-node use."""
+"""SQLite persistence for event evidence and a small-environment asset inventory."""
 import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from threading import RLock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from minisoc.assets import Asset
 from minisoc.models import SecurityEvent
 
 
 class EventStore:
+    """Single-node store; use PostgreSQL for multi-process or shared deployments."""
+
     def __init__(self, path: str | Path = "data/minisoc.db") -> None:
         self.path = str(path)
         self._lock = RLock()
         self._keeper: sqlite3.Connection | None = None
         if self.path == ":memory:":
-            # A unique shared-cache URI keeps the in-memory database alive across connections.
             self.path = f"file:minisoc-{uuid4().hex}?mode=memory&cache=shared"
             self._keeper = sqlite3.connect(self.path, uri=True, timeout=10)
         else:
@@ -32,6 +34,16 @@ class EventStore:
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_observed ON events(observed_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_source ON events(source)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS assets (
+                asset_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                hostname TEXT,
+                environment TEXT NOT NULL,
+                criticality TEXT NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_environment ON assets(environment)")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10, uri=self.path.startswith("file:"))
@@ -65,3 +77,33 @@ class EventStore:
                 (limit,),
             ).fetchall()
         return [SecurityEvent.model_validate(json.loads(row["payload"])) for row in rows]
+
+    def add_asset(self, asset: Asset) -> bool:
+        """Insert an asset once by stable asset_id."""
+        payload = asset.model_dump(mode="json")
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO assets VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(asset.asset_id), asset.name, asset.hostname,
+                    asset.environment, asset.criticality,
+                    json.dumps(payload, separators=(",", ":"), sort_keys=True),
+                ),
+            )
+            return cursor.rowcount == 1
+
+    def get_asset(self, asset_id: UUID) -> Asset | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM assets WHERE asset_id = ?", (str(asset_id),)
+            ).fetchone()
+        return Asset.model_validate(json.loads(row["payload"])) if row else None
+
+    def list_assets(self, limit: int = 500) -> list[Asset]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload FROM assets ORDER BY name COLLATE NOCASE LIMIT ?", (limit,)
+            ).fetchall()
+        return [Asset.model_validate(json.loads(row["payload"])) for row in rows]
