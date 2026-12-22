@@ -6,6 +6,7 @@ field modifiers. It never evaluates Python or arbitrary Sigma condition expressi
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from typing import Any
 
@@ -151,13 +152,19 @@ class SigmaRuleParser:
                 if field.count("|") > 1:
                     raise ValueError("only one Sigma field modifier is supported")
                 modifier = field.rsplit("|", 1)[-1] if "|" in field else ""
-                if modifier and modifier not in {"contains", "startswith", "endswith"}:
+                if modifier and modifier not in {
+                    "contains", "startswith", "endswith", "cidr", "exists", "all"
+                }:
                     raise ValueError(f"unsupported Sigma field modifier: {modifier}")
                 values = expected if isinstance(expected, list) else [expected]
                 if not values or any(
                     value is None or isinstance(value, (dict, list)) for value in values
                 ):
                     raise ValueError("selection values must be non-null scalar values")
+                if modifier == "exists" and any(not isinstance(value, bool) for value in values):
+                    raise ValueError("exists modifier values must be booleans")
+                if modifier == "cidr" and any(not isinstance(value, str) for value in values):
+                    raise ValueError("cidr modifier values must be strings")
         logsource = raw.get("logsource", {})
         if not isinstance(logsource, dict) or any(
             not isinstance(key, str) or not isinstance(value, str)
@@ -375,12 +382,29 @@ class SigmaRuleEngine:
             field, _, modifier = expression.partition("|")
             actual = cls._field_value(field, event)
             values = expected if isinstance(expected, list) else [expected]
-            if not any(cls._value_matches(actual, value, modifier) for value in values):
+            if modifier == "all":
+                matched = all(cls._value_matches(actual, value, "") for value in values)
+            else:
+                matched = any(
+                    cls._value_matches(actual, value, modifier) for value in values
+                )
+            if not matched:
                 return False
         return True
 
     @staticmethod
     def _value_matches(actual: Any, expected: Any, modifier: str) -> bool:
+        if modifier == "exists":
+            return (actual is not None) is expected
+        if modifier == "cidr":
+            if not isinstance(actual, str) or not isinstance(expected, str):
+                return False
+            try:
+                return ipaddress.ip_address(actual) in ipaddress.ip_network(
+                    expected, strict=False
+                )
+            except ValueError:
+                return False
         if modifier:
             if not isinstance(actual, str) or not isinstance(expected, str):
                 return False
