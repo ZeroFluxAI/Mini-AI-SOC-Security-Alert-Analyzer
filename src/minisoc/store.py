@@ -1,6 +1,7 @@
 """Small, dependency-free SQLite event store for development and single-node use."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from threading import RLock
 
@@ -13,7 +14,7 @@ class EventStore:
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        with self._connect() as conn:
+        with closing(self._connect()) as conn, conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS events (
                 event_id TEXT PRIMARY KEY,
                 observed_at TEXT NOT NULL,
@@ -33,7 +34,7 @@ class EventStore:
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
         payload = event.model_dump(mode="json")
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             cursor = conn.execute(
                 "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (str(event.event_id), event.observed_at.isoformat(), event.received_at.isoformat(),
@@ -45,7 +46,7 @@ class EventStore:
     def list_events(self, limit: int = 100) -> list[SecurityEvent]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT payload FROM events ORDER BY observed_at DESC LIMIT ?", (limit,)
             ).fetchall()
