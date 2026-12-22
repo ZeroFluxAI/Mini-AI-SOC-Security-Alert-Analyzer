@@ -81,3 +81,11 @@ def test_authenticated_host_ingestion_uses_key_subject_and_persists_event():
         ).json()
         assert events[0]["source"] == "win-agent-01"
         assert events[0]["event_type"] == "authentication.failed"
+
+
+def test_host_payload_rejects_nul_message():
+    with pytest.raises(ValueError, match="NUL"):
+        HostTelemetryPayload(
+            platform="linux", host="node", event_code="auth.failure",
+            message="bad\\x00message",
+        )
