@@ -18,6 +18,9 @@ from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, Col
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
+from minisoc.ot_logs import (
+    OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
+)
 from minisoc.ot_visibility import (
     OTFlowBatch, OTFlowRecord, OTIngestResult, identify_protocol, service_endpoint_ip,
 )
@@ -240,6 +243,40 @@ def create_app(
             {"inserted": str(inserted), "platform": payload.platform, "host": payload.host},
         )
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
+
+    @application.post("/api/v1/ot/logs", response_model=OTLogIngestResult,
+                      status_code=status.HTTP_202_ACCEPTED)
+    def ingest_ot_device_logs(
+        batch: OTDeviceLogBatch,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> OTLogIngestResult:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
+        accepted = duplicates = alerts_created = 0
+        for observation in batch.observations:
+            record = OTDeviceLogRecord(
+                observation=observation, sensor_id=principal.subject,
+            )
+            inserted, alert_created = request.app.state.store.ingest_ot_device_log(record)
+            if inserted:
+                accepted += 1
+                alerts_created += int(alert_created)
+            else:
+                duplicates += 1
+        return OTLogIngestResult(
+            accepted=accepted, duplicates=duplicates, alerts_created=alerts_created,
+        )
+
+    @application.get("/api/v1/ot/logs", response_model=list[SecurityEvent])
+    def get_ot_device_logs(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[SecurityEvent]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.list_ot_device_logs(limit)
 
     @application.post("/api/v1/ot/flows", response_model=OTIngestResult,
                       status_code=status.HTTP_202_ACCEPTED)
@@ -484,6 +521,9 @@ def create_app(
             "# HELP minisoc_ot_flows_total Persisted passive OT network flow records.",
             "# TYPE minisoc_ot_flows_total gauge",
             f"minisoc_ot_flows_total {snapshot['ot_flows']}",
+            "# HELP minisoc_ot_device_logs_total Persisted PLC, SCADA and engineering workstation log events.",
+            "# TYPE minisoc_ot_device_logs_total gauge",
+            f"minisoc_ot_device_logs_total {snapshot['ot_device_logs']}",
             "# HELP minisoc_audit_entries_total Audit log records.",
             "# TYPE minisoc_audit_entries_total gauge",
             f"minisoc_audit_entries_total {snapshot['audit_entries']}",
