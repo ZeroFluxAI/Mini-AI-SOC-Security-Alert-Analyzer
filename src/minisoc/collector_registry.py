@@ -49,8 +49,13 @@ class CollectorRegistry:
     """SQLite-backed registry; only SHA-256 credential digests are persisted."""
 
     def __init__(self, database: str | Path) -> None:
-        self.database = str(database)
         self._lock = RLock()
+        self._keeper: sqlite3.Connection | None = None
+        if str(database) == ":memory:":
+            self.database = f"file:minisoc-collectors-{uuid4().hex}?mode=memory&cache=shared"
+            self._keeper = sqlite3.connect(self.database, uri=True, timeout=10)
+        else:
+            self.database = str(database)
         with closing(self._connect()) as conn, conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS collectors (
                 collector_id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE,
