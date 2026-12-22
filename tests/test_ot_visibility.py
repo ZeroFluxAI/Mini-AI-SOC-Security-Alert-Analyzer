@@ -145,7 +145,9 @@ def test_authenticated_passive_ingestion_is_idempotent_and_builds_ot_visibility(
         assert ot_alerts[0]["alert"]["event_ids"]
 
         events = client.get("/api/v1/events", headers=HEADERS["viewer"]).json()
-        assert len([event for event in events if event["event_type"] == "ot.network.flow"]) == 1
+        flow_events = [event for event in events if event["event_type"] == "ot.network.flow"]
+        assert len(flow_events) == 1
+        assert "engineering-workstation-candidate" in flow_events[0]["tags"]
 
         assert client.get("/api/v1/ot/flows", headers=HEADERS["collector"]).status_code == 403
 
