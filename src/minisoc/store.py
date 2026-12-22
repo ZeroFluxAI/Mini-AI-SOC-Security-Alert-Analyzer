@@ -302,6 +302,23 @@ class EventStore:
             details={"title": incident.title, "severity": incident.severity.value},
         )
         with self._lock, closing(self._connect()) as conn, conn:
+            references = (
+                ("events", "event_id", [str(item) for item in data.event_ids], "event"),
+                ("alerts", "alert_id", [str(item) for item in data.alert_ids], "alert"),
+                ("assets", "asset_id", list(data.asset_ids), "asset"),
+            )
+            for table, column, identifiers, label in references:
+                if not identifiers:
+                    continue
+                unique_ids = set(identifiers)
+                placeholders = ",".join("?" for _ in unique_ids)
+                rows = conn.execute(
+                    f"SELECT {column} FROM {table} WHERE {column} IN ({placeholders})",
+                    tuple(unique_ids),
+                ).fetchall()
+                found = {row[column] for row in rows}
+                if found != unique_ids:
+                    raise ValueError(f"incident references an unknown {label} ID")
             conn.execute(
                 "INSERT INTO incidents VALUES (?, ?, ?, ?, ?, ?)",
                 (str(incident.incident_id), incident.status.value, incident.severity.value,
