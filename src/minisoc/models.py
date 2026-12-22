@@ -70,7 +70,7 @@ class SecurityEvent(BaseModel):
     @classmethod
     def bound_raw_payload(cls, value: dict[str, Any]) -> dict[str, Any]:
         try:
-            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise ValueError("raw payload must be JSON serializable") from exc
         if len(encoded) > MAX_RAW_EVENT_BYTES:
