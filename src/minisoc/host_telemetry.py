@@ -19,7 +19,7 @@ class HostTelemetryPayload(BaseModel):
     host: str = Field(min_length=1, max_length=255)
     event_code: str = Field(min_length=1, max_length=64)
     event_type: str | None = Field(default=None, max_length=128)
-    observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    observed_at: datetime | None = None
     event_id: UUID | None = None
     severity: Severity = Severity.INFO
     message: str = Field(default="", max_length=16_384)
@@ -44,8 +44,8 @@ class HostTelemetryPayload(BaseModel):
 
     @field_validator("observed_at")
     @classmethod
-    def require_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
             raise ValueError("observed_at must include a timezone")
         return value
 
@@ -70,6 +70,8 @@ class HostTelemetryAdapter:
         self.identity = identity
 
     def normalize(self, payload: HostTelemetryPayload) -> SecurityEvent:
+        received_at = datetime.now(UTC)
+        observed_at = payload.observed_at or received_at
         mapping = (
             self._WINDOWS_EVENT_TYPES
             if payload.platform == "windows"
@@ -101,7 +103,9 @@ class HostTelemetryAdapter:
                     "host": payload.host,
                     "event_code": payload.event_code,
                     "event_type": event_type,
-                    "observed_at": payload.observed_at.isoformat(),
+                    "observed_at": (
+                        payload.observed_at.isoformat() if payload.observed_at else None
+                    ),
                     "message": payload.message,
                     "raw": raw,
                 },
@@ -112,8 +116,8 @@ class HostTelemetryAdapter:
         )
         return SecurityEvent(
             event_id=event_id,
-            observed_at=payload.observed_at,
-            received_at=datetime.now(UTC),
+            observed_at=observed_at,
+            received_at=received_at,
             source=self.identity.source_id,
             source_type=payload.platform,
             event_type=event_type,
