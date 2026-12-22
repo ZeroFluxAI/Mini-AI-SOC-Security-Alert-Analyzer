@@ -95,8 +95,17 @@ class SigmaRuleParser:
         unknown = set(raw) - _ALLOWED_TOP_LEVEL
         if unknown:
             raise ValueError(f"unsupported Sigma fields: {', '.join(sorted(unknown))}")
-        if raw.get("status") in {"deprecated", "unsupported"}:
+        title = raw.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Sigma rule title is required")
+        rule_status = raw.get("status", "")
+        if not isinstance(rule_status, str):
+            raise ValueError("Sigma rule status must be text")
+        if rule_status.casefold() in {"deprecated", "unsupported"}:
             raise ValueError("deprecated or unsupported Sigma rules cannot be loaded")
+        level_text = raw.get("level", "medium")
+        if not isinstance(level_text, str):
+            raise ValueError("Sigma severity level must be text")
 
         detection = raw.get("detection")
         if not isinstance(detection, dict) or "condition" not in detection:
@@ -133,16 +142,16 @@ class SigmaRuleParser:
         if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
             raise ValueError("tags must be a list of strings")
         try:
-            severity = _LEVELS[str(raw.get("level", "medium")).casefold()]
+            severity = _LEVELS[level_text.casefold()]
         except KeyError as exc:
             raise ValueError("unsupported Sigma severity level") from exc
         rule_id = raw.get("id")
         if not isinstance(rule_id, str) or not rule_id.strip():
             # Sigma IDs are normally UUIDs; deterministic fallback keeps local imports stable.
-            rule_id = hashlib.sha256(raw["title"].encode("utf-8")).hexdigest()[:32]
+            rule_id = hashlib.sha256(title.encode("utf-8")).hexdigest()[:32]
         return SigmaRule(
             rule_id=rule_id,
-            title=raw.get("title", ""),
+            title=title,
             description=raw.get("description", ""),
             level=severity,
             logsource=logsource,
