@@ -9,6 +9,17 @@ from minisoc.models import MAX_RAW_EVENT_BYTES, SecurityEvent
 from minisoc.store import EventStore
 
 
+ADMIN = "a" * 32
+VIEWER = "v" * 32
+COLLECTOR = "c" * 32
+ANALYST = "n" * 32
+TOKENS = {ADMIN: "admin", VIEWER: "viewer", COLLECTOR: "collector", ANALYST: "analyst"}
+ADMIN_HEADERS = {"X-SOC-Token": ADMIN}
+VIEWER_HEADERS = {"X-SOC-Token": VIEWER}
+COLLECTOR_HEADERS = {"X-SOC-Token": COLLECTOR}
+ANALYST_HEADERS = {"X-SOC-Token": ANALYST}
+
+
 def make_event(event_id=None):
     return SecurityEvent(
         event_id=event_id or uuid4(), source="unit-test", source_type="test",
@@ -68,7 +79,7 @@ def test_store_rejects_invalid_limit(tmp_path):
 
 
 def test_health_endpoint():
-    with TestClient(create_app(EventStore(":memory:"))) as client:
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
@@ -77,13 +88,13 @@ def test_health_endpoint():
 def test_event_ingestion_endpoint_is_isolated():
     with TestClient(create_app(EventStore(":memory:"))) as client:
         event = make_event()
-        response = client.post("/api/v1/events", json=event.model_dump(mode="json"))
+        response = client.post("/api/v1/events", json=event.model_dump(mode="json"), headers=COLLECTOR_HEADERS)
         assert response.status_code == 202
         assert response.json()["accepted"] is True
         duplicate = client.post("/api/v1/events", json=event.model_dump(mode="json"))
         assert duplicate.status_code == 202
         assert duplicate.json()["inserted"] is False
-        listed = client.get("/api/v1/events")
+        listed = client.get("/api/v1/events", headers=VIEWER_HEADERS)
         assert listed.status_code == 200
         assert len(listed.json()) == 1
 
@@ -116,13 +127,13 @@ def test_asset_api_create_list_and_not_found():
 
     with TestClient(create_app(EventStore(":memory:"))) as client:
         asset = Asset(name="Historian", asset_type="server", environment="ot")
-        created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
+        created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS)
         assert created.status_code == 201
         duplicate = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
         assert duplicate.status_code == 409
-        assert client.get("/api/v1/assets").json()[0]["name"] == "Historian"
-        assert client.get(f"/api/v1/assets/{asset.asset_id}").status_code == 200
-        assert client.get(f"/api/v1/assets/{uuid4()}").status_code == 404
+        assert client.get("/api/v1/assets", headers=VIEWER_HEADERS).json()[0]["name"] == "Historian"
+        assert client.get(f"/api/v1/assets/{asset.asset_id}", headers=VIEWER_HEADERS).status_code == 200
+        assert client.get(f"/api/v1/assets/{uuid4()}", headers=VIEWER_HEADERS).status_code == 404
 
 
 def test_store_backup_restores_events_and_assets(tmp_path):
@@ -137,3 +148,50 @@ def test_store_backup_restores_events_and_assets(tmp_path):
     restored = EventStore(backup_path)
     assert restored.list_events() == [event]
     assert restored.list_assets() == [asset]
+
+
+
+def test_protected_api_rejects_missing_or_invalid_key():
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        assert client.get("/api/v1/events").status_code == 401
+        assert client.get("/api/v1/events", headers={"X-SOC-Token": "z" * 32}).status_code == 401
+
+
+def test_api_fails_closed_when_no_keys_are_configured():
+    with TestClient(create_app(EventStore(":memory:"), {})) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/api/v1/events", headers=ADMIN_HEADERS).status_code == 503
+
+
+def test_viewer_cannot_ingest_or_create_assets():
+    from minisoc.assets import Asset
+
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        event_response = client.post(
+            "/api/v1/events", json=make_event().model_dump(mode="json"),
+            headers=VIEWER_HEADERS,
+        )
+        asset_response = client.post(
+            "/api/v1/assets",
+            json=Asset(name="Switch", asset_type="network").model_dump(mode="json"),
+            headers=VIEWER_HEADERS,
+        )
+        assert event_response.status_code == 403
+        assert asset_response.status_code == 403
+
+
+def test_collector_can_ingest_but_cannot_read_audit():
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        response = client.post(
+            "/api/v1/events", json=make_event().model_dump(mode="json"),
+            headers=COLLECTOR_HEADERS,
+        )
+        assert response.status_code == 202
+        assert client.get("/api/v1/audit", headers=COLLECTOR_HEADERS).status_code == 403
+
+
+def test_api_key_minimum_length_is_enforced():
+    from minisoc.auth import ApiKeyAuthenticator
+
+    with pytest.raises(ValueError, match="at least 24 characters"):
+        ApiKeyAuthenticator({"short": "admin"})
