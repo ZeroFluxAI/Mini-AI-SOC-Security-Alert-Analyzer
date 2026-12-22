@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import pandas as pd
 import requests
@@ -216,7 +216,7 @@ def main() -> None:
         if update_alert:
             try:
                 result = api_request(
-                    safe_url, token, "PATCH", f"/api/v1/alerts/{alert_id}",
+                    safe_url, token, "PATCH", f"/api/v1/alerts/{quote(alert_id.strip(), safe='')}",
                     {"status": alert_status, "expected_version": int(alert_version)},
                 )
                 st.success(f"Alert updated to {result['status']} (version {result['version']}).")
@@ -233,12 +233,20 @@ def main() -> None:
             title = st.text_input("Incident title")
             description = st.text_area("Description")
             severity = st.selectbox("Severity", ["low", "medium", "high", "critical"])
+            linked_alert_ids = st.text_input("Linked alert IDs (comma-separated)")
+            linked_event_ids = st.text_input("Linked event IDs (comma-separated)")
             create_incident = st.form_submit_button("Create incident")
         if create_incident:
             try:
                 created = api_request(
                     safe_url, token, "POST", "/api/v1/incidents",
-                    {"title": title, "description": description, "severity": severity},
+                    {
+                        "title": title,
+                        "description": description,
+                        "severity": severity,
+                        "alert_ids": [item.strip() for item in linked_alert_ids.split(",") if item.strip()],
+                        "event_ids": [item.strip() for item in linked_event_ids.split(",") if item.strip()],
+                    },
                 )
                 st.success(f"Created incident {created['incident_id']}.")
             except Exception as exc:
@@ -263,7 +271,7 @@ def main() -> None:
                 if assignee.strip():
                     payload["assigned_to"] = assignee.strip()
                 updated = api_request(
-                    safe_url, token, "PATCH", f"/api/v1/incidents/{incident_id}", payload
+                    safe_url, token, "PATCH", f"/api/v1/incidents/{quote(incident_id.strip(), safe='')}", payload
                 )
                 st.success(
                     f"Incident updated to {updated['status']} (version {updated['version']})."
@@ -312,6 +320,18 @@ def main() -> None:
                 )
             except Exception as exc:
                 show_api_error(exc)
+        with st.form("evaluate_rule_form"):
+            evaluate_rule_id = st.text_input("Rule ID to evaluate")
+            evaluate_rule = st.form_submit_button("Evaluate rule against stored events")
+        if evaluate_rule:
+            try:
+                matches = api_request(
+                    safe_url, token, "POST",
+                    f"/api/v1/rules/{quote(evaluate_rule_id.strip(), safe='')}/evaluate",
+                )
+                st.success(f"Rule produced {len(matches)} evidence-linked matches.")
+            except Exception as exc:
+                show_api_error(exc)
         with st.form("rule_state_form"):
             rule_id = st.text_input("Rule ID to enable or disable")
             rule_version = st.number_input("Expected rule version", min_value=1, value=1)
@@ -320,7 +340,7 @@ def main() -> None:
         if update_rule:
             try:
                 result = api_request(
-                    safe_url, token, "PATCH", f"/api/v1/rules/{rule_id}",
+                    safe_url, token, "PATCH", f"/api/v1/rules/{quote(rule_id.strip(), safe='')}",
                     {"enabled": enabled == "enabled", "expected_version": int(rule_version)},
                 )
                 st.success(f"Rule state updated (version {result['version']}).")
