@@ -233,3 +233,24 @@ def test_maximum_batch_ingests_250_flows_without_loss_or_asset_churn():
         observed = [asset for asset in assets if "10.20.5.10" in asset["ip_addresses"]]
         assert len(observed) == 1
         assert observed[0]["version"] == 1
+
+
+def test_ot_flow_backup_restore_preserves_flows_and_audit_integrity(tmp_path):
+    store = EventStore(tmp_path / "live.db")
+    observation = OTFlowObservation.model_validate(flow_payload())
+    from minisoc.ot_visibility import OTFlowRecord
+
+    record = OTFlowRecord(
+        flow=observation, sensor_id="sensor-backup",
+        protocol=identify_protocol(observation),
+    )
+    inserted, alert_created = store.ingest_ot_flow(record)
+    assert inserted is True
+    assert alert_created is True
+
+    backup = store.backup_to(tmp_path / "backup.sqlite3")
+    restored = EventStore(backup)
+    assert len(restored.list_ot_flows()) == 1
+    assert restored.list_ot_flows()[0].flow.flow_id == observation.flow_id
+    assert restored.verify_audit_chain().valid is True
+    assert restored.verify_audit_chain().entries >= 1
