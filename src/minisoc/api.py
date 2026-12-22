@@ -16,6 +16,8 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
+from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
+from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
 from minisoc.ot_logs import (
@@ -191,6 +193,17 @@ def create_app(
             raise HTTPException(status_code=404, detail="asset not found")
         return asset
 
+    @application.get(
+        "/api/v1/detections/catalog", response_model=list[DetectionCatalogEntry]
+    )
+    def get_detection_catalog(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[DetectionCatalogEntry]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return list_detection_catalog()
+
     @application.post("/api/v1/detections/evaluate", response_model=list[Alert])
     def evaluate_detections(
         request: Request,
@@ -200,12 +213,16 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
         events = request.app.state.store.list_events(limit)
-        alerts = FailedAuthenticationBurstRule().evaluate(events)
+        alerts = (
+            FailedAuthenticationBurstRule().evaluate(events)
+            + FailedThenSuccessfulAuthenticationRule().evaluate(events)
+        )
         for alert in alerts:
             request.app.state.store.save_alert(alert)
         request.app.state.store.record_audit(
-            principal.subject, "detection.evaluated", "detection", "MINISOC-AUTH-001",
-            {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts))},
+            principal.subject, "detection.evaluated", "detection", "authentication-correlation",
+            {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts)),
+             "rule_ids": "MINISOC-AUTH-001,MINISOC-AUTH-002"},
         )
         return alerts
 
