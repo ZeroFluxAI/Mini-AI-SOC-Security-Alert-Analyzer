@@ -10,7 +10,10 @@ from uuid import UUID, uuid4
 from minisoc.assets import Asset
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
-from minisoc.workflows import AuditRecord, Incident, IncidentCreate, IncidentStatus, IncidentUpdate
+from minisoc.workflows import (
+    AlertRecord, AlertStatus, AlertStatusUpdate, AuditRecord, Incident, IncidentCreate,
+    IncidentStatus, IncidentUpdate,
+)
 
 
 class EventStore:
@@ -53,8 +56,21 @@ class EventStore:
                 severity TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'new',
                 payload TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT '',
+                updated_by TEXT NOT NULL DEFAULT '',
+                version INTEGER NOT NULL DEFAULT 1
             )""")
+            alert_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(alerts)").fetchall()
+            }
+            for column, definition in (
+                ("updated_at", "TEXT NOT NULL DEFAULT ''"),
+                ("updated_by", "TEXT NOT NULL DEFAULT ''"),
+                ("version", "INTEGER NOT NULL DEFAULT 1"),
+            ):
+                if column not in alert_columns:
+                    conn.execute(f"ALTER TABLE alerts ADD COLUMN {column} {definition}")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
             conn.execute("""CREATE TABLE IF NOT EXISTS incidents (
                 incident_id TEXT PRIMARY KEY,
@@ -109,27 +125,77 @@ class EventStore:
         payload = alert.model_dump(mode="json")
         with self._lock, closing(self._connect()) as conn, conn:
             cursor = conn.execute(
-                "INSERT OR IGNORE INTO alerts VALUES (?, ?, ?, 'new', ?, ?)",
+                """INSERT OR IGNORE INTO alerts
+                   (alert_id, rule_id, severity, status, payload, created_at, updated_at,
+                    updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
                 (str(alert.alert_id), alert.rule_id, alert.severity.value,
                  json.dumps(payload, separators=(",", ":"), sort_keys=True),
-                 datetime.now(UTC).isoformat()),
+                 datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()),
             )
             return cursor.rowcount == 1
 
-    def list_alerts(self, limit: int = 200, status: str | None = None) -> list[Alert]:
+    def list_alerts(
+        self, limit: int = 200, status: AlertStatus | None = None
+    ) -> list[AlertRecord]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
         with self._lock, closing(self._connect()) as conn:
             if status:
                 rows = conn.execute(
-                    "SELECT payload FROM alerts WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                    (status, limit),
+                    """SELECT payload, status, created_at, updated_at, updated_by, version
+                       FROM alerts WHERE status = ? ORDER BY created_at DESC LIMIT ?""",
+                    (status.value, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT payload FROM alerts ORDER BY created_at DESC LIMIT ?", (limit,)
+                    """SELECT payload, status, created_at, updated_at, updated_by, version
+                       FROM alerts ORDER BY created_at DESC LIMIT ?""", (limit,)
                 ).fetchall()
-        return [Alert.model_validate(json.loads(row["payload"])) for row in rows]
+        return [
+            AlertRecord(
+                alert=Alert.model_validate(json.loads(row["payload"])),
+                status=AlertStatus(row["status"]),
+                created_at=datetime.fromisoformat(row["created_at"]),
+                updated_at=datetime.fromisoformat(row["updated_at"] or row["created_at"]),
+                updated_by=row["updated_by"],
+                version=row["version"],
+            )
+            for row in rows
+        ]
+
+    def update_alert_status(
+        self, alert_id: UUID, update: AlertStatusUpdate, actor: str
+    ) -> AlertRecord | None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                """SELECT payload, status, created_at, updated_at, updated_by, version
+                   FROM alerts WHERE alert_id = ?""", (str(alert_id),)
+            ).fetchone()
+            if row is None or row["version"] != update.expected_version:
+                return None
+            now = datetime.now(UTC)
+            cursor = conn.execute(
+                """UPDATE alerts SET status=?, updated_at=?, updated_by=?, version=version+1
+                   WHERE alert_id=? AND version=?""",
+                (update.status.value, now.isoformat(), actor, str(alert_id), update.expected_version),
+            )
+            if cursor.rowcount != 1:
+                return None
+            audit = AuditRecord(
+                actor=actor, action="alert.status_changed", entity_type="alert",
+                entity_id=str(alert_id),
+                details={"from_status": row["status"], "to_status": update.status.value,
+                         "version": str(update.expected_version + 1)},
+            )
+            self._insert_audit(conn, audit)
+            return AlertRecord(
+                alert=Alert.model_validate(json.loads(row["payload"])),
+                status=update.status,
+                created_at=datetime.fromisoformat(row["created_at"]),
+                updated_at=now,
+                updated_by=actor,
+                version=update.expected_version + 1,
+            )
 
     def create_incident(self, data: IncidentCreate, actor: str) -> Incident:
         incident = Incident(**data.model_dump(), created_by=actor)
