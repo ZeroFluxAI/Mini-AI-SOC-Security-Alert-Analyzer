@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -12,7 +12,7 @@ from minisoc.store import EventStore
 def make_event(event_id=None):
     return SecurityEvent(
         event_id=event_id or uuid4(), source="unit-test", source_type="test",
-        event_type="authentication.failed", observed_at=datetime.now(timezone.utc),
+        event_type="authentication.failed", observed_at=datetime.now(UTC),
         message="Failed login",
     )
 
