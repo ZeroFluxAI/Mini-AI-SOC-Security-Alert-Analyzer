@@ -31,6 +31,11 @@ def test_event_rejects_oversized_raw_payload():
         )
 
 
+def test_event_rejects_non_finite_raw_values():
+    with pytest.raises(ValueError, match="JSON serializable"):
+        SecurityEvent(source="x", source_type="test", event_type="test", raw={"score": float("nan")})
+
+
 def test_event_normalizes_identity_and_tags():
     item = SecurityEvent(
         source=" x ", source_type=" test ", event_type=" event ",
@@ -75,6 +80,9 @@ def test_event_ingestion_endpoint_is_isolated():
         response = client.post("/api/v1/events", json=event.model_dump(mode="json"))
         assert response.status_code == 202
         assert response.json()["accepted"] is True
+        duplicate = client.post("/api/v1/events", json=event.model_dump(mode="json"))
+        assert duplicate.status_code == 202
+        assert duplicate.json()["inserted"] is False
         listed = client.get("/api/v1/events")
         assert listed.status_code == 200
         assert len(listed.json()) == 1
@@ -110,6 +118,8 @@ def test_asset_api_create_list_and_not_found():
         asset = Asset(name="Historian", asset_type="server", environment="ot")
         created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
         assert created.status_code == 201
+        duplicate = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
+        assert duplicate.status_code == 409
         assert client.get("/api/v1/assets").json()[0]["name"] == "Historian"
         assert client.get(f"/api/v1/assets/{asset.asset_id}").status_code == 200
         assert client.get(f"/api/v1/assets/{uuid4()}").status_code == 404
