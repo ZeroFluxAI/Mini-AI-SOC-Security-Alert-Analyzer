@@ -135,6 +135,13 @@ class CollectorRegistry:
             ).fetchone()
         return self._record(row)
 
+    @property
+    def configured(self) -> bool:
+        with self._lock, closing(self._connect()) as conn:
+            return conn.execute(
+                "SELECT 1 FROM collectors WHERE status='active' LIMIT 1"
+            ).fetchone() is not None
+
     def list_collectors(self, limit: int = 500) -> list[CollectorRecord]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
