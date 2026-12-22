@@ -89,3 +89,23 @@ def test_host_payload_rejects_nul_message():
             platform="linux", host="node", event_code="auth.failure",
             message="bad\x00message",
         )
+
+
+def test_host_event_id_is_stable_for_replayed_source_records():
+    identity = CollectorIdentity(source_id="windows-agent-01")
+    payload = HostTelemetryPayload(
+        platform="windows",
+        host="win-01",
+        event_code="4625",
+        observed_at=datetime(2026, 12, 22, tzinfo=UTC),
+        message="An account failed to log on.",
+        raw={"record_id": 9001},
+    )
+    adapter = HostTelemetryAdapter(identity)
+    first = adapter.normalize(payload)
+    replay = adapter.normalize(payload)
+    different_record = adapter.normalize(
+        payload.model_copy(update={"raw": {"record_id": 9002}})
+    )
+    assert first.event_id == replay.event_id
+    assert first.event_id != different_record.event_id
