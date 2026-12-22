@@ -108,6 +108,12 @@ class Incident(BaseModel):
     version: int = 1
 
 
+class AuditIntegrity(BaseModel):
+    valid: bool
+    entries: int
+    latest_hash: str = ""
+
+
 class AuditRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
