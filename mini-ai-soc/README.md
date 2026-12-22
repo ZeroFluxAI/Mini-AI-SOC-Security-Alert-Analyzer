@@ -14,7 +14,13 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-The dashboard starts in CSV analysis mode. Load one of the bundled sample fixtures or upload a UTF-8 CSV file.
+The original dashboard starts in CSV analysis mode. Load one of the bundled sample fixtures or upload a UTF-8 CSV file.
+
+For the persistent API-backed analyst console, start the root API in a separate terminal with API keys configured, then run:
+
+    python -m streamlit run console.py
+
+The console connects to the API, displays persisted events/assets/alerts/incidents/rules, supports alert and incident updates, and imports/evaluates the supported Sigma-style rule subset. It requires an API key with viewer or analyst permissions. Refresh is manual; it is not a live telemetry feed.
 
 ## CSV contract
 
