@@ -4,7 +4,6 @@ These phases are specific to Mini SOC Center and remain separate from NexusAI's 
 
 ## Phase 1 — Local foundation
 
-Scope:
 - [x] Typed event and asset contracts with bounded fields and validation.
 - [x] Idempotent SQLite event persistence, bounded queries and consistent backup helper.
 - [x] Local asset inventory with IT/OT classification and criticality.
@@ -15,18 +14,28 @@ Scope:
 - [x] Loopback-only, optional Ollama advisory with bounded evidence context.
 - [x] CI workflow covering supported Python versions, both test suites and a headless dashboard startup smoke test.
 - [x] Green CI matrix on Python 3.11, 3.12 and 3.13; reproducible failures fixed.
-- [x] Code-level regression/security review and local setup smoke verification completed.
+- [x] Code-level regression/security review and local setup smoke verification.
 
-Phase 1 is complete only when all checked implementation items remain green in CI and the final two gates are verified. Live customer/industrial environment testing is not part of this phase.
+Phase 1 is complete. Live customer/industrial environment testing is not part of this code-only milestone.
 
 ## Phase 2 — Operational SOC workflows
 
-- Persistent alerts, incident lifecycle, evidence records and analyst audit trail.
-- Authenticated users, role-based permissions and site/tenant boundaries.
-- Syslog and host telemetry collector adapters with enrollment and source identity.
-- Sigma-compatible detection management, suppression, rule versioning and ATT&CK mapping.
-- Persistent analyst dashboard using the API rather than session-only CSV state.
-- Backup/restore, retention, health/metrics and deployment hardening.
+### Implemented on the Phase 2 branch; pending complete CI and review
+- [x] API-key authentication with viewer, analyst, collector and admin role checks.
+- [x] Collector source identity binding and ingestion-only access.
+- [x] Persistent alerts with idempotent detection IDs, acknowledgement/suppression/closure status, version checks and audit records.
+- [x] Persistent incident creation, assignment, lifecycle state, evidence references and optimistic concurrency.
+- [x] Append-only audit records for incident/alert changes, asset creation, detection evaluations and syslog ingestion.
+- [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
+- [ ] Green CI on the complete Phase 2 branch and fixes for every reproducible failure.
+- [ ] Security review of API-key handling, audit integrity and storage migrations.
+
+### Remaining Phase 2 work
+- [ ] Collector enrollment, key provisioning/revocation and host telemetry adapters.
+- [ ] Sigma rule import/validation, rule versioning, suppression and regression fixtures.
+- [ ] Persistent analyst dashboard using API-backed alerts and incidents.
+- [ ] Retention enforcement, scheduled backups, restore drills, metrics and deployment hardening.
+- [ ] Site/tenant access boundaries and a complete user/identity lifecycle.
 
 ## Phase 3 — Industrial visibility
 
