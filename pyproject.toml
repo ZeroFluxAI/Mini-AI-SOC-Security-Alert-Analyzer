@@ -23,6 +23,7 @@ dashboard = [
   "requests>=2.32,<3",
   "streamlit>=1.40,<2",
 ]
+agents = ["requests>=2.32,<3"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
