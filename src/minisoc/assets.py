@@ -68,6 +68,22 @@ class Asset(BaseModel):
         return value
 
 
+class AssetCreate(BaseModel):
+    """Client-controlled asset fields; server owns IDs, timestamps and versions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+    asset_type: str = Field(min_length=1, max_length=64)
+    environment: Literal["it", "ot", "hybrid", "other"] = "it"
+    criticality: Literal["low", "medium", "high", "critical"] = "medium"
+    hostname: str | None = Field(default=None, max_length=255)
+    ip_addresses: list[str] = Field(default_factory=list, max_length=64)
+    site: str | None = Field(default=None, max_length=160)
+    owner: str | None = Field(default=None, max_length=160)
+    tags: list[str] = Field(default_factory=list, max_length=64)
+
+
 class AssetUpdate(BaseModel):
     """Optimistic asset inventory update; nullable fields can be cleared explicitly."""
 
