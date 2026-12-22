@@ -9,6 +9,8 @@ import hashlib
 from typing import Any
 
 import yaml
+from datetime import UTC, datetime
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from minisoc.models import SecurityEvent, Severity
@@ -68,6 +70,21 @@ class SigmaRule(BaseModel):
         if not value:
             raise ValueError("rule identity and title must not be blank")
         return value
+
+
+class SigmaRuleRecord(BaseModel):
+    rule: SigmaRule
+    enabled: bool = True
+    version: int = 1
+    updated_by: str
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class SigmaRuleStateUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    expected_version: int = Field(ge=1)
 
 
 class SigmaMatch(BaseModel):
