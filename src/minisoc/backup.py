@@ -52,6 +52,10 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
         raise RuntimeError("source backup audit hash chain verification failed")
     target_path.parent.mkdir(parents=True, exist_ok=True)
     source.backup_to(target_path)
+    with sqlite3.connect(target_path) as connection:
+        restored_integrity = connection.execute("PRAGMA integrity_check").fetchone()
+    if not restored_integrity or restored_integrity[0] != "ok":
+        raise RuntimeError("restored SQLite integrity check failed")
     restored = EventStore(target_path)
     if not restored.verify_audit_chain().valid:
         raise RuntimeError("restored audit hash chain verification failed")
