@@ -1,27 +1,37 @@
 # Architecture
 
-## Initial vertical slice
+## Current local foundation
 
-The first implementation establishes a validated canonical event contract, an idempotent SQLite event store and a small FastAPI boundary. SQLite is intended for development and single-node deployments; shared or multi-site deployments will use PostgreSQL after migration and concurrency testing.
+The repository currently contains two connected-by-product but separate code paths:
+
+1. `src/minisoc/`: the new typed FastAPI service with SQLite event and asset persistence, event validation, API endpoints and deterministic authentication-burst detection.
+2. `mini-ai-soc/`: the earlier Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
+
+The Streamlit prototype does not yet use the API's persistent store. Its uploaded data and analyst triage remain session-scoped. This is a known migration boundary, not a production integration claim.
 
 ## Trust boundaries
 
-- Ingestion is untrusted input: validate schema, sizes, timestamps and source identity.
-- Collector credentials must be scoped and stored outside source control.
-- Raw event payloads may contain sensitive data; enforce access controls, retention and redaction policies before production.
-- AI output is untrusted advisory text and must not trigger response actions.
-- OT collectors are passive by default and must not transmit control commands.
+- Event and asset API payloads are untrusted. Pydantic schemas reject unknown fields, constrain field lengths and validate timestamps, IP addresses and raw event JSON size.
+- CSV ingestion applies file-size and row-count limits, normalizes headers, rejects malformed structures and checks required fields.
+- Raw event text is evidence, not executable instruction. Optional AI receives a small evidence excerpt and is restricted to loopback Ollama endpoints.
+- AI output is untrusted advisory text. It cannot create detections or execute response actions.
+- OT asset records are passive metadata. No active OT discovery or control-plane writes are implemented.
+- API routes currently have no authentication, authorization, tenant isolation or rate limiting. Keep the service bound to loopback.
 
-## Planned service boundaries
+## Storage
 
-- Collectors/adapters: acquire telemetry, attach source identity and provenance.
-- Ingestion: validate, normalize, rate-limit, deduplicate and enqueue.
-- Storage: events, assets, alerts, incidents, evidence and audit records.
-- Detection: deterministic rule evaluation and correlation.
-- SOC API: authenticated query and workflow operations.
-- UI: analyst and administrator workflows.
-- AI assistant: evidence-grounded explanation only.
+SQLite provides local single-node persistence for events and assets, with unique event/asset IDs and bounded list queries. A per-process lock and SQLite busy timeout protect basic local concurrency; this is not a multi-node storage design. PostgreSQL migration, backup/restore verification and retention enforcement remain future release work.
 
-## Current limitations
+## Detection
 
-The initial API is a development scaffold. It does not yet provide authentication, authorization, TLS termination, production database migrations, tenant isolation, collector authentication, rate limiting, or a hardened deployment profile. Do not expose it to an untrusted network until those controls are implemented and verified.
+The API's initial rule evaluates repeated authentication failures grouped by host/asset/source and returns alert evidence IDs. The legacy CSV pipeline has separate account-based authentication and failed-web-request burst rules. These are starter rules, not comprehensive coverage or validated industrial threat analytics.
+
+## Next architecture work
+
+- Persist alerts, incidents, evidence and analyst actions with audit history.
+- Add authenticated identity, RBAC and per-site access boundaries before network exposure.
+- Introduce authenticated collectors and a bounded ingestion queue.
+- Add Sigma-compatible rules, suppression and ATT&CK mapping with regression fixtures.
+- Build a persistent analyst UI over the API.
+- Add passive network telemetry integrations and OT protocol metadata only after lab validation.
+- Add tested backup/restore, retention, upgrade and rollback workflows.
