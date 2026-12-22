@@ -70,4 +70,4 @@ python -m streamlit run app.py
 
 **Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 implementation is underway on `feature/phase-2-operational-soc`; it is not yet declared complete. Live customer/industrial environment testing is not included in code-only verification.
 
-See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md) and [asset inventory guide](docs/ASSET-INVENTORY.md) and [local deployment guide](docs/DEPLOYMENT.md).
+See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md) and [asset inventory guide](docs/ASSET-INVENTORY.md) and [local deployment guide](docs/DEPLOYMENT.md) and [Phase 2 security review](docs/SECURITY-REVIEW.md).
