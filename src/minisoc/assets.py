@@ -21,6 +21,11 @@ class Asset(BaseModel):
     ip_addresses: list[str] = Field(default_factory=list, max_length=64)
     site: str | None = Field(default=None, max_length=160)
     owner: str | None = Field(default=None, max_length=160)
+    zone: str | None = Field(default=None, max_length=80)
+    network_segment: str | None = Field(default=None, max_length=160)
+    manufacturer: str | None = Field(default=None, max_length=160)
+    model: str | None = Field(default=None, max_length=160)
+    protocols: list[str] = Field(default_factory=list, max_length=32)
     tags: list[str] = Field(default_factory=list, max_length=64)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -34,7 +39,7 @@ class Asset(BaseModel):
             raise ValueError("value must not be blank")
         return value
 
-    @field_validator("hostname", "site", "owner")
+    @field_validator("hostname", "site", "owner", "zone", "network_segment", "manufacturer", "model")
     @classmethod
     def optional_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -51,6 +56,14 @@ class Asset(BaseModel):
         if len(addresses) != len(set(addresses)):
             raise ValueError("IP addresses must be unique")
         return addresses
+
+    @field_validator("protocols")
+    @classmethod
+    def validate_protocols(cls, values: list[str]) -> list[str]:
+        normalized = [value.strip() for value in values]
+        if any(not value or len(value) > 64 for value in normalized):
+            raise ValueError("protocols must be non-blank and at most 64 characters")
+        return list(dict.fromkeys(normalized))
 
     @field_validator("tags")
     @classmethod
@@ -81,6 +94,11 @@ class AssetCreate(BaseModel):
     ip_addresses: list[str] = Field(default_factory=list, max_length=64)
     site: str | None = Field(default=None, max_length=160)
     owner: str | None = Field(default=None, max_length=160)
+    zone: str | None = Field(default=None, max_length=80)
+    network_segment: str | None = Field(default=None, max_length=160)
+    manufacturer: str | None = Field(default=None, max_length=160)
+    model: str | None = Field(default=None, max_length=160)
+    protocols: list[str] = Field(default_factory=list, max_length=32)
     tags: list[str] = Field(default_factory=list, max_length=64)
 
 
@@ -97,6 +115,11 @@ class AssetUpdate(BaseModel):
     ip_addresses: list[str] | None = Field(default=None, max_length=64)
     site: str | None = Field(default=None, max_length=160)
     owner: str | None = Field(default=None, max_length=160)
+    zone: str | None = Field(default=None, max_length=80)
+    network_segment: str | None = Field(default=None, max_length=160)
+    manufacturer: str | None = Field(default=None, max_length=160)
+    model: str | None = Field(default=None, max_length=160)
+    protocols: list[str] | None = Field(default=None, max_length=32)
     tags: list[str] | None = Field(default=None, max_length=64)
     expected_version: int = Field(ge=1)
 
@@ -104,11 +127,12 @@ class AssetUpdate(BaseModel):
     def validate_patch(self) -> "AssetUpdate":
         changes = self.model_fields_set.intersection({
             "name", "asset_type", "environment", "criticality", "hostname",
-            "ip_addresses", "site", "owner", "tags",
+            "ip_addresses", "site", "owner", "zone", "network_segment",
+            "manufacturer", "model", "protocols", "tags",
         })
         if not changes:
             raise ValueError("at least one asset field must be updated")
-        for field in ("name", "asset_type", "environment", "criticality", "ip_addresses", "tags"):
+        for field in ("name", "asset_type", "environment", "criticality", "ip_addresses", "protocols", "tags"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
         return self
