@@ -1,0 +1,123 @@
+import pytest
+
+from minisoc.models import SecurityEvent
+from minisoc.sigma import SigmaRuleEngine, SigmaRuleParser
+
+
+RULE = """
+title: Failed SSH authentication
+id: 8e5c7b9a-1111-4444-8888-abcdefabcdef
+status: test
+description: Detect failed SSH authentication messages.
+logsource:
+  category: syslog
+detection:
+  selection:
+    event_type: authentication.failed
+    raw.app: sshd
+    message|contains: failed password
+  condition: selection
+level: high
+tags:
+  - attack.credential_access
+"""
+
+
+def make_event(**changes):
+    values = {
+        "source": "edge-gateway-01",
+        "source_type": "syslog",
+        "event_type": "authentication.failed",
+        "host": "linux-01",
+        "message": "Failed password for root",
+        "raw": {"app": "sshd"},
+    }
+    values.update(changes)
+    return SecurityEvent(**values)
+
+
+def test_sigma_rule_parses_and_matches_supported_fields():
+    rule = SigmaRuleParser().parse(RULE)
+    matches = SigmaRuleEngine().evaluate(rule, [make_event()])
+    assert len(matches) == 1
+    assert matches[0].rule_id == "8e5c7b9a-1111-4444-8888-abcdefabcdef"
+    assert matches[0].severity.value == "high"
+    assert matches[0].tags == ["attack.credential_access"]
+
+
+def test_sigma_rule_does_not_match_other_logsource_or_event():
+    rule = SigmaRuleParser().parse(RULE)
+    assert SigmaRuleEngine().evaluate(
+        rule, [make_event(source_type="windows", event_type="process.started")]
+    ) == []
+
+
+def test_sigma_wildcard_all_of_condition_requires_each_selection():
+    document = """
+title: SSH failure with host context
+id: sigma-test-02
+logsource:
+  category: syslog
+detection:
+  selection_event:
+    event_type: authentication.failed
+  selection_message:
+    message|contains: failed password
+  condition: all of selection_*
+"""
+    rule = SigmaRuleParser().parse(document)
+    assert len(SigmaRuleEngine().evaluate(rule, [make_event()])) == 1
+    assert SigmaRuleEngine().evaluate(
+        rule, [make_event(message="Connection accepted")]
+    ) == []
+
+
+def test_sigma_one_of_condition_matches_any_selection():
+    document = """
+title: Authentication-related syslog
+id: sigma-test-03
+logsource:
+  category: syslog
+detection:
+  selection_auth:
+    event_type: authentication.failed
+  selection_sshd:
+    raw.app: sshd
+  condition: 1 of selection_*
+"""
+    rule = SigmaRuleParser().parse(document)
+    assert len(SigmaRuleEngine().evaluate(
+        rule, [make_event(event_type="syslog.message", message="ordinary message")]
+    )) == 1
+
+
+def test_sigma_parser_rejects_duplicate_yaml_keys_and_unsupported_modifiers():
+    duplicate = """
+title: First
+title: Second
+detection:
+  selection:
+    event_type: authentication.failed
+  condition: selection
+"""
+    with pytest.raises(ValueError, match="duplicate YAML key"):
+        SigmaRuleParser().parse(duplicate)
+
+    unsupported = RULE.replace("message|contains", "message|regex")
+    with pytest.raises(ValueError, match="unsupported Sigma field modifier"):
+        SigmaRuleParser().parse(unsupported)
+
+
+def test_sigma_parser_rejects_unsafe_or_unsupported_conditions():
+    unsafe = RULE.replace("condition: selection", "condition: __import__('os').system('id')")
+    with pytest.raises(ValueError, match="unsupported Sigma condition"):
+        rule = SigmaRuleParser().parse(unsafe)
+        SigmaRuleEngine().evaluate(rule, [make_event()])
+
+
+def test_sigma_parser_rejects_oversized_and_invalid_documents():
+    parser = SigmaRuleParser()
+    with pytest.raises(ValueError, match="exceeds"):
+        parser.parse("x" * 65_537)
+    with pytest.raises(ValueError, match="title is required"):
+        parser.parse("detection:\n  selection:\n    x: y\n  condition: selection")
