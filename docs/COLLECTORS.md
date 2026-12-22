@@ -27,6 +27,8 @@ The authenticated host adapter accepts normalized JSON from a trusted upstream a
 
 The initial event-code mapping includes Windows 4624/4625/1102/4720 and common Linux authentication/process/privilege event codes. An explicit event_type may be supplied by the trusted upstream adapter. The collector source identity still comes from its API key subject.
 
+If the upstream payload omits event_id, the adapter derives a stable identifier from the collector identity and event content so repeated delivery of the same source record is idempotent. Include a stable upstream record identifier in raw metadata to distinguish otherwise identical events.
+
 This is a normalized HTTP ingestion contract, not an installed Windows Event Log or Linux journald agent. Native endpoint agents, event subscription, heartbeat, enrollment and retry queues remain future work.
 
 ## Example request
