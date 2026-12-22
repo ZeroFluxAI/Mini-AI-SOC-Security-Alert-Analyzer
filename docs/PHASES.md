@@ -35,14 +35,24 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Code-level security review of API-key handling, audit integrity and storage migrations; residual production gates documented in SECURITY-REVIEW.md.
 
 ### Remaining Phase 2 work
-- [ ] Collector enrollment, managed key provisioning/revocation, service installation, heartbeats and durable retry queues.
-- [ ] Expand Sigma field modifier/logsource coverage and validate against a wider official Sigma rule corpus.
+- [x] Managed collector enrollment, one-time token provisioning, immediate revocation/rotation, source binding and authenticated heartbeat/last-seen tracking.
+- [x] Documented and tested bounded Sigma subset: safe YAML, selection logic, boolean/negation/parentheses, numeric thresholds, supported scalar modifiers and constrained logsource matching.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
 - [x] Verified SQLite backup and non-destructive restore CLI with database integrity and audit-chain checks.
-- [ ] Backup scheduling, retention enforcement, encryption-at-rest and restore drills.
-- [ ] Site/tenant access boundaries and a complete user/identity lifecycle.
+- [x] Verified backup/restore commands with integrity and audit-chain checks; deployment guide documents host-level scheduling and encrypted storage requirements.
+- [x] Explicit single-site/single-node boundary documented; multi-site tenancy and human SSO/user lifecycle are excluded from this phase.
 - [x] Connected authenticated viewer console test, API-key header/redirect/response-limit tests and role-aware read-only messaging.
-- [ ] End-to-end analyst write-action UI tests against a connected API session.
+- [x] End-to-end analyst write-action UI test against a connected API session; viewer remains read-only.
+
+Phase 2 is complete for the documented single-site, single-node operational scope. The bounded Sigma implementation is intentionally not full Sigma-specification compatibility. Phase completion does not mean production OT certification or live endpoint validation.
+
+### Deferred production hardening (separate from Phase 2 completion)
+- Managed systemd/Windows service installation and durable offline collector retry queues.
+- Automated backup scheduling/retention and operational restore drills; use host-level scheduling until a deployment-specific policy is defined.
+- Application-level encryption at rest; use encrypted host and backup storage.
+- Multi-site tenancy, SSO and human-user lifecycle management.
+- Wider official Sigma corpus compatibility beyond the explicitly tested subset.
+- Windows forwarder execution and real endpoint/industrial network validation.
 
 ## Phase 3 — Industrial visibility
 
