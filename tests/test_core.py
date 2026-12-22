@@ -86,12 +86,14 @@ def test_health_endpoint():
 
 
 def test_event_ingestion_endpoint_is_isolated():
-    with TestClient(create_app(EventStore(":memory:"))) as client:
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
         event = make_event()
         response = client.post("/api/v1/events", json=event.model_dump(mode="json"), headers=COLLECTOR_HEADERS)
         assert response.status_code == 202
         assert response.json()["accepted"] is True
-        duplicate = client.post("/api/v1/events", json=event.model_dump(mode="json"))
+        duplicate = client.post(
+            "/api/v1/events", json=event.model_dump(mode="json"), headers=COLLECTOR_HEADERS
+        )
         assert duplicate.status_code == 202
         assert duplicate.json()["inserted"] is False
         listed = client.get("/api/v1/events", headers=VIEWER_HEADERS)
@@ -125,11 +127,13 @@ def test_asset_rejects_invalid_ip():
 def test_asset_api_create_list_and_not_found():
     from minisoc.assets import Asset
 
-    with TestClient(create_app(EventStore(":memory:"))) as client:
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
         asset = Asset(name="Historian", asset_type="server", environment="ot")
         created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS)
         assert created.status_code == 201
-        duplicate = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
+        duplicate = client.post(
+            "/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS
+        )
         assert duplicate.status_code == 409
         assert client.get("/api/v1/assets", headers=VIEWER_HEADERS).json()[0]["name"] == "Historian"
         assert client.get(f"/api/v1/assets/{asset.asset_id}", headers=VIEWER_HEADERS).status_code == 200
