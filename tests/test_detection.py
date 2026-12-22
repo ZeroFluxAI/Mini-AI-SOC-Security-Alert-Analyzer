@@ -42,10 +42,12 @@ def test_rule_rejects_invalid_configuration():
 def test_detection_api_returns_evidence_linked_alert():
     client = TestClient(app)
     for second in range(5):
-        item = event(f"api-host-{uuid4()}", second)
+        item = event("api-detection-host", second)
         response = client.post("/api/v1/events", json=item.model_dump(mode="json"))
         assert response.status_code == 202
     # Existing store is shared by the test application; the assertion is scoped to API shape.
     response = client.post("/api/v1/detections/evaluate")
     assert response.status_code == 200
-    assert isinstance(response.json(), list)
+    alerts = response.json()
+    assert isinstance(alerts, list)
+    assert any(alert["host"] == "api-detection-host" for alert in alerts)
