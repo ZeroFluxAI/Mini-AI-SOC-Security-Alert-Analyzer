@@ -213,6 +213,11 @@ def main() -> None:
             )
             asset_site = st.text_input("Site (leave blank to keep unchanged)")
             asset_owner = st.text_input("Owner (leave blank to keep unchanged)")
+            asset_zone = st.text_input("OT zone (leave blank to keep unchanged)")
+            network_segment = st.text_input("Network segment / VLAN (leave blank to keep unchanged)")
+            manufacturer = st.text_input("Manufacturer (leave blank to keep unchanged)")
+            model_name = st.text_input("Device model (leave blank to keep unchanged)")
+            protocols = st.text_input("Observed protocols, comma-separated (leave blank to keep unchanged)")
             update_asset = st.form_submit_button("Update asset", disabled=not can_write)
         if update_asset:
             try:
@@ -224,6 +229,18 @@ def main() -> None:
                     payload["site"] = asset_site.strip()
                 if asset_owner.strip():
                     payload["owner"] = asset_owner.strip()
+                if asset_zone.strip():
+                    payload["zone"] = asset_zone.strip()
+                if network_segment.strip():
+                    payload["network_segment"] = network_segment.strip()
+                if manufacturer.strip():
+                    payload["manufacturer"] = manufacturer.strip()
+                if model_name.strip():
+                    payload["model"] = model_name.strip()
+                if protocols.strip():
+                    payload["protocols"] = [
+                        item.strip() for item in protocols.split(",") if item.strip()
+                    ]
                 updated = api_request(
                     safe_url, token, "PATCH",
                     f"/api/v1/assets/{quote(asset_id.strip(), safe='')}", payload,
