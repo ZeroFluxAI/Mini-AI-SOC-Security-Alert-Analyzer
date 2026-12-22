@@ -7,7 +7,9 @@ from threading import RLock
 from uuid import UUID, uuid4
 
 from minisoc.assets import Asset
+from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
+from minisoc.workflows import AuditRecord, Incident, IncidentCreate, IncidentStatus, IncidentUpdate
 
 
 class EventStore:
@@ -44,6 +46,35 @@ class EventStore:
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_environment ON assets(environment)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS alerts (
+                alert_id TEXT PRIMARY KEY,
+                rule_id TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new',
+                payload TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS incidents (
+                incident_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_incidents_updated ON incidents(updated_at)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS audit_log (
+                audit_id TEXT PRIMARY KEY,
+                actor TEXT NOT NULL,
+                action TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)")
             if self._keeper is None:
                 conn.execute("PRAGMA journal_mode=WAL")
 
@@ -71,6 +102,138 @@ class EventStore:
         ) as target:
             source.backup(target)
         return target_path
+
+    def save_alert(self, alert: Alert) -> bool:
+        """Persist a detection once; stable alert IDs make repeated evaluations idempotent."""
+        payload = alert.model_dump(mode="json")
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO alerts VALUES (?, ?, ?, 'new', ?, ?)",
+                (str(alert.alert_id), alert.rule_id, alert.severity.value,
+                 json.dumps(payload, separators=(",", ":"), sort_keys=True),
+                 __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()),
+            )
+            return cursor.rowcount == 1
+
+    def list_alerts(self, limit: int = 200, status: str | None = None) -> list[Alert]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT payload FROM alerts WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload FROM alerts ORDER BY created_at DESC LIMIT ?", (limit,)
+                ).fetchall()
+        return [Alert.model_validate(json.loads(row["payload"])) for row in rows]
+
+    def create_incident(self, data: IncidentCreate, actor: str) -> Incident:
+        incident = Incident(**data.model_dump(), created_by=actor)
+        self._write_audit(
+            actor, "incident.created", "incident", str(incident.incident_id),
+            {"title": incident.title, "severity": incident.severity.value},
+        )
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO incidents VALUES (?, ?, ?, ?, ?, ?)",
+                (str(incident.incident_id), incident.status.value, incident.severity.value,
+                 incident.updated_at.isoformat(), incident.version,
+                 json.dumps(incident.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
+            )
+        return incident
+
+    def get_incident(self, incident_id: UUID) -> Incident | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM incidents WHERE incident_id = ?", (str(incident_id),)
+            ).fetchone()
+        return Incident.model_validate(json.loads(row["payload"])) if row else None
+
+    def list_incidents(self, limit: int = 200, status: IncidentStatus | None = None) -> list[Incident]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT payload FROM incidents WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
+                    (status.value, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload FROM incidents ORDER BY updated_at DESC LIMIT ?", (limit,)
+                ).fetchall()
+        return [Incident.model_validate(json.loads(row["payload"])) for row in rows]
+
+    def update_incident(
+        self, incident_id: UUID, update: IncidentUpdate, actor: str
+    ) -> Incident | None:
+        """Apply an optimistic update; return None when the incident is missing or stale."""
+        current = self.get_incident(incident_id)
+        if current is None or current.version != update.expected_version:
+            return None
+        changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
+        revised = current.model_copy(update={
+            **changes, "updated_at": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ), "version": current.version + 1,
+        })
+        self._write_audit(
+            actor, "incident.updated", "incident", str(incident_id),
+            {"from_version": str(current.version), "to_version": str(revised.version),
+             "status": revised.status.value},
+        )
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                """UPDATE incidents SET status=?, severity=?, updated_at=?, version=?, payload=?
+                   WHERE incident_id=? AND version=?""",
+                (revised.status.value, revised.severity.value, revised.updated_at.isoformat(),
+                 revised.version, json.dumps(revised.model_dump(mode="json"),
+                 separators=(",", ":"), sort_keys=True), str(incident_id), current.version),
+            )
+            if cursor.rowcount != 1:
+                return None
+        return revised
+
+    def _write_audit(
+        self, actor: str, action: str, entity_type: str, entity_id: str,
+        details: dict[str, str],
+    ) -> AuditRecord:
+        record = AuditRecord(
+            actor=actor, action=action, entity_type=entity_type,
+            entity_id=entity_id, details=details,
+        )
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (str(record.audit_id), record.actor, record.action, record.entity_type,
+                 record.entity_id, record.occurred_at.isoformat(),
+                 json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
+            )
+        return record
+
+    def list_audit(self, limit: int = 200, entity_type: str | None = None,
+                   entity_id: str | None = None) -> list[AuditRecord]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        query = "SELECT payload FROM audit_log"
+        clauses: list[str] = []
+        params: list[str | int] = []
+        if entity_type:
+            clauses.append("entity_type = ?")
+            params.append(entity_type)
+        if entity_id:
+            clauses.append("entity_id = ?")
+            params.append(entity_id)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY occurred_at DESC LIMIT ?"
+        params.append(limit)
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [AuditRecord.model_validate(json.loads(row["payload"])) for row in rows]
 
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
