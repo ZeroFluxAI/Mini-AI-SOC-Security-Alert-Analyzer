@@ -193,3 +193,34 @@ def test_incident_api_rejects_unknown_evidence_reference():
         )
         assert response.status_code == 422
         assert "unknown event ID" in response.json()["detail"]
+
+
+def test_audit_hash_chain_detects_database_tampering(tmp_path):
+    import sqlite3
+
+    store = EventStore(tmp_path / "audit.db")
+    store.record_audit("admin-1", "test.created", "test", "item-1", {"value": "safe"})
+    store.record_audit("admin-1", "test.updated", "test", "item-1", {"value": "changed"})
+    valid = store.verify_audit_chain()
+    assert valid.valid is True
+    assert valid.entries == 2
+    with sqlite3.connect(store.path) as connection:
+        connection.execute(
+            "UPDATE audit_log SET payload=? WHERE rowid=(SELECT MIN(rowid) FROM audit_log)",
+            ('{"tampered":true}',),
+        )
+    assert store.verify_audit_chain().valid is False
+
+
+def test_audit_integrity_endpoint_is_admin_only():
+    store = EventStore(":memory:")
+    store.record_audit("admin-1", "test.created", "test", "item-1", {})
+    with TestClient(create_app(store, TOKENS)) as client:
+        assert client.get(
+            "/api/v1/audit/integrity", headers=HEADERS["viewer"]
+        ).status_code == 403
+        result = client.get(
+            "/api/v1/audit/integrity", headers=HEADERS["admin"]
+        )
+        assert result.status_code == 200
+        assert result.json()["valid"] is True
