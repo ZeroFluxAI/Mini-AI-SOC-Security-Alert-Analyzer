@@ -31,17 +31,23 @@ class ApiKeyAuthenticator:
 
     def __init__(self, tokens: dict[str, str] | None = None) -> None:
         configured = tokens if tokens is not None else self._from_environment()
-        self._tokens: tuple[tuple[bytes, Principal], ...] = tuple(
-            (key.encode("utf-8"), Principal(subject=f"api-key-{index + 1}", role=Role(role)))
-            for index, (key, role) in enumerate(configured.items())
-            if len(key) >= 24
-        )
+        parsed: list[tuple[bytes, Principal]] = []
+        for index, (key, identity) in enumerate(configured.items()):
+            role_text, separator, subject = identity.partition(":")
+            role = Role(role_text.strip().lower())
+            subject = subject.strip() if separator else f"api-key-{index + 1}"
+            if not subject or len(subject) > 128:
+                raise ValueError("API key subjects must contain 1 to 128 characters")
+            if len(key) < 24:
+                raise ValueError("every API key must be at least 24 characters")
+            parsed.append((key.encode("utf-8"), Principal(subject=subject, role=role)))
+        self._tokens = tuple(parsed)
         if len(self._tokens) != len(configured):
             raise ValueError("every API key must be at least 24 characters and use a supported role")
 
     @staticmethod
     def _from_environment() -> dict[str, str]:
-        """Parse MINISOC_API_TOKENS as comma-separated key=role entries."""
+        """Parse comma-separated key=role[:subject] entries from the environment."""
         raw = os.getenv("MINISOC_API_TOKENS", "")
         configured: dict[str, str] = {}
         for item in raw.split(","):
@@ -50,7 +56,7 @@ class ApiKeyAuthenticator:
             key, separator, role = item.partition("=")
             if not separator or not key.strip() or not role.strip():
                 raise ValueError("MINISOC_API_TOKENS entries must use key=role")
-            configured[key.strip()] = role.strip().lower()
+            configured[key.strip()] = role.strip()
         return configured
 
     @property
@@ -61,10 +67,13 @@ class ApiKeyAuthenticator:
         if not token:
             raise AuthenticationError("missing API key")
         candidate = token.encode("utf-8")
+        matched: Principal | None = None
         for expected, principal in self._tokens:
             if hmac.compare_digest(candidate, expected):
-                return principal
-        raise AuthenticationError("invalid API key")
+                matched = principal
+        if matched is None:
+            raise AuthenticationError("invalid API key")
+        return matched
 
     @staticmethod
     def require(principal: Principal, *roles: Role) -> None:
