@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from minisoc.models import SecurityEvent, Severity
 
@@ -27,7 +27,7 @@ class SyslogPayload(BaseModel):
     @field_validator("message")
     @classmethod
     def validate_message(cls, value: str) -> str:
-        if "\\x00" in value:
+        if "\x00" in value:
             raise ValueError("syslog message contains a NUL byte")
         if len(value.encode("utf-8")) > _MAX_SYSLOG_BYTES:
             raise ValueError("syslog message exceeds 16384 bytes")
