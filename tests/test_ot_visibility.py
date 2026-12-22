@@ -162,7 +162,9 @@ def test_unknown_protocol_is_kept_as_evidence_without_invented_ot_asset_or_alert
         assert response.json()["protocols"] == {"unknown": 1}
         assert response.json()["discovered_assets"] == 0
         assert response.json()["alerts_created"] == 0
-        assert client.get("/api/v1/ot/topology", headers=HEADERS["viewer"]).json() == []
+        topology = client.get("/api/v1/ot/topology", headers=HEADERS["viewer"]).json()
+        assert len(topology) == 1
+        assert topology[0]["protocol"] == "unknown"
 
 
 def test_ot_flow_batch_limit_is_enforced():
