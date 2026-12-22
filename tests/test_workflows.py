@@ -98,8 +98,6 @@ def test_incident_status_filter_and_missing_resource():
 
 
 def test_alert_acknowledgement_is_versioned_and_audited():
-    from datetime import UTC, datetime
-
     from minisoc.detection import Alert
     from minisoc.models import Severity
     from minisoc.workflows import AlertStatus, AlertStatusUpdate
