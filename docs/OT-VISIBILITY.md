@@ -91,7 +91,7 @@ Run:
 python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
 ```
 
-The harness exercises both maintained sensor adapters, authenticated API ingestion, SQLite persistence, a simulated period in which half the records are held back, recovery ingestion, and a complete duplicate replay. It reports batch latency and persisted/loss counts. CI runs this harness on Python 3.11, 3.12 and 3.13.
+The harness exercises both maintained sensor adapters, authenticated API ingestion, SQLite persistence, a simulated period in which half the records are held back, recovery ingestion, and a complete duplicate replay. It reports batch latency and persisted/loss counts. CI runs this harness on Python 3.11, 3.12 and 3.13. See the [recorded results and limits](OT-SOFTWARE-VALIDATION-REPORT.md).
 
 **Interpretation boundary:** this is an in-process FastAPI/SQLite software-lab test using generated sensor-shaped records. It is not a live Zeek or Suricata daemon test, a PLC/SCADA endpoint test, or a production network throughput benchmark. Its zero-loss result applies only to the controlled run. Physical sensor and controller validation still requires an isolated approved lab.
 
