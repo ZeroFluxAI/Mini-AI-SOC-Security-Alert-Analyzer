@@ -38,7 +38,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [ ] Collector enrollment, managed key provisioning/revocation, service installation, heartbeats and durable retry queues.
 - [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
-- [x] Verified SQLite backup CLI with database integrity and audit-chain checks.
+- [x] Verified SQLite backup and non-destructive restore CLI with database integrity and audit-chain checks.
 - [ ] Backup scheduling, retention enforcement, encryption-at-rest and restore drills.
 - [ ] Site/tenant access boundaries and a complete user/identity lifecycle.
 - [ ] UI workflow tests for connected authenticated sessions and multi-role behavior.
