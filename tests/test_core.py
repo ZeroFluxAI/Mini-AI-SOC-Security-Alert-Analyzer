@@ -311,3 +311,19 @@ def test_asset_schema_migrates_legacy_inventory_rows(tmp_path):
     assert migrated is not None
     assert migrated.version == 1
     assert migrated.updated_at == migrated.created_at
+
+
+def test_asset_api_rejects_invalid_ip_metadata():
+    from minisoc.assets import AssetCreate
+
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        response = client.post(
+            "/api/v1/assets",
+            json=AssetCreate(
+                name="Invalid network device",
+                asset_type="network",
+                ip_addresses=["192.0.2.999"],
+            ).model_dump(mode="json"),
+            headers=ANALYST_HEADERS,
+        )
+        assert response.status_code == 422
