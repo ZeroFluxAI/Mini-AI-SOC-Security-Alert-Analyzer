@@ -277,3 +277,36 @@ def test_asset_update_api_enforces_analyst_role_and_version():
             headers=ANALYST_HEADERS,
         )
         assert stale.status_code == 409
+
+
+def test_asset_schema_migrates_legacy_inventory_rows(tmp_path):
+    import json
+    import sqlite3
+
+    from minisoc.assets import Asset
+
+    path = tmp_path / "legacy-assets.db"
+    asset = Asset(name="Legacy switch", asset_type="network")
+    legacy_payload = asset.model_dump(mode="json")
+    legacy_payload.pop("updated_at")
+    legacy_payload.pop("version")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """CREATE TABLE assets (
+                asset_id TEXT PRIMARY KEY, name TEXT NOT NULL, hostname TEXT,
+                environment TEXT NOT NULL, criticality TEXT NOT NULL, payload TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO assets VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                str(asset.asset_id), asset.name, asset.hostname, asset.environment,
+                asset.criticality,
+                json.dumps(legacy_payload, separators=(",", ":"), sort_keys=True),
+            ),
+        )
+    store = EventStore(path)
+    migrated = store.get_asset(asset.asset_id)
+    assert migrated is not None
+    assert migrated.version == 1
+    assert migrated.updated_at == migrated.created_at
