@@ -55,8 +55,11 @@ def test_authenticated_collector_syslog_api_persists_source_identity():
     from minisoc.store import EventStore
 
     key = "g" * 32
+    viewer = "v" * 32
     with TestClient(create_app(
-        EventStore(":memory:"), {key: "collector:edge-gateway-01"}
+        EventStore(":memory:"), {
+            key: "collector:edge-gateway-01", viewer: "viewer",
+        }
     )) as client:
         response = client.post(
             "/api/v1/collectors/syslog",
@@ -66,7 +69,7 @@ def test_authenticated_collector_syslog_api_persists_source_identity():
             headers={"X-SOC-Token": key},
         )
         assert response.status_code == 202
-        events = client.get("/api/v1/events", headers={"X-SOC-Token": key})
+        events = client.get("/api/v1/events", headers={"X-SOC-Token": viewer})
         assert events.status_code == 200
         assert events.json()[0]["source"] == "edge-gateway-01"
         assert events.json()[0]["event_type"] == "authentication.failed"
