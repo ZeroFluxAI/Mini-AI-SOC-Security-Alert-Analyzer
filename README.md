@@ -12,7 +12,7 @@ A local-first defensive security operations platform for small IT environments, 
 - IT/OT asset inventory with criticality, site, zone, network segment, manufacturer, model and protocol metadata, plus versioned analyst updates.
 - Deterministic failed-authentication burst detection with supporting event IDs.
 
-### Phase 2 operational workflows in development
+### Phase 2 operational SOC workflows
 - API-key authentication with viewer, analyst, collector and administrator roles.
 - Collector keys can be bound to a named source identity; collectors can ingest but cannot browse the global event store or admin audit.
 - Persistent alerts with acknowledgement, suppression and closure states, version checks and audit records.
@@ -22,7 +22,17 @@ A local-first defensive security operations platform for small IT environments, 
 - Bounded Sigma-style YAML subset import with boolean, negation, parentheses, threshold, CIDR, exists and all-value modifier support, versioned rule registry, enable/disable suppression and evidence-linked evaluation.
 - Hash-chained audit log with integrity verification, administrator-only aggregate Prometheus metrics and a verified SQLite backup CLI.
 
-The Sigma evaluator intentionally supports a limited, documented condition/modifier subset; it is not full official Sigma-spec coverage. These are API foundations, not yet a complete user-management platform or a live syslog daemon. There is no browser login, password store, SSO, tenant/site isolation, automatic collector enrollment, or built-in TLS termination.
+The Sigma evaluator intentionally supports a limited, documented condition/modifier subset; it is not full official Sigma-spec coverage. Phase 2 is complete for the documented single-site, single-node scope. Managed collector enrollment and key rotation/revocation are available; human SSO, tenant/site isolation, a live syslog daemon and built-in TLS termination are not included.
+
+### Phase 3 industrial OT visibility
+- Passive OT flow ingestion from trusted collector identities; bounded batches and idempotent flow IDs.
+- Protocol-aware visibility for Modbus TCP, EtherNet/IP/CIP, S7comm, OPC UA, DNP3, BACnet/IP and IEC 104.
+- Passive service-endpoint inventory enrichment with unverified classification and criticality labels; analyst-managed fields are preserved.
+- Sensor-supplied zone/conduit topology and evidence-linked cross-zone review alerts.
+- Fixture-tested Zeek conn.log and Suricata EVE flow adapters, plus a bounded JSONL forwarder.
+- Read-only OT visibility tab in the API-backed Streamlit console.
+
+This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. Live sensor lab integration and representative OT capacity/failure-mode benchmarks remain separate validation gates. See [OT visibility guide](docs/OT-VISIBILITY.md).
 
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has bounded file/row limits, invalid timestamp handling, deterministic starter rules, evidence-linked findings and safer exports. Optional Ollama advice is loopback-only and does not influence deterministic detections.
@@ -68,6 +78,6 @@ python -m streamlit run app.py
 
 ## Delivery status
 
-**Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 implementation is underway on `feature/phase-2-operational-soc`; it is not yet declared complete. Live customer/industrial environment testing is not included in code-only verification.
+**Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 is implemented on `feature/phase-2-operational-soc`. Phase 3 code implementation is on `feature/phase-3-industrial-visibility`; live sensor integration and representative OT lab validation remain open. Neither feature branch has been merged into `main`.
 
-See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md) and [asset inventory guide](docs/ASSET-INVENTORY.md) and [local deployment guide](docs/DEPLOYMENT.md) and [Phase 2 security review](docs/SECURITY-REVIEW.md).
+See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md) and [asset inventory guide](docs/ASSET-INVENTORY.md) and [local deployment guide](docs/DEPLOYMENT.md) and [Phase 2 security review](docs/SECURITY-REVIEW.md) and [Phase 3 OT visibility guide](docs/OT-VISIBILITY.md).
