@@ -81,3 +81,35 @@ def test_admin_can_enroll_list_revoke_and_collector_heartbeat():
         actions = [entry["action"] for entry in audit.json()]
         assert "collector.enrolled" in actions
         assert "collector.revoked" in actions
+
+
+def test_collector_rotation_invalidates_old_token_and_returns_new_token_once():
+    registry = CollectorRegistry(":memory:")
+    created = registry.enroll(CollectorCreate(name="rotation-agent"))
+    rotated = registry.rotate(created.collector.collector_id)
+    assert rotated is not None
+    assert rotated.collector.collector_id == created.collector.collector_id
+    assert rotated.token != created.token
+    assert registry.authenticate(created.token) is None
+    assert registry.authenticate(rotated.token).subject == created.collector.subject
+    assert registry.rotate(created.collector.collector_id) is not None
+
+
+def test_managed_collector_auth_works_without_environment_keys_and_bad_key_is_401():
+    store = EventStore(":memory:")
+    with TestClient(create_app(store, {})) as client:
+        assert client.get("/health").json()["authentication_configured"] is False
+        admin_required = client.post("/api/v1/collectors", json={"name": "not-allowed"})
+        assert admin_required.status_code == 503
+
+    # A registered collector is sufficient to make authentication configured.
+    registry = CollectorRegistry(store.path)
+    enrolled = registry.enroll(CollectorCreate(name="standalone-agent"))
+    with TestClient(create_app(store, {})) as client:
+        assert client.get("/health").json()["authentication_configured"] is True
+        assert client.post(
+            "/api/v1/collectors/heartbeat", headers={"X-SOC-Token": enrolled.token}
+        ).status_code == 200
+        assert client.post(
+            "/api/v1/collectors/heartbeat", headers={"X-SOC-Token": "invalid-token"}
+        ).status_code == 401
