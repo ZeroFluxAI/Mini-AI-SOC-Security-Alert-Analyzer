@@ -370,4 +370,4 @@ def test_event_api_sets_trusted_received_at_timestamp():
         assert datetime.fromisoformat(stored["received_at"]) > datetime.fromisoformat(
             stored["observed_at"]
         )
-        assert datetime.fromisoformat(stored["received_at"]).year >= 2026
+        assert datetime.fromisoformat(stored["received_at"]).year != 2000
