@@ -26,7 +26,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Normalized Windows/Linux host telemetry adapter and authenticated ingestion endpoint.
 - [x] Persistent alerts with idempotent detection IDs, acknowledgement/suppression/closure status, version checks and audit records.
 - [x] Persistent incident creation, assignment, lifecycle state, evidence references and optimistic concurrency.
-- [x] Append-only audit records for incident/alert changes, asset creation, detection evaluations and syslog ingestion.
+- [x] Append-only hash-chained audit records for incident/alert changes, asset creation, detection evaluations and collector ingestion, with administrator integrity verification.
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
 - [x] Sigma-style subset parser/evaluator, rule registry, version checks, suppression and alert evidence linking.
 - [ ] Green CI on the complete Phase 2 branch and fixes for every reproducible failure.
@@ -34,7 +34,6 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 
 ### Remaining Phase 2 work
 - [ ] Collector enrollment, key provisioning/revocation, native Windows Event Log/journald agents, heartbeats and durable retry queues.
-- [x] Bounded Sigma-style YAML subset import, validation, versioning, enable/disable suppression and regression fixtures.
 - [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
 - [ ] Retention enforcement, scheduled backups, restore drills, metrics and deployment hardening.
