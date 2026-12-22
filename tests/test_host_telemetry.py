@@ -1,0 +1,83 @@
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from minisoc.api import create_app
+from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
+from minisoc.store import EventStore
+from minisoc.collectors import CollectorIdentity
+
+
+def test_windows_failed_logon_is_normalized_with_source_identity():
+    payload = HostTelemetryPayload(
+        platform="windows",
+        host="win-workstation-01",
+        event_code="4625",
+        message="An account failed to log on.",
+        raw={"provider": "Microsoft-Windows-Security-Auditing"},
+    )
+    event = HostTelemetryAdapter(
+        CollectorIdentity(source_id="windows-agent-01")
+    ).normalize(payload)
+    assert event.source == "windows-agent-01"
+    assert event.source_type == "windows"
+    assert event.event_type == "authentication.failed"
+    assert event.severity.value == "high"
+    assert event.raw["event_code"] == "4625"
+
+
+def test_linux_auth_failure_and_custom_event_type():
+    payload = HostTelemetryPayload(
+        platform="linux",
+        host="linux-node-01",
+        event_code="auth.failure",
+        message="Failed password for root",
+        observed_at=datetime(2026, 12, 22, tzinfo=UTC),
+    )
+    event = HostTelemetryAdapter(CollectorIdentity(source_id="linux-agent-01")).normalize(payload)
+    assert event.event_type == "authentication.failed"
+    assert event.observed_at == payload.observed_at
+
+    custom = payload.model_copy(update={"event_type": "custom.audit"})
+    assert HostTelemetryAdapter(
+        CollectorIdentity(source_id="linux-agent-01")
+    ).normalize(custom).event_type == "custom.audit"
+
+
+def test_host_payload_rejects_naive_timestamps_and_unknown_platform():
+    with pytest.raises(ValueError, match="timezone"):
+        HostTelemetryPayload(
+            platform="linux", host="node", event_code="auth.failure",
+            observed_at=datetime(2026, 12, 22),
+        )
+    with pytest.raises(ValueError):
+        HostTelemetryPayload(platform="macos", host="node", event_code="x")
+
+
+def test_authenticated_host_ingestion_uses_key_subject_and_persists_event():
+    collector_key = "h" * 32
+    viewer_key = "v" * 32
+    store = EventStore(":memory:")
+    with TestClient(create_app(
+        store, {
+            collector_key: "collector:win-agent-01",
+            viewer_key: "viewer:security-reader",
+        }
+    )) as client:
+        response = client.post(
+            "/api/v1/collectors/host",
+            headers={"X-SOC-Token": collector_key},
+            json={
+                "platform": "windows",
+                "host": "win-01",
+                "event_code": "4625",
+                "message": "An account failed to log on.",
+            },
+        )
+        assert response.status_code == 202
+        events = client.get(
+            "/api/v1/events", headers={"X-SOC-Token": viewer_key}
+        ).json()
+        assert events[0]["source"] == "win-agent-01"
+        assert events[0]["event_type"] == "authentication.failed"
