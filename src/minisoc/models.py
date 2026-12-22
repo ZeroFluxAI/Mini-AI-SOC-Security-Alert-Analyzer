@@ -69,7 +69,7 @@ class SecurityEvent(BaseModel):
     @field_validator("message")
     @classmethod
     def reject_nul_message(cls, value: str) -> str:
-        if "\\x00" in value:
+        if "\x00" in value:
             raise ValueError("event message contains a NUL byte")
         return value
 
