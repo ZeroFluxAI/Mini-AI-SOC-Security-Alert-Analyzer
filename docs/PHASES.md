@@ -32,7 +32,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
 - [x] Sigma-style safe YAML parser/evaluator with selection, boolean, negation, parentheses and numeric threshold conditions; rule registry, version checks, suppression and evidence-linked alerts.
 - [x] Green CI on Python 3.11, 3.12 and 3.13, including the console, host forwarder and operational workflow tests.
-- [ ] Security review of API-key handling, audit integrity and storage migrations.
+- [x] Code-level security review of API-key handling, audit integrity and storage migrations; residual production gates documented in SECURITY-REVIEW.md.
 
 ### Remaining Phase 2 work
 - [ ] Collector enrollment, managed key provisioning/revocation, service installation, heartbeats and durable retry queues.
