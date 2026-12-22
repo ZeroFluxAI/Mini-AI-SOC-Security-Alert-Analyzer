@@ -36,8 +36,9 @@ def test_suricata_eve_flow_adapter_maps_supported_metadata_only():
         "src_ip": "10.20.1.25",
         "src_port": 53000,
         "dest_ip": "10.20.5.10",
-        "dest_port": 502,
+        "dest_port": 1502,
         "proto": "TCP",
+        "app_proto": "modbus",
         "flow": {
             "pkts_toserver": 4,
             "pkts_toclient": 8,
