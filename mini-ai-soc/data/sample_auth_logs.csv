@@ -1,0 +1,8 @@
+timestamp,event_id,source_type,event_type,source_ip,username,host,action,result,raw_message
+2026-10-19T08:00:10Z,AUTH-1001,auth,login_failure,192.168.1.50,jdoe,auth-server-01,SSH login attempt,failure,Failed password for invalid user jdoe from 192.168.1.50 port 52204
+2026-10-19T08:01:15Z,AUTH-1002,auth,login_failure,192.168.1.50,jdoe,auth-server-01,SSH login attempt,failure,Failed password for invalid user jdoe from 192.168.1.50 port 52205
+2026-10-19T08:02:20Z,AUTH-1003,auth,login_failure,192.168.1.50,jdoe,auth-server-01,SSH login attempt,failure,Failed password for invalid user jdoe from 192.168.1.50 port 52206
+2026-10-19T08:03:05Z,AUTH-1004,auth,login_failure,192.168.1.50,jdoe,auth-server-01,SSH login attempt,failure,Failed password for invalid user jdoe from 192.168.1.50 port 52207
+2026-10-19T08:04:10Z,AUTH-1005,auth,login_failure,192.168.1.50,jdoe,auth-server-01,SSH login attempt,failure,Failed password for invalid user jdoe from 192.168.1.50 port 52208
+2026-10-19T08:04:55Z,AUTH-1006,auth,login_success,192.168.1.50,jdoe,auth-server-01,SSH login attempt,success,Accepted publickey for jdoe from 192.168.1.50 port 52209
+2026-10-19T08:10:00Z,AUTH-1007,auth,privilege_change,192.168.1.50,jdoe,auth-server-01,Sudo elevation,success,jdoe : TTY=pts/1 ; PWD=/home/jdoe ; USER=root ; COMMAND=/bin/bash
