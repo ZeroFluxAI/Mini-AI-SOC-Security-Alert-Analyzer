@@ -33,7 +33,7 @@ The Sigma evaluator intentionally supports a documented subset; it is not full o
 This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See [OT visibility guide](docs/OT-VISIBILITY.md).
 
 ### Phase 4 — Detection engineering and correlation
-The next development phase introduces a versioned detection catalog, ATT&CK mapping, deterministic multi-event correlation, a regression corpus and analyst-facing evidence context. See [phase definitions](docs/PHASES.md).
+Phase 4 has started: the versioned detection catalog, analyst quality metadata, ATT&CK mapping for authentication brute-force detections, and failed-then-successful authentication correlation are implemented with API coverage. Remaining work includes broader regression data, console timelines and scale testing. See [phase definitions](docs/PHASES.md).
 
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
