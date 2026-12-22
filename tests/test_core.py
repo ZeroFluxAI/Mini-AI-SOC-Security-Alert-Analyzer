@@ -217,6 +217,10 @@ def test_collector_cannot_spoof_source_or_read_global_events():
         )
         assert response.status_code == 403
         assert client.get("/api/v1/events", headers=COLLECTOR_HEADERS).status_code == 403
+        assert client.get("/api/v1/assets", headers=COLLECTOR_HEADERS).status_code == 403
+        assert client.get(
+            f"/api/v1/assets/{uuid4()}", headers=COLLECTOR_HEADERS
+        ).status_code == 403
 
 
 
