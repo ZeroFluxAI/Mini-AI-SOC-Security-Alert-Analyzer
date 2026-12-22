@@ -22,7 +22,8 @@ from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
 from minisoc.ot_visibility import (
-    OTFlowBatch, OTFlowRecord, OTIngestResult, identify_protocol, service_endpoint_ip,
+    OTFlowBatch, OTFlowRecord, OTIngestResult, OTTopologyEdge,
+    identify_protocol, service_endpoint_ip,
 )
 from minisoc.sigma import (
     SigmaRuleEngine,
@@ -331,7 +332,7 @@ def create_app(
         request: Request,
         limit: int = Query(default=1000, ge=1, le=1000),
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ):
+    ) -> list[OTTopologyEdge]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
         return request.app.state.store.ot_topology(limit)
