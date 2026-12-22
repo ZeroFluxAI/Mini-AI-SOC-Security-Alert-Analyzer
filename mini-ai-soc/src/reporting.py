@@ -39,7 +39,7 @@ def generate_markdown_incident_summary(alert, supporting_df):
 - **Rationale:** {alert.get('rationale')}
 
 ## Supporting Evidence Events
-Total supporting events captured: **{len(supporting_df)}**
+Total supporting events captured: **{len(supporting_df) if supporting_df is not None else 0}**
 
 """
     if supporting_df is not None and not supporting_df.empty:
