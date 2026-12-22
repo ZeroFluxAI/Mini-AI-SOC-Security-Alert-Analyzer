@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,7 @@ from minisoc.store import EventStore
 def event(host, seconds, kind="authentication.failed"):
     return SecurityEvent(
         source="test", source_type="unit", event_type=kind, host=host,
-        observed_at=datetime(2026, 12, 1, tzinfo=timezone.utc) + timedelta(seconds=seconds),
+        observed_at=datetime(2026, 12, 1, tzinfo=UTC) + timedelta(seconds=seconds),
     )
 
 
