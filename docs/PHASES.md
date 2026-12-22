@@ -42,7 +42,7 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [x] Durable SQLite outbox for OT forwarder; acknowledgement-gated deletion and outage replay.
 - [x] Automated tests for outbox persistence, repeated input, failed acknowledgement and recovery replay.
 - [x] Controlled software-lab harness for both sensor formats, API ingestion, outage/recovery, idempotent replay and zero unexplained loss.
-- [x] CI executes the controlled harness on Python 3.11, 3.12 and 3.13.
+- [x] CI executes the controlled harness on Python 3.11, 3.12 and 3.13; [validation report](OT-SOFTWARE-VALIDATION-REPORT.md) records 148 passing tests per version and zero unexplained loss in the generated 1,000-flow sensor-format workloads.
 - [ ] Live Zeek/Suricata daemon output integration in an isolated network lab.
 - [ ] Representative physical PLC/SCADA endpoint validation.
 - [ ] Deployment-specific hardware/network capacity and failover benchmark.
