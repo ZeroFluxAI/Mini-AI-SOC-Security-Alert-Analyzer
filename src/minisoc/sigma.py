@@ -72,6 +72,12 @@ class SigmaRule(BaseModel):
         return value
 
 
+class SigmaRuleImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document: str = Field(min_length=1, max_length=_MAX_RULE_BYTES)
+
+
 class SigmaRuleRecord(BaseModel):
     rule: SigmaRule
     enabled: bool = True
