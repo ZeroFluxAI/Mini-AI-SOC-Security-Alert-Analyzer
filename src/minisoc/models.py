@@ -26,7 +26,7 @@ class SecurityEvent(BaseModel):
 
     event_id: UUID = Field(default_factory=uuid4)
     observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    received_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     source: str = Field(min_length=1, max_length=128)
     source_type: str = Field(min_length=1, max_length=64)
     event_type: str = Field(min_length=1, max_length=128)
@@ -70,7 +70,9 @@ class SecurityEvent(BaseModel):
     @classmethod
     def bound_raw_payload(cls, value: dict[str, Any]) -> dict[str, Any]:
         try:
-            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            encoded = json.dumps(
+                value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise ValueError("raw payload must be JSON serializable") from exc
         if len(encoded) > MAX_RAW_EVENT_BYTES:
