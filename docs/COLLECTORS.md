@@ -15,6 +15,20 @@ RFC5424 timestamps with an explicit timezone are preserved. RFC3164 timestamps o
 
 The parser enforces a 16 KiB message bound and rejects NUL bytes and invalid PRI values. It does not listen on UDP/TCP, implement TLS, provide buffering/retry, or manage collector enrollment. Use an upstream trusted forwarder and a TLS reverse proxy for any remote ingestion design.
 
+## Normalized Windows/Linux host events
+
+The authenticated host adapter accepts normalized JSON from a trusted upstream agent or forwarder:
+
+- Method: POST
+- Path: /api/v1/collectors/host
+- Header: X-SOC-Token: <collector key>
+- Required fields: platform (windows or linux), host, event_code
+- Optional fields: event_type, observed_at, severity, message, asset_id, raw and tags
+
+The initial event-code mapping includes Windows 4624/4625/1102/4720 and common Linux authentication/process/privilege event codes. An explicit event_type may be supplied by the trusted upstream adapter. The collector source identity still comes from its API key subject.
+
+This is a normalized HTTP ingestion contract, not an installed Windows Event Log or Linux journald agent. Native endpoint agents, event subscription, heartbeat, enrollment and retry queues remain future work.
+
 ## Example request
 
     $headers = @{ "X-SOC-Token" = $env:MINISOC_COLLECTOR_KEY }
