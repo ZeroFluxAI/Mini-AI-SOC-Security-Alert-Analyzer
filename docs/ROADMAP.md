@@ -8,7 +8,7 @@ Mini SOC Center is a defensive monitoring and security-operations product for sm
 2. IT telemetry: Windows Security/Sysmon, Linux auth/audit, Syslog, firewall, DNS and DHCP integrations.
 3. Detection: deterministic rules, Sigma import/translation, correlation, suppression, ATT&CK mapping and rule tests.
 4. Assets: inventory, ownership, criticality, software and collector health.
-5. OT: passive network metadata, protocol-aware visibility, zone/conduit mapping and safe alerting. No active OT probing or control writes by default.
+5. OT: [code implemented] passive network metadata, protocol-aware visibility, zone/conduit mapping and evidence-linked safe alerting; fixture-tested Zeek and Suricata flow adapters. Live sensor lab integration and representative OT capacity/failure-mode benchmarks remain validation gates. No active OT probing or control writes.
 6. SOC operations: alerts, incidents, evidence, timeline, analyst notes, assignments, approvals and reports.
 7. AI: optional local explanations and summaries grounded in evidence; AI never becomes the source of truth or autonomous response authority.
 8. Hardening: authentication, MFA, RBAC, tenant/site isolation, TLS, audit, secrets, backups, restore, retention and secure updates.
