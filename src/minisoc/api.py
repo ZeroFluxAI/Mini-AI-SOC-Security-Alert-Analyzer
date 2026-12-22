@@ -397,7 +397,7 @@ def create_app(
         for state, count in sorted(snapshot["sigma_rules"].items()):
             lines.append(f'minisoc_sigma_rules{{state="{state}"}} {count}')
         return Response(
-            content="\\n".join(lines) + "\\n",
+            content="\n".join(lines) + "\n",
             media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
