@@ -1,108 +1,114 @@
-import pandas as pd
+"""Deterministic, explainable starter detections for normalized telemetry."""
 from datetime import timedelta
 
-def evaluate_auth_001_repeated_failures(df, threshold=5, window_minutes=5):
-    """
-    AUTH-001: At least `threshold` failed logins for one account within `window_minutes`.
-    Severity: Medium
-    """
+import pandas as pd
+
+
+def _valid_time_rows(df):
+    if df is None or df.empty or "timestamp" not in df.columns:
+        return pd.DataFrame()
+    result = df.copy()
+    result["_parsed_timestamp"] = pd.to_datetime(
+        result["timestamp"], utc=True, errors="coerce"
+    )
+    return result[result["_parsed_timestamp"].notna()]
+
+
+def _burst_alerts(
+    frame, group_column, rule_id, severity, title, rationale_label, threshold, window_minutes
+):
     alerts = []
-    if df is None or df.empty or "username" not in df.columns or "timestamp" not in df.columns:
+    if frame.empty:
         return alerts
-
-    # Filter for authentication failure events
-    failures = df[(df["source_type"] == "auth") & (df["event_type"] == "login_failure") & (df["username"] != "unknown")]
-    if failures.empty:
-        return alerts
-
-    for username, group in failures.groupby("username"):
-        group = group.sort_values("timestamp")
-        timestamps = pd.to_datetime(group["timestamp"])
-        
-        for i in range(len(group)):
-            start_time = timestamps.iloc[i]
-            end_time = start_time + timedelta(minutes=window_minutes)
-            
-            # Slice events within the sliding time window
-            window_events = group[(timestamps >= start_time) & (timestamps <= end_time)]
-            
-            if len(window_events) >= threshold:
-                event_ids = window_events["event_id"].tolist()
-                source_ips = window_events["source_ip"].unique().tolist()
-                
+    for entity, group in frame.groupby(group_column, dropna=False):
+        ordered = group.sort_values("_parsed_timestamp")
+        timestamps = ordered["_parsed_timestamp"].tolist()
+        left = 0
+        for right, current_time in enumerate(timestamps):
+            while current_time - timestamps[left] > timedelta(minutes=window_minutes):
+                left += 1
+            if right - left + 1 >= threshold:
+                window = ordered.iloc[left:right + 1]
+                start_time = timestamps[left]
+                end_time = current_time
                 alerts.append({
-                    "rule_id": "AUTH-001",
-                    "severity": "Medium",
-                    "title": "Repeated Failed Logins Detected",
-                    "rationale": f"User account '{username}' experienced {len(window_events)} failed login attempts within a {window_minutes}-minute window.",
-                    "entity": username,
-                    "entity_type": "username",
-                    "time_window": f"{start_time.strftime('%Y-%m-%d %H:%M:%S')} to {end_time.strftime('%Y-%m-%d %H:%M:%S')}",
-                    "supporting_events": event_ids,
-                    "source_ips": source_ips
-                })
-                break  # Prevent duplicate overlapping alerts for the same burst sequence
-    return alerts
-
-def evaluate_web_001_error_burst(df, threshold=3, window_minutes=5):
-    """
-    WEB-001: Configured count of web request errors or bursts from a single source IP in a short window.
-    Severity: Low/Medium
-    """
-    alerts = []
-    if df is None or df.empty or "source_ip" not in df.columns:
-        return alerts
-
-    web_events = df[(df["source_type"] == "web") & (df["source_ip"] != "unknown")]
-    if web_events.empty:
-        return alerts
-
-    for source_ip, group in web_events.groupby("source_ip"):
-        group = group.sort_values("timestamp")
-        timestamps = pd.to_datetime(group["timestamp"])
-        
-        for i in range(len(group)):
-            start_time = timestamps.iloc[i]
-            end_time = start_time + timedelta(minutes=window_minutes)
-            
-            window_events = group[(timestamps >= start_time) & (timestamps <= end_time)]
-            
-            if len(window_events) >= threshold:
-                event_ids = window_events["event_id"].tolist()
-                alerts.append({
-                    "rule_id": "WEB-001",
-                    "severity": "Low",
-                    "title": "HTTP Request Burst / Error Pattern Detected",
-                    "rationale": f"Source IP '{source_ip}' generated {len(window_events)} requests within a {window_minutes}-minute window.",
-                    "entity": source_ip,
-                    "entity_type": "source_ip",
-                    "time_window": f"{start_time.strftime('%Y-%m-%d %H:%M:%S')} to {end_time.strftime('%Y-%m-%d %H:%M:%S')}",
-                    "supporting_events": event_ids,
-                    "source_ips": [source_ip]
+                    "rule_id": rule_id,
+                    "severity": severity,
+                    "title": title,
+                    "rationale": (
+                        f"{len(window)} {rationale_label} for '{entity}' were observed "
+                        f"within {window_minutes} minutes."
+                    ),
+                    "entity": str(entity),
+                    "entity_type": group_column,
+                    "time_window": f"{start_time.isoformat()} to {end_time.isoformat()}",
+                    "supporting_events": window["event_id"].astype(str).tolist(),
+                    "source_ips": sorted(set(window["source_ip"].astype(str).tolist()))
+                    if "source_ip" in window.columns else [],
                 })
                 break
     return alerts
 
-def run_all_detections(df):
-    """
-    Executes all deterministic detection rules against normalized event logs 
-    and returns a deduplicated list of structured alert objects.
-    """
-    all_alerts = []
-    if df is None or df.empty:
-        return all_alerts
 
-    # Run individual detection rules
-    all_alerts.extend(evaluate_auth_001_repeated_failures(df))
-    all_alerts.extend(evaluate_web_001_error_burst(df))
-    
-    # Deduplicate alerts based on rule_id and entity combination
-    unique_alerts = []
+def evaluate_auth_001_repeated_failures(df, threshold=5, window_minutes=5):
+    """AUTH-001: failed logins for one known account within a sliding time window."""
+    if threshold < 2 or window_minutes < 1:
+        raise ValueError("threshold must be >= 2 and window_minutes must be positive")
+    if df is None or df.empty:
+        return []
+    required = {"source_type", "event_type", "username", "event_id", "timestamp"}
+    if not required.issubset(df.columns):
+        return []
+    valid = _valid_time_rows(df)
+    failures = valid[
+        (valid["source_type"].astype(str).str.casefold() == "auth")
+        & (valid["event_type"].astype(str).str.casefold().isin(
+            {"login_failure", "authentication.failed", "auth.failure"}
+        ))
+        & (~valid["username"].astype(str).str.strip().str.casefold().isin({"", "unknown"}))
+    ]
+    return _burst_alerts(
+        failures, "username", "AUTH-001", "Medium", "Repeated Failed Logins Detected",
+        "failed login attempts", threshold, window_minutes,
+    )
+
+
+def evaluate_web_001_error_burst(df, threshold=3, window_minutes=5):
+    """WEB-001: repeated failed/error HTTP requests from one source IP."""
+    if threshold < 2 or window_minutes < 1:
+        raise ValueError("threshold must be >= 2 and window_minutes must be positive")
+    if df is None or df.empty:
+        return []
+    required = {"source_type", "source_ip", "result", "event_id", "timestamp"}
+    if not required.issubset(df.columns):
+        return []
+    valid = _valid_time_rows(df)
+    failures = valid[
+        (valid["source_type"].astype(str).str.casefold() == "web")
+        & (~valid["source_ip"].astype(str).str.strip().str.casefold().isin({"", "unknown"}))
+        & (valid["result"].astype(str).str.casefold().isin(
+            {"failure", "failed", "error", "blocked", "denied"}
+        ))
+    ]
+    return _burst_alerts(
+        failures, "source_ip", "WEB-001", "Low",
+        "HTTP Request Error Burst Detected", "failed HTTP requests", threshold, window_minutes,
+    )
+
+
+def run_all_detections(df):
+    """Run deterministic rules and deduplicate by rule and entity."""
+    if df is None or df.empty:
+        return []
+    alerts = (
+        evaluate_auth_001_repeated_failures(df)
+        + evaluate_web_001_error_burst(df)
+    )
+    unique = []
     seen = set()
-    for alert in all_alerts:
-        identifier = (alert["rule_id"], alert["entity"])
-        if identifier not in seen:
-            seen.add(identifier)
-            unique_alerts.append(alert)
-            
-    return unique_alerts
+    for alert in alerts:
+        key = (alert["rule_id"], alert["entity"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(alert)
+    return unique
