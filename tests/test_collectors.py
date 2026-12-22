@@ -46,3 +46,42 @@ def test_syslog_enforces_collector_host_allowlist():
     )
     with pytest.raises(ValueError, match="not allowed"):
         adapter.parse("<34>1 2026-12-22T08:30:00Z unknown-host sshd - - - Failed password")
+
+
+def test_authenticated_collector_syslog_api_persists_source_identity():
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    key = "g" * 32
+    with TestClient(create_app(
+        EventStore(":memory:"), {key: "collector:edge-gateway-01"}
+    )) as client:
+        response = client.post(
+            "/api/v1/collectors/syslog",
+            json={"message": (
+                "<34>1 2026-12-22T08:30:00Z linux-03 sshd 22 ID47 - Failed password"
+            )},
+            headers={"X-SOC-Token": key},
+        )
+        assert response.status_code == 202
+        events = client.get("/api/v1/events", headers={"X-SOC-Token": key})
+        assert events.status_code == 200
+        assert events.json()[0]["source"] == "edge-gateway-01"
+        assert events.json()[0]["event_type"] == "authentication.failed"
+
+
+def test_collector_key_cannot_access_admin_audit():
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    key = "g" * 32
+    with TestClient(create_app(
+        EventStore(":memory:"), {key: "collector:edge-gateway-01"}
+    )) as client:
+        assert client.get(
+            "/api/v1/audit", headers={"X-SOC-Token": key}
+        ).status_code == 403
