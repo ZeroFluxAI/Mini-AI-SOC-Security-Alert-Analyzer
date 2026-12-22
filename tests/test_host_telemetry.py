@@ -87,5 +87,5 @@ def test_host_payload_rejects_nul_message():
     with pytest.raises(ValueError, match="NUL"):
         HostTelemetryPayload(
             platform="linux", host="node", event_code="auth.failure",
-            message="bad\\x00message",
+            message="bad\x00message",
         )
