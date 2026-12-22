@@ -21,7 +21,7 @@ Generate high-entropy keys outside the repository:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Configure separate keys for admin, analyst, viewer and each collector. The environment variable format is:
+Configure separate keys for admin, analyst, viewer and each collector. For rotation, add a newly generated key with the same role and subject, restart the API, move the client/collector to the new key, then remove the old key and restart again. This permits a short overlap without changing audit identity. The environment variable format is:
 
 `MINISOC_API_TOKENS=KEY=role:subject,KEY=role:subject`
 
