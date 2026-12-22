@@ -59,7 +59,7 @@ class IncidentUpdate(BaseModel):
 
     status: IncidentStatus | None = None
     assigned_to: str | None = Field(default=None, max_length=160)
-    description: str | None = Field(default=None, max_length=8000)
+    description: str = Field(default="", max_length=8000)
     expected_version: int = Field(ge=1)
 
     @model_validator(mode="after")
@@ -69,8 +69,6 @@ class IncidentUpdate(BaseModel):
             raise ValueError("at least one incident field must be updated")
         if "status" in self.model_fields_set and self.status is None:
             raise ValueError("status cannot be null")
-        if "description" in self.model_fields_set and self.description is None:
-            raise ValueError("description cannot be null")
         return self
 
 
