@@ -18,8 +18,9 @@ A local-first defensive security operations platform for small IT environments, 
 - Persistent alerts with acknowledgement, suppression and closure states, version checks and audit records.
 - Persistent incident creation, assignment, investigation lifecycle and optimistic concurrency.
 - RFC5424/RFC3164 syslog message parser and authenticated syslog ingestion endpoint.
+- Bounded Sigma-style YAML subset import, validation, versioned rule registry, enable/disable suppression and evidence-linked evaluation.
 
-These are API foundations, not yet a complete user-management platform or a live syslog daemon. There is no browser login, password store, SSO, tenant/site isolation, automatic collector enrollment, or built-in TLS termination.
+The Sigma evaluator intentionally supports a limited, documented condition/modifier subset; it is not full official Sigma-spec coverage. These are API foundations, not yet a complete user-management platform or a live syslog daemon. There is no browser login, password store, SSO, tenant/site isolation, automatic collector enrollment, or built-in TLS termination.
 
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has bounded file/row limits, invalid timestamp handling, deterministic starter rules, evidence-linked findings and safer exports. Optional Ollama advice is loopback-only and does not influence deterministic detections.
