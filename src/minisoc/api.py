@@ -14,6 +14,7 @@ from minisoc.auth import (
     Role,
 )
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
+from minisoc.collector_registry import CollectorCreate, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
@@ -41,15 +42,20 @@ from minisoc.workflows import (
 
 def _principal(request: Request, token: str | None) -> Principal:
     authenticator: ApiKeyAuthenticator = request.app.state.authenticator
+    if authenticator.configured:
+        try:
+            return authenticator.authenticate(token)
+        except AuthenticationError:
+            pass
+    collector = request.app.state.collectors.authenticate(token)
+    if collector is not None:
+        return collector
     if not authenticator.configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="API authentication is not configured; set MINISOC_API_TOKENS",
+            detail="No API credentials are configured; set MINISOC_API_TOKENS or enroll a collector",
         )
-    try:
-        return authenticator.authenticate(token)
-    except AuthenticationError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid API key")
 
 
 def _require(principal: Principal, *roles: Role) -> None:
@@ -67,6 +73,7 @@ def create_app(
     application = FastAPI(title="Mini SOC Center API", version="0.2.0")
     application.state.store = event_store or EventStore()
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
+    application.state.collectors = CollectorRegistry(application.state.store.path)
 
     @application.get("/health")
     def health() -> dict[str, str | bool]:
@@ -449,6 +456,64 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ADMIN)
         return request.app.state.store.list_audit(limit, entity_type, entity_id)
+
+    @application.post(
+        "/api/v1/collectors", response_model=__import__("minisoc.collector_registry", fromlist=["CollectorEnrollment"]).CollectorEnrollment,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def enroll_collector(
+        payload: CollectorCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ):
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        enrollment = request.app.state.collectors.enroll(payload)
+        request.app.state.store.record_audit(
+            principal.subject, "collector.enrolled", "collector",
+            str(enrollment.collector.collector_id),
+            {"name": enrollment.collector.name, "site": enrollment.collector.site or ""},
+        )
+        return enrollment
+
+    @application.get("/api/v1/collectors")
+    def list_collectors(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ):
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        return request.app.state.collectors.list_collectors(limit)
+
+    @application.delete("/api/v1/collectors/{collector_id}")
+    def revoke_collector(
+        collector_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ):
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        record = request.app.state.collectors.revoke(collector_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="collector not found")
+        request.app.state.store.record_audit(
+            principal.subject, "collector.revoked", "collector", str(collector_id),
+            {"status": record.status},
+        )
+        return record
+
+    @application.post("/api/v1/collectors/heartbeat")
+    def collector_heartbeat(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ):
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
+        request.app.state.store.record_audit(
+            principal.subject, "collector.heartbeat", "collector", principal.subject, {},
+        )
+        return {"status": "ok", "collector": principal.subject, "received_at": datetime.now(UTC)}
 
     return application
 
