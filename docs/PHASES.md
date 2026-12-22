@@ -22,11 +22,12 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 
 ### Implemented on the Phase 2 branch; pending complete CI and review
 - [x] API-key authentication with viewer, analyst, collector and admin role checks.
+- [x] Versioned asset inventory updates with audit records and optimistic concurrency.
 - [x] Collector source identity binding and ingestion-only access.
 - [x] Normalized Windows/Linux host telemetry adapter and authenticated ingestion endpoint.
 - [x] Persistent alerts with idempotent detection IDs, acknowledgement/suppression/closure status, version checks and audit records.
 - [x] Persistent incident creation, assignment, lifecycle state, evidence references and optimistic concurrency.
-- [x] Append-only hash-chained audit records for incident/alert changes, asset creation, detection evaluations and collector ingestion, with administrator integrity verification.
+- [x] Append-only hash-chained audit records for incident/alert changes, asset creation/updates, detection evaluations and collector ingestion, with administrator integrity verification.
 - [x] Administrator-only Prometheus-compatible aggregate metrics endpoint.
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
 - [x] Sigma-style subset parser/evaluator, rule registry, version checks, suppression and alert evidence linking.
