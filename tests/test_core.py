@@ -224,3 +224,56 @@ def test_authenticated_identity_endpoint_returns_role_and_subject():
         response = client.get("/api/v1/me", headers=ANALYST_HEADERS)
         assert response.status_code == 200
         assert response.json() == {"subject": "soc-analyst", "role": "analyst"}
+
+
+def test_asset_updates_are_versioned_and_audited():
+    from minisoc.assets import Asset, AssetUpdate
+
+    store = EventStore(":memory:")
+    asset = Asset(name="Plant gateway", asset_type="gateway", environment="ot")
+    assert store.add_asset(asset) is True
+    updated = store.update_asset(
+        asset.asset_id,
+        AssetUpdate(criticality="critical", site="Plant A", expected_version=1),
+        "soc-analyst",
+    )
+    assert updated is not None
+    assert updated.criticality == "critical"
+    assert updated.site == "Plant A"
+    assert updated.version == 2
+    assert store.update_asset(
+        asset.asset_id,
+        AssetUpdate(criticality="low", expected_version=1),
+        "soc-analyst",
+    ) is None
+    assert any(entry.action == "asset.updated" for entry in store.list_audit())
+
+
+def test_asset_update_api_enforces_analyst_role_and_version():
+    from minisoc.assets import Asset
+
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        asset = Asset(name="OT switch", asset_type="network", environment="ot")
+        created = client.post(
+            "/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS
+        )
+        asset_id = created.json()["asset_id"]
+        denied = client.patch(
+            f"/api/v1/assets/{asset_id}",
+            json={"criticality": "high", "expected_version": 1},
+            headers=VIEWER_HEADERS,
+        )
+        assert denied.status_code == 403
+        updated = client.patch(
+            f"/api/v1/assets/{asset_id}",
+            json={"criticality": "high", "expected_version": 1},
+            headers=ANALYST_HEADERS,
+        )
+        assert updated.status_code == 200
+        assert updated.json()["version"] == 2
+        stale = client.patch(
+            f"/api/v1/assets/{asset_id}",
+            json={"criticality": "low", "expected_version": 1},
+            headers=ANALYST_HEADERS,
+        )
+        assert stale.status_code == 409
