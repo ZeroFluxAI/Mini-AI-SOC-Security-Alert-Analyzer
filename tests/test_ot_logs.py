@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from minisoc.api import create_app
-from minisoc.ot_logs import OTDeviceLog, OTDeviceRole, OTDeviceLogRecord, detect_ot_device_log_alert, to_ot_log_event
+from minisoc.ot_logs import OTDeviceLog, OTDeviceLogRecord, detect_ot_device_log_alert, to_ot_log_event
 from minisoc.store import EventStore
 
 
