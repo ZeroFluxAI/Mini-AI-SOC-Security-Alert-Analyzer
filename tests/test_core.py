@@ -113,3 +113,17 @@ def test_asset_api_create_list_and_not_found():
         assert client.get("/api/v1/assets").json()[0]["name"] == "Historian"
         assert client.get(f"/api/v1/assets/{asset.asset_id}").status_code == 200
         assert client.get(f"/api/v1/assets/{uuid4()}").status_code == 404
+
+
+def test_store_backup_restores_events_and_assets(tmp_path):
+    from minisoc.assets import Asset
+
+    source = EventStore(tmp_path / "source.db")
+    event = make_event()
+    asset = Asset(name="Edge switch", asset_type="network", environment="it")
+    source.add(event)
+    source.add_asset(asset)
+    backup_path = source.backup_to(tmp_path / "backups" / "snapshot.db")
+    restored = EventStore(backup_path)
+    assert restored.list_events() == [event]
+    assert restored.list_assets() == [asset]
