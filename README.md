@@ -29,6 +29,7 @@ The Sigma evaluator intentionally supports a limited, documented condition/modif
 - Protocol-aware visibility for Modbus TCP, EtherNet/IP/CIP, S7comm, OPC UA, DNP3, BACnet/IP and IEC 104.
 - Passive service-endpoint inventory enrichment with unverified classification and criticality labels; analyst-managed fields are preserved.
 - Sensor-supplied zone/conduit topology and evidence-linked cross-zone review alerts.
+- Normalized PLC, SCADA and engineering-workstation event ingestion with conservative analyst-review detections.
 - Fixture-tested Zeek conn.log and Suricata EVE flow adapters, plus a bounded JSONL forwarder.
 - Read-only OT visibility tab in the API-backed Streamlit console.
 
