@@ -1,7 +1,7 @@
 """Deterministic, evidence-linked starter detections (no AI in the decision path)."""
 from collections import defaultdict
 from datetime import timedelta
-from uuid import UUID, uuid5, NAMESPACE_URL
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, Field
 
