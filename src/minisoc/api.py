@@ -1,6 +1,7 @@
 """Minimal API boundary; production authentication is a release gate, not implied here."""
 from fastapi import FastAPI, HTTPException, Query
 
+from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
 
@@ -25,3 +26,12 @@ def get_events(limit: int = Query(default=100, ge=1, le=1000)) -> list[SecurityE
         return store.list_events(limit)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/detections/evaluate", response_model=list[Alert])
+def evaluate_detections(
+    limit: int = Query(default=1000, ge=1, le=1000),
+) -> list[Alert]:
+    """Run deterministic starter rules against stored events; this endpoint is not auth-hardened."""
+    events = store.list_events(limit)
+    return FailedAuthenticationBurstRule().evaluate(events)
