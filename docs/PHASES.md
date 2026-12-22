@@ -30,13 +30,13 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Append-only hash-chained audit records for incident/alert changes, asset creation/updates, detection evaluations and collector ingestion, with administrator integrity verification.
 - [x] Administrator-only Prometheus-compatible aggregate metrics endpoint.
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
-- [x] Sigma-style subset parser/evaluator, rule registry, version checks, suppression and alert evidence linking.
+- [x] Sigma-style safe YAML parser/evaluator with selection, boolean, negation, parentheses and numeric threshold conditions; rule registry, version checks, suppression and evidence-linked alerts.
 - [x] Green CI on Python 3.11, 3.12 and 3.13, including the console, host forwarder and operational workflow tests.
 - [ ] Security review of API-key handling, audit integrity and storage migrations.
 
 ### Remaining Phase 2 work
 - [ ] Collector enrollment, managed key provisioning/revocation, service installation, heartbeats and durable retry queues.
-- [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
+- [ ] Expand Sigma field modifier/logsource coverage and validate against a wider official Sigma rule corpus.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
 - [x] Verified SQLite backup and non-destructive restore CLI with database integrity and audit-chain checks.
 - [ ] Backup scheduling, retention enforcement, encryption-at-rest and restore drills.
