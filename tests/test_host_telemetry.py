@@ -76,6 +76,18 @@ def test_authenticated_host_ingestion_uses_key_subject_and_persists_event():
             },
         )
         assert response.status_code == 202
+        replay = client.post(
+            "/api/v1/collectors/host",
+            headers={"X-SOC-Token": collector_key},
+            json={
+                "platform": "windows",
+                "host": "win-01",
+                "event_code": "4625",
+                "message": "An account failed to log on.",
+            },
+        )
+        assert replay.status_code == 202
+        assert replay.json()["inserted"] is False
         events = client.get(
             "/api/v1/events", headers={"X-SOC-Token": viewer_key}
         ).json()
