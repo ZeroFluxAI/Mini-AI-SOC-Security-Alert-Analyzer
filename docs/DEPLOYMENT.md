@@ -73,8 +73,9 @@ Enter the API URL and an analyst or viewer key. Viewer keys can read records but
 
 - Linux: set `MINISOC_API_URL` and `MINISOC_API_TOKEN`, then run `python agents/linux_journald_forwarder.py`.
 - Windows: set the same environment variables and run `agents/windows_eventlog_forwarder.ps1` from a PowerShell session allowed to read the Security event log.
+- OT network sensor export: set the same environment variables and run `python agents/ot_sensor_forwarder.py --format zeek --input /path/to/conn.log` or use `--format suricata --input /path/to/eve.json`. Optional `--source-zone`, `--destination-zone`, `--source-segment` and `--destination-segment` labels attach approved topology context to each record.
 
-Use a collector-role key with a unique subject for each host. Remote collector URLs must use HTTPS. The sample scripts remain one-shot forwarders; managed service installation and durable offline retry queues are not included. Collector heartbeats are available through the authenticated API. The Windows script has not been lab-executed in this code-only phase.
+Use a collector-role key with a unique subject for each host or sensor. Remote collector URLs must use HTTPS. These are one-shot forwarders; managed service installation and durable offline retry queues are not included. Collector heartbeats are available through the authenticated API. Zeek/Suricata adapters have fixture tests only; the Windows script and real sensor integrations have not been lab-executed in this code-only phase. See [passive OT visibility](OT-VISIBILITY.md).
 
 ## 6. Backup and restore
 
