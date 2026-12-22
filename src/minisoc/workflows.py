@@ -3,9 +3,17 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from minisoc.detection import Alert
 from minisoc.models import Severity
+
+
+class AlertStatus(StrEnum):
+    NEW = "new"
+    ACKNOWLEDGED = "acknowledged"
+    SUPPRESSED = "suppressed"
+    CLOSED = "closed"
 
 
 class IncidentStatus(StrEnum):
@@ -53,6 +61,35 @@ class IncidentUpdate(BaseModel):
     assigned_to: str | None = Field(default=None, max_length=160)
     description: str | None = Field(default=None, max_length=8000)
     expected_version: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> "IncidentUpdate":
+        changes = self.model_fields_set.intersection({"status", "assigned_to", "description"})
+        if not changes:
+            raise ValueError("at least one incident field must be updated")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null")
+        if "description" in self.model_fields_set and self.description is None:
+            raise ValueError("description cannot be null")
+        return self
+
+
+class AlertStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: AlertStatus
+    expected_version: int = Field(ge=1)
+
+
+class AlertRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    alert: Alert
+    status: AlertStatus
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str = ""
+    version: int = 1
 
 
 class Incident(BaseModel):
