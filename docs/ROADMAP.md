@@ -18,12 +18,12 @@ Mini SOC Center is a defensive monitoring and security-operations product for sm
 
 ## Phase 4 focus — Detection engineering and correlation
 
-- Versioned detection catalog and ATT&CK technique mapping with source/evidence provenance.
-- Deterministic multi-event correlation with bounded time windows and replay-safe deduplication.
-- Positive, negative and boundary-case detection regression corpus.
-- Rule tuning guidance and false-positive context.
-- Alert enrichment with related events and timelines.
-- Correlation performance and storage-bound tests.
+Initial implementation now includes a versioned built-in catalog, analyst prerequisites/evidence/false-positive metadata, ATT&CK T1110 mapping for the authentication brute-force family, and deterministic failed-then-successful authentication correlation with stable evidence-linked IDs. The authenticated API exposes the catalog and runs the new correlation rule.
+
+Remaining work:
+- Expand the regression corpus across IT and OT event families.
+- Add analyst-facing related-event timelines and context in the console.
+- Verify performance and storage bounds for larger correlation workloads.
 
 ## Release gates
 
