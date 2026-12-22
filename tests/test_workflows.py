@@ -161,3 +161,35 @@ def test_alert_status_api_enforces_analyst_role_and_version():
             headers=HEADERS["analyst"],
         )
         assert stale.status_code == 409
+
+
+def test_incident_creation_rejects_missing_evidence_references():
+    from uuid import uuid4
+
+    import pytest
+
+    store = EventStore(":memory:")
+    with pytest.raises(ValueError, match="unknown event ID"):
+        store.create_incident(
+            IncidentCreate(
+                title="Evidence integrity check",
+                event_ids=[uuid4()],
+            ),
+            "analyst-1",
+        )
+
+
+def test_incident_api_rejects_unknown_evidence_reference():
+    from uuid import uuid4
+
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        response = client.post(
+            "/api/v1/incidents",
+            json={
+                "title": "Incident with unknown event",
+                "event_ids": [str(uuid4())],
+            },
+            headers=HEADERS["analyst"],
+        )
+        assert response.status_code == 422
+        assert "unknown event ID" in response.json()["detail"]
