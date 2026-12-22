@@ -211,3 +211,11 @@ def test_collector_cannot_spoof_source_or_read_global_events():
         )
         assert response.status_code == 403
         assert client.get("/api/v1/events", headers=COLLECTOR_HEADERS).status_code == 403
+
+
+
+def test_authenticated_identity_endpoint_returns_role_and_subject():
+    with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
+        response = client.get("/api/v1/me", headers=ANALYST_HEADERS)
+        assert response.status_code == 200
+        assert response.json() == {"subject": "api-key-4", "role": "analyst"}
