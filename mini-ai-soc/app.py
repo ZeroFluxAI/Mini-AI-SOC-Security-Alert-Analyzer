@@ -23,10 +23,10 @@ st.set_page_config(
 # Deep Custom CSS Injection - Mini SOC Center High-End Dark Emerald UI
 st.markdown("""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+    
 
     html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
         background-color: #060e0e !important;
         color: #9cb0af !important;
     }
@@ -238,7 +238,7 @@ def main():
         <div class="soc-card" style="text-align: center; border-color: #122927; padding: 16px;">
             <div style="width: 48px; height: 48px; border-radius: 50%; background: #0f2d29; border: 2px solid #00f2c3; margin: 0 auto 10px auto; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">👤</div>
             <h4 style="margin: 0; color: #ffffff; font-size: 0.9rem;">SOC Analyst Mode</h4>
-            <p style="font-size: 0.75rem; color: #627c7a; margin-top: 4px;">Local Engine Active</p>
+            <p style="font-size: 0.75rem; color: #627c7a; margin-top: 4px;">Local Analysis Mode</p>
             <div style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px;">
                 <span style="width: 8px; height: 8px; border-radius: 50%; background-color: {ai_badge_color}; display: inline-block;"></span>
                 <span style="font-size: 0.75rem; color: {ai_badge_color}; font-weight: 600;">Ollama AI: {'Active' if ai_online else 'Offline'}</span>
@@ -255,10 +255,10 @@ def main():
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
             <div>
                 <span style="color: #4e6866; font-size: 0.85rem;">🏠 > Dashboard</span>
-                <h1 style="margin: 0; font-size: 1.6rem; font-weight: 700; color: #ffffff !important;">Real-Time Threat Intelligence Overview</h1>
+                <h1 style="margin: 0; font-size: 1.6rem; font-weight: 700; color: #ffffff !important;">Security Analysis Overview</h1>
             </div>
             <div style="display: flex; gap: 10px;">
-                <span class="status-pill-realtime">🟢 REAL-TIME TELEMETRY</span>
+                <span class="status-pill-realtime">🟢 CSV ANALYSIS MODE</span>
             </div>
         </div>
     """, unsafe_allow_html=True)
@@ -274,18 +274,18 @@ def main():
         with col1:
             st.markdown(f"""
                 <div class="soc-card">
-                    <div class="soc-metric-title">Critical Threats</div>
+                    <div class="soc-metric-title">High / Critical Alerts</div>
                     <div class="soc-metric-value">{high_severity_count}</div>
-                    <span class="soc-badge-red">↑ Active Threats</span>
+                    <span class="soc-badge-red">↑ Flagged Activity</span>
                 </div>
             """, unsafe_allow_html=True)
 
         with col2:
             st.markdown(f"""
                 <div class="soc-card soc-card-active">
-                    <div class="soc-metric-title" style="color: #00f2c3;">Active Alerts / IOCs</div>
+                    <div class="soc-metric-title" style="color: #00f2c3;">Detection Alerts</div>
                     <div class="soc-metric-value" style="color: #00f2c3;">{total_alerts}</div>
-                    <span class="soc-badge-green">↑ Ingested In Last 24h</span>
+                    <span class="soc-badge-green">Loaded Dataset</span>
                 </div>
             """, unsafe_allow_html=True)
 
@@ -294,7 +294,7 @@ def main():
                 <div class="soc-card">
                     <div class="soc-metric-title">Ingested Events</div>
                     <div class="soc-metric-value">{total_events}</div>
-                    <span class="soc-badge-green">✓ Telemetry Normal</span>
+                    <span class="soc-badge-green">✓ Analysis Ready</span>
                 </div>
             """, unsafe_allow_html=True)
 
@@ -313,7 +313,7 @@ def main():
         c1, c2 = st.columns([1.6, 1])
 
         with c1:
-            st.markdown("<h3 style='font-size: 1.1rem; color: #ffffff !important; margin-bottom: 12px;'>Threat Trend by Severity</h3>", unsafe_allow_html=True)
+            st.markdown("<h3 style='font-size: 1.1rem; color: #ffffff !important; margin-bottom: 12px;'>Event Volume Over Time</h3>", unsafe_allow_html=True)
             if norm_df is not None and not norm_df.empty:
                 # High-fidelity dark neon line graph
                 timeline_df = norm_df.groupby("timestamp").size().reset_index(name="event_count")
@@ -374,7 +374,7 @@ def main():
                 """, unsafe_allow_html=True)
 
         # Bottom Active Threat Stream Table (Matching dark sleek list in image)
-        st.markdown("<h3 style='font-size: 1.1rem; color: #ffffff !important; margin-top: 10px; margin-bottom: 12px;'>Active Threat Detections</h3>", unsafe_allow_html=True)
+        st.markdown("<h3 style='font-size: 1.1rem; color: #ffffff !important; margin-top: 10px; margin-bottom: 12px;'>Detection Results</h3>", unsafe_allow_html=True)
         if alerts:
             table_df = pd.DataFrame(alerts)[["severity", "rule_id", "title", "entity", "time_window"]]
             st.dataframe(table_df, use_container_width=True)
