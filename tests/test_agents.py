@@ -1,10 +1,15 @@
+import importlib.util
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from agents import linux_journald_forwarder as forwarder
+AGENT_PATH = Path(__file__).resolve().parents[1] / "agents" / "linux_journald_forwarder.py"
+SPEC = importlib.util.spec_from_file_location("linux_journald_forwarder", AGENT_PATH)
+forwarder = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(forwarder)
 
 
 def test_journald_record_normalizes_auth_failure_and_stable_cursor_id():
