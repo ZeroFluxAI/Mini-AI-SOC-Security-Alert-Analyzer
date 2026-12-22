@@ -224,3 +224,38 @@ def test_audit_integrity_endpoint_is_admin_only():
         )
         assert result.status_code == 200
         assert result.json()["valid"] is True
+
+
+def test_audit_hash_chain_migrates_legacy_records(tmp_path):
+    import json
+    import sqlite3
+
+    from minisoc.workflows import AuditRecord
+
+    path = tmp_path / "legacy-audit.db"
+    legacy = AuditRecord(
+        actor="admin-legacy", action="legacy.imported",
+        entity_type="migration", entity_id="legacy-1",
+    )
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """CREATE TABLE audit_log (
+                audit_id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
+                entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL, payload TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                str(legacy.audit_id), legacy.actor, legacy.action, legacy.entity_type,
+                legacy.entity_id, legacy.occurred_at.isoformat(),
+                json.dumps(legacy.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
+            ),
+        )
+    store = EventStore(path)
+    assert store.verify_audit_chain().valid is True
+    assert store.verify_audit_chain().entries == 1
+    store.record_audit("admin-1", "test.created", "test", "new-1", {})
+    assert store.verify_audit_chain().valid is True
+    assert store.verify_audit_chain().entries == 2
