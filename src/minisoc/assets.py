@@ -1,6 +1,6 @@
 """Validated IT/OT asset inventory contract."""
 import ipaddress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -22,7 +22,7 @@ class Asset(BaseModel):
     site: str | None = Field(default=None, max_length=160)
     owner: str | None = Field(default=None, max_length=160)
     tags: list[str] = Field(default_factory=list, max_length=64)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @field_validator("name", "asset_type")
     @classmethod
