@@ -3,9 +3,10 @@
 ## Current service boundaries
 
 1. `src/minisoc/`: typed FastAPI service with SQLite event, asset, alert and incident persistence; API-key role checks; syslog normalization; deterministic starter detection.
-2. `mini-ai-soc/`: earlier Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
+2. `mini-ai-soc/app.py`: legacy Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
+3. `mini-ai-soc/console.py`: API-backed Streamlit analyst console for persistent events, assets, alerts, incidents and Sigma-style rules. It uses a session-entered API key and manual refresh.
 
-The Streamlit prototype does not yet use the API's persistent store. Its uploaded data and analyst triage remain session-scoped. The API and legacy dashboard are separate runtime paths until the persistent UI migration is complete.
+The legacy CSV prototype does not use the API's persistent store; its uploaded data and analyst triage remain session-scoped. The separate API-backed console reads and updates persistent API records.
 
 ## Authentication and authorization
 
