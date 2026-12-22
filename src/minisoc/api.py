@@ -1,48 +1,120 @@
-"""Minimal API boundary; production authentication is a release gate, not implied here."""
+"""Authenticated API boundary for the Mini SOC operational workflows."""
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi import FastAPI, Header, HTTPException, Query, Request, status
 
 from minisoc.assets import Asset
+from minisoc.auth import (
+    ApiKeyAuthenticator,
+    AuthenticationError,
+    AuthorizationError,
+    Principal,
+    Role,
+)
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
+from minisoc.workflows import (
+    AuditRecord,
+    Incident,
+    IncidentCreate,
+    IncidentStatus,
+    IncidentUpdate,
+)
 
 
-def create_app(event_store: EventStore | None = None) -> FastAPI:
-    """Build an API instance with an explicit store for predictable lifecycle and tests."""
-    application = FastAPI(title="Mini SOC Center API", version="0.1.0")
+def _principal(request: Request, token: str | None) -> Principal:
+    authenticator: ApiKeyAuthenticator = request.app.state.authenticator
+    if not authenticator.configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API authentication is not configured; set MINISOC_API_TOKENS",
+        )
+    try:
+        return authenticator.authenticate(token)
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+
+def _require(principal: Principal, *roles: Role) -> None:
+    try:
+        ApiKeyAuthenticator.require(principal, *roles)
+    except AuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+def create_app(
+    event_store: EventStore | None = None,
+    api_tokens: dict[str, str] | None = None,
+) -> FastAPI:
+    """Build an API instance; secrets are injected or read from environment."""
+    application = FastAPI(title="Mini SOC Center API", version="0.2.0")
     application.state.store = event_store or EventStore()
+    application.state.authenticator = ApiKeyAuthenticator(api_tokens)
 
     @application.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "mini-soc-center"}
+        return {
+            "status": "ok",
+            "service": "mini-soc-center",
+            "authentication_configured": application.state.authenticator.configured,
+        }
 
     @application.post("/api/v1/events", status_code=status.HTTP_202_ACCEPTED)
-    def ingest_event(event: SecurityEvent, request: Request) -> dict[str, object]:
+    def ingest_event(
+        event: SecurityEvent,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
         inserted = request.app.state.store.add(event)
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
     @application.get("/api/v1/events", response_model=list[SecurityEvent])
     def get_events(
-        request: Request, limit: int = Query(default=100, ge=1, le=1000)
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> list[SecurityEvent]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
         return request.app.state.store.list_events(limit)
 
     @application.post("/api/v1/assets", status_code=status.HTTP_201_CREATED)
-    def create_asset(asset: Asset, request: Request) -> Asset:
+    def create_asset(
+        asset: Asset,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Asset:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
         if not request.app.state.store.add_asset(asset):
             raise HTTPException(status_code=409, detail="asset_id already exists")
+        request.app.state.store.record_audit(
+            principal.subject, "asset.created", "asset", str(asset.asset_id),
+            {"name": asset.name, "environment": asset.environment},
+        )
         return asset
 
     @application.get("/api/v1/assets", response_model=list[Asset])
     def get_assets(
-        request: Request, limit: int = Query(default=500, ge=1, le=1000)
+        request: Request,
+        limit: int = Query(default=500, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> list[Asset]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
         return request.app.state.store.list_assets(limit)
 
     @application.get("/api/v1/assets/{asset_id}", response_model=Asset)
-    def get_asset(asset_id: UUID, request: Request) -> Asset:
+    def get_asset(
+        asset_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Asset:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
         asset = request.app.state.store.get_asset(asset_id)
         if asset is None:
             raise HTTPException(status_code=404, detail="asset not found")
@@ -50,11 +122,98 @@ def create_app(event_store: EventStore | None = None) -> FastAPI:
 
     @application.post("/api/v1/detections/evaluate", response_model=list[Alert])
     def evaluate_detections(
-        request: Request, limit: int = Query(default=1000, ge=1, le=1000)
+        request: Request,
+        limit: int = Query(default=1000, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> list[Alert]:
-        """Run deterministic starter rules against stored events; this endpoint is not auth-hardened."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
         events = request.app.state.store.list_events(limit)
-        return FailedAuthenticationBurstRule().evaluate(events)
+        alerts = FailedAuthenticationBurstRule().evaluate(events)
+        for alert in alerts:
+            request.app.state.store.save_alert(alert)
+        request.app.state.store.record_audit(
+            principal.subject, "detection.evaluated", "detection", "MINISOC-AUTH-001",
+            {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts))},
+        )
+        return alerts
+
+    @application.get("/api/v1/alerts", response_model=list[Alert])
+    def get_alerts(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[Alert]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.list_alerts(limit)
+
+    @application.post(
+        "/api/v1/incidents", response_model=Incident, status_code=status.HTTP_201_CREATED
+    )
+    def create_incident(
+        incident: IncidentCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Incident:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        return request.app.state.store.create_incident(incident, principal.subject)
+
+    @application.get("/api/v1/incidents", response_model=list[Incident])
+    def get_incidents(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        incident_status: IncidentStatus | None = Query(default=None, alias="status"),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[Incident]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return request.app.state.store.list_incidents(limit, incident_status)
+
+    @application.get("/api/v1/incidents/{incident_id}", response_model=Incident)
+    def get_incident(
+        incident_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Incident:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        return incident
+
+    @application.patch("/api/v1/incidents/{incident_id}", response_model=Incident)
+    def update_incident(
+        incident_id: UUID,
+        update: IncidentUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Incident:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.update_incident(
+            incident_id, update, principal.subject
+        )
+        if incident is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="incident missing or version conflict; reload before updating",
+            )
+        return incident
+
+    @application.get("/api/v1/audit", response_model=list[AuditRecord])
+    def get_audit(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        entity_type: str | None = Query(default=None, max_length=64),
+        entity_id: str | None = Query(default=None, max_length=128),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[AuditRecord]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        return request.app.state.store.list_audit(limit, entity_type, entity_id)
 
     return application
 
