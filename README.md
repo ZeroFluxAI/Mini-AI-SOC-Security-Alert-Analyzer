@@ -9,7 +9,7 @@ A local-first defensive security operations platform for small IT environments, 
 ### Event and asset foundation
 - FastAPI service with validated, versioned event ingestion and bounded event queries.
 - SQLite single-node persistence with idempotent event IDs and consistent backup support.
-- Small-environment asset inventory with IT/OT classification, criticality, hostname and IP metadata.
+- Small-environment asset inventory with IT/OT classification, criticality, hostname and IP metadata, plus versioned analyst updates.
 - Deterministic failed-authentication burst detection with supporting event IDs.
 
 ### Phase 2 operational workflows in development
