@@ -1,6 +1,6 @@
 """Validated event contracts for the Mini SOC ingestion boundary."""
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
@@ -25,7 +25,7 @@ class SecurityEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_id: UUID = Field(default_factory=uuid4)
-    observed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     source: str = Field(min_length=1, max_length=128)
     source_type: str = Field(min_length=1, max_length=64)
