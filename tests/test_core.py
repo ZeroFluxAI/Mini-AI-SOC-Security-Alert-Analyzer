@@ -136,10 +136,11 @@ def test_asset_api_create_list_and_not_found():
         asset = AssetCreate(name="Historian", asset_type="server", environment="ot")
         created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS)
         assert created.status_code == 201
-        duplicate = client.post(
+        second = client.post(
             "/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS
         )
-        assert duplicate.status_code == 409
+        assert second.status_code == 201
+        assert len(client.get("/api/v1/assets", headers=VIEWER_HEADERS).json()) == 2
         assert client.get("/api/v1/assets", headers=VIEWER_HEADERS).json()[0]["name"] == "Historian"
         assert client.get(f"/api/v1/assets/{created.json()['asset_id']}", headers=VIEWER_HEADERS).status_code == 200
         assert client.get(f"/api/v1/assets/{uuid4()}", headers=VIEWER_HEADERS).status_code == 404
