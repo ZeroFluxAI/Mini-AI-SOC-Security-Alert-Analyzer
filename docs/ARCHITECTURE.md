@@ -33,7 +33,7 @@ Backups use SQLite's online backup API. Retention enforcement, automated backup 
 
 The initial API rule evaluates repeated authentication failures grouped by host/asset/source and returns evidence IDs. Alert records can be acknowledged, suppressed or closed. The legacy CSV pipeline has separate account-based authentication and failed-web-request burst rules.
 
-The syslog adapter parses RFC5424 and RFC3164 message text and provides an authenticated HTTP ingestion route. It does not open UDP/TCP sockets or run a daemon. RFC3164 timestamps lack year/timezone information, so the adapter preserves the raw timestamp and uses receive time rather than inventing a timezone.
+The syslog adapter parses RFC5424 and RFC3164 message text and provides an authenticated HTTP ingestion route. A bounded Sigma-style YAML subset parser supports exact and common string modifiers, one-of/all-of selection conditions, rule versioning, enable/disable state and evidence-linked alert creation. It does not claim full official Sigma specification compatibility. It does not open UDP/TCP sockets or run a daemon. RFC3164 timestamps lack year/timezone information, so the adapter preserves the raw timestamp and uses receive time rather than inventing a timezone.
 
 ## Next architecture work
 
