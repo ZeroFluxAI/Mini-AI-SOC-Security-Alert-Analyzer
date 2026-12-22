@@ -66,6 +66,13 @@ class SecurityEvent(BaseModel):
             raise ValueError("tags must be non-blank and at most 128 characters")
         return normalized
 
+    @field_validator("message")
+    @classmethod
+    def reject_nul_message(cls, value: str) -> str:
+        if "\\x00" in value:
+            raise ValueError("event message contains a NUL byte")
+        return value
+
     @field_validator("raw")
     @classmethod
     def bound_raw_payload(cls, value: dict[str, Any]) -> dict[str, Any]:
