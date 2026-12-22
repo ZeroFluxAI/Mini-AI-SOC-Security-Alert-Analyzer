@@ -13,7 +13,12 @@ ADMIN = "a" * 32
 VIEWER = "v" * 32
 COLLECTOR = "c" * 32
 ANALYST = "n" * 32
-TOKENS = {ADMIN: "admin", VIEWER: "viewer", COLLECTOR: "collector:unit-test", ANALYST: "analyst"}
+TOKENS = {
+    ADMIN: "admin:local-admin",
+    VIEWER: "viewer:read-only",
+    COLLECTOR: "collector:unit-test",
+    ANALYST: "analyst:soc-analyst",
+}
 ADMIN_HEADERS = {"X-SOC-Token": ADMIN}
 VIEWER_HEADERS = {"X-SOC-Token": VIEWER}
 COLLECTOR_HEADERS = {"X-SOC-Token": COLLECTOR}
@@ -218,4 +223,4 @@ def test_authenticated_identity_endpoint_returns_role_and_subject():
     with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
         response = client.get("/api/v1/me", headers=ANALYST_HEADERS)
         assert response.status_code == 200
-        assert response.json() == {"subject": "api-key-4", "role": "analyst"}
+        assert response.json() == {"subject": "soc-analyst", "role": "analyst"}
