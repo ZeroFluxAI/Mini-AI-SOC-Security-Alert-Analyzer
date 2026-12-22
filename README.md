@@ -1,40 +1,58 @@
 # Mini SOC Center
 
-A lightweight, local-first defensive Security Operations Center for small IT and OT environments.
+A local-first defensive security operations platform for small IT environments, with an OT-aware inventory model and passive-by-default design.
 
-**Scope:** security event ingestion, normalization, detection, correlation, asset visibility, incident management, evidence and reporting. This project is not a web penetration-testing framework; that scope belongs to NexusAI.
+**Product boundary:** Mini SOC handles telemetry ingestion, inventory, detections, investigations and reporting. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
 
-## Safety principles
-- Passive-by-default OT visibility. No PLC writes, active OT scans, or production control actions.
-- Deterministic detections are authoritative; AI explanations are advisory and evidence-linked.
-- Human approval is required for consequential response actions.
-- Preserve source events and record provenance for investigations.
-- No secrets, model weights, customer logs, or environment files in source control.
+## What exists today
 
-## Initial architecture
-- FastAPI service and versioned API
-- Normalized event model and validation
-- SQLite for development/single-node deployments; PostgreSQL for shared deployments
-- Detection rules and correlation services
-- Incident and evidence lifecycle
-- Pluggable collectors (Syslog, Windows, Linux, Suricata, optional Wazuh)
-- React/TypeScript dashboard (planned)
-- Optional local Ollama analyst (planned; never required for detection)
+### API foundation
+- FastAPI service with validated, versioned event ingestion and bounded event queries.
+- SQLite single-node event persistence with idempotent event IDs.
+- Small-environment asset inventory with IT/OT classification, criticality, hostname and IP metadata.
+- Deterministic failed-authentication burst detection with supporting event IDs.
+- Health endpoint and isolated test app/store factory.
+
+### Existing CSV analyst prototype
+The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Its ingestion and normalization pipeline has been hardened, detection rules now exclude invalid timestamps and only count failed web requests, CSV exports neutralize formula-leading cells, and the optional Ollama advisory is loopback-only and evidence-bounded.
+
+The Streamlit prototype still uses session-state triage and is not yet a persistent multi-user SOC console. It must not be described as real-time monitoring.
+
+## Safety and deployment boundary
+- OT asset records are descriptive only. No PLC writes, active OT scans, or control actions are implemented.
+- Deterministic rules are authoritative; optional AI text is advisory and must be analyst-validated.
+- The current API has **no authentication or authorization**. Bind it to loopback for local development only; do not expose it to a LAN or the internet.
+- SQLite is for local single-node use. Shared/multi-site deployments require a separately tested PostgreSQL profile.
+- Do not upload customer logs, secrets, model weights or environment files to source control.
 
 ## Development
-Python 3.11+ is recommended.
+
+Python 3.11+:
 
 ```bash
 python -m venv .venv
 # Windows PowerShell:
 .venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,dashboard]"
 pytest
-uvicorn minisoc.api:app --reload
+ruff check src tests
 ```
 
-## Current status
-This repository is being initialized as a safe, testable foundation. Integrations and production claims are not considered complete until implemented and verified with reproducible tests.
+Run the local development API:
 
-## Roadmap
-See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+```bash
+uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
+```
+
+Run the legacy CSV dashboard from its own directory:
+
+```bash
+cd mini-ai-soc
+python -m streamlit run app.py
+```
+
+## Delivery status
+
+Phase 1 is the local foundation: validated ingestion contracts, bounded CSV pipeline, durable single-node storage, inventory, deterministic starter detections, safe exports, local-only advisory boundary and automated CI. Phase 1 is not declared complete until the CI matrix is green and remaining code-level gaps are resolved.
+
+See [Phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
