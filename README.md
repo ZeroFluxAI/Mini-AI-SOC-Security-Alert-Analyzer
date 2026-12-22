@@ -30,7 +30,7 @@ The Sigma evaluator intentionally supports a documented subset; it is not full o
 - Controlled software-lab harness for Zeek/Suricata-shaped records, authenticated API ingestion, simulated outage/recovery, duplicate replay and zero-loss assertions.
 - Read-only OT visibility tab in the API-backed Streamlit console.
 
-This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See [OT visibility guide](docs/OT-VISIBILITY.md).
+This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See the [OT visibility guide](docs/OT-VISIBILITY.md) and [software-lab validation report](docs/OT-SOFTWARE-VALIDATION-REPORT.md).
 
 ### Phase 4 — Detection engineering and correlation
 Phase 4 has started: the versioned detection catalog, analyst quality metadata, ATT&CK mapping for authentication brute-force detections, and failed-then-successful authentication correlation are implemented with API coverage. Remaining work includes broader regression data, console timelines and scale testing. See [phase definitions](docs/PHASES.md).
