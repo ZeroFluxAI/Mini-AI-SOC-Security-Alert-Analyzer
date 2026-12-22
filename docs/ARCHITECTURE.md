@@ -1,37 +1,44 @@
 # Architecture
 
-## Current local foundation
+## Current service boundaries
 
-The repository currently contains two connected-by-product but separate code paths:
+1. `src/minisoc/`: typed FastAPI service with SQLite event, asset, alert and incident persistence; API-key role checks; syslog normalization; deterministic starter detection.
+2. `mini-ai-soc/`: earlier Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
 
-1. `src/minisoc/`: the new typed FastAPI service with SQLite event and asset persistence, event validation, API endpoints and deterministic authentication-burst detection.
-2. `mini-ai-soc/`: the earlier Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
+The Streamlit prototype does not yet use the API's persistent store. Its uploaded data and analyst triage remain session-scoped. The API and legacy dashboard are separate runtime paths until the persistent UI migration is complete.
 
-The Streamlit prototype does not yet use the API's persistent store. Its uploaded data and analyst triage remain session-scoped. This is a known migration boundary, not a production integration claim.
+## Authentication and authorization
+
+Protected API routes require an `X-SOC-Token` key configured through `MINISOC_API_TOKENS`. Roles are viewer, analyst, collector and admin. Keys can include a stable subject suffix, for example `collector:edge-gateway-01`. Admin has all role permissions. Collectors are restricted to ingestion and cannot read global event or asset inventory endpoints.
+
+Keys are held in process memory after startup and are not persisted in the database. This is a small local deployment control, not a complete identity platform. There is no password login, SSO, user lifecycle, per-site/tenant authorization or in-application key revocation. Update environment configuration and restart to rotate keys.
 
 ## Trust boundaries
 
 - Event and asset API payloads are untrusted. Pydantic schemas reject unknown fields, constrain field lengths and validate timestamps, IP addresses and raw event JSON size.
 - CSV ingestion applies file-size and row-count limits, normalizes headers, rejects malformed structures and checks required fields.
+- Syslog input is bounded and parsed as message text. Collector identity comes from the authenticated API key, not a client-supplied source field.
 - Raw event text is evidence, not executable instruction. Optional AI receives a small evidence excerpt and is restricted to loopback Ollama endpoints.
 - AI output is untrusted advisory text. It cannot create detections or execute response actions.
 - OT asset records are passive metadata. No active OT discovery or control-plane writes are implemented.
-- API routes currently have no authentication, authorization, tenant isolation or rate limiting. Keep the service bound to loopback.
+- API TLS termination, rate limiting, tenant/site isolation and a full user identity lifecycle are not implemented. Keep the API on loopback or behind a hardened TLS reverse proxy and firewall.
 
-## Storage
+## Storage and workflows
 
-SQLite provides local single-node persistence for events and assets, with unique event/asset IDs and bounded list queries. A per-process lock and SQLite busy timeout protect basic local concurrency; this is not a multi-node storage design. PostgreSQL migration, backup/restore verification and retention enforcement remain future release work.
+SQLite provides local single-node persistence for events, assets, alerts, incidents and audit records. Unique IDs support idempotent ingestion and detection persistence. Incident and alert updates use expected-version checks to reject stale writes. Incident mutations and their audit entries are written in one transaction. SQLite is not a multi-node storage design.
 
-## Detection
+Backups use SQLite's online backup API. Retention enforcement, automated backup scheduling, encryption-at-rest key management and tested restore operations for a production deployment remain open work.
 
-The API's initial rule evaluates repeated authentication failures grouped by host/asset/source and returns alert evidence IDs. The legacy CSV pipeline has separate account-based authentication and failed-web-request burst rules. These are starter rules, not comprehensive coverage or validated industrial threat analytics.
+## Detection and collectors
+
+The initial API rule evaluates repeated authentication failures grouped by host/asset/source and returns evidence IDs. Alert records can be acknowledged, suppressed or closed. The legacy CSV pipeline has separate account-based authentication and failed-web-request burst rules.
+
+The syslog adapter parses RFC5424 and RFC3164 message text and provides an authenticated HTTP ingestion route. It does not open UDP/TCP sockets or run a daemon. RFC3164 timestamps lack year/timezone information, so the adapter preserves the raw timestamp and uses receive time rather than inventing a timezone.
 
 ## Next architecture work
 
-- Persist alerts, incidents, evidence and analyst actions with audit history.
-- Add authenticated identity, RBAC and per-site access boundaries before network exposure.
-- Introduce authenticated collectors and a bounded ingestion queue.
-- Add Sigma-compatible rules, suppression and ATT&CK mapping with regression fixtures.
-- Build a persistent analyst UI over the API.
-- Add passive network telemetry integrations and OT protocol metadata only after lab validation.
-- Add tested backup/restore, retention, upgrade and rollback workflows.
+- Collector enrollment, key provisioning/revocation and host telemetry adapters.
+- Sigma rule import, validation, versioning, suppression and regression fixtures.
+- Persistent analyst dashboard over the API, with safe session handling.
+- Passive network metadata integrations and OT protocol-aware asset context after lab validation.
+- Metrics, rate limits, retention, backup scheduling, recovery drills and deployment hardening.
