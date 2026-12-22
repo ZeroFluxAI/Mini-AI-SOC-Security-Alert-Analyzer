@@ -151,6 +151,8 @@ def main() -> None:
         alerts = api_request(safe_url, token, "GET", "/api/v1/alerts?limit=500")
         incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
+        ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
+        ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
     except Exception as exc:
         show_api_error(exc)
         return
@@ -168,16 +170,18 @@ def main() -> None:
     if not can_write:
         st.info("Viewer role: data is read-only. Analyst or admin role is required for changes.")
 
-    overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab = st.tabs(
-        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules"]
+    overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab, ot_tab = st.tabs(
+        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules", "OT visibility"]
     )
 
     with overview:
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4, c5, c6 = st.columns(6)
         c1.metric("Recent events", len(events))
         c2.metric("Inventory assets", len(assets))
         c3.metric("Open alerts", len(open_alerts))
         c4.metric("Active incidents", len(open_incidents))
+        c5.metric("OT flow records", len(ot_flows))
+        c6.metric("OT assets", sum(item.get("environment") == "ot" for item in assets))
         st.info(
             "This console reads persisted API records. It does not imply real-time telemetry; "
             "use Refresh data to retrieve the latest records."
@@ -378,6 +382,67 @@ def main() -> None:
                 )
             except Exception as exc:
                 show_api_error(exc)
+
+    with ot_tab:
+        st.subheader("Passive industrial network visibility")
+        st.caption(
+            "Sensor-reported connection metadata only. This view does not scan devices, "
+            "inspect control payloads or issue commands to industrial equipment."
+        )
+        ot_assets = [item for item in assets if item.get("environment") == "ot"]
+        protocol_counts = {}
+        for item in ot_flows:
+            protocol = item.get("protocol", "unknown")
+            protocol_counts[protocol] = protocol_counts.get(protocol, 0) + 1
+        left, middle, right = st.columns(3)
+        left.metric("Observed OT flows", len(ot_flows))
+        middle.metric("Passively discovered OT assets", len(ot_assets))
+        right.metric("Zone conduits", len(ot_topology))
+        if protocol_counts:
+            st.markdown("**Observed protocol distribution**")
+            st.dataframe(
+                pd.DataFrame([
+                    {"protocol": protocol, "observations": count}
+                    for protocol, count in sorted(protocol_counts.items())
+                ]),
+                hide_index=True,
+            )
+        if ot_topology:
+            st.markdown("**Observed zone-to-zone communication**")
+            st.dataframe(pd.DataFrame(ot_topology), hide_index=True)
+        else:
+            st.info(
+                "No zone-to-zone edges yet. Sensor metadata must include both source_zone "
+                "and destination_zone before a conduit can be mapped."
+            )
+        if ot_flows:
+            st.markdown("**Recent passive OT flow evidence**")
+            st.dataframe(pd.DataFrame([
+                {
+                    "observed_at": item["flow"]["observed_at"],
+                    "sensor": item["sensor_id"],
+                    "protocol": item["protocol"],
+                    "source": f'{item["flow"]["source_ip"]}:{item["flow"]["source_port"]}',
+                    "destination": (
+                        f'{item["flow"]["destination_ip"]}:{item["flow"]["destination_port"]}'
+                    ),
+                    "source_zone": item["flow"].get("source_zone"),
+                    "destination_zone": item["flow"].get("destination_zone"),
+                    "packets": item["flow"]["packet_count"],
+                    "bytes": item["flow"]["byte_count"],
+                }
+                for item in ot_flows
+            ]), hide_index=True)
+        else:
+            st.info("No passive OT flow metadata has been ingested.")
+        if ot_assets:
+            st.markdown("**OT inventory enriched from passive observations**")
+            st.dataframe(pd.DataFrame(ot_assets), hide_index=True)
+        st.warning(
+            "Automatically discovered endpoints are marked classification-unverified and "
+            "criticality-unassessed. Confirm identity, ownership, zone and business criticality "
+            "with approved engineering records before relying on them."
+        )
 
     with rule_tab:
         st.subheader("Sigma-style rule registry")
