@@ -345,3 +345,31 @@ def test_asset_protocol_metadata_is_normalized_and_validated():
     assert asset.protocols == ["Modbus/TCP", "OPC UA"]
     with pytest.raises(ValueError, match="protocols must be non-blank"):
         Asset(name="Gateway", asset_type="gateway", protocols=[" "])
+
+
+def test_event_message_rejects_nul_bytes():
+    with pytest.raises(ValueError, match="NUL"):
+        SecurityEvent(
+            source="x", source_type="test", event_type="test", message="bad\\x00message"
+        )
+
+
+def test_event_api_sets_trusted_received_at_timestamp():
+    from datetime import timedelta
+
+    store = EventStore(":memory:")
+    with TestClient(create_app(store, TOKENS)) as client:
+        event = SecurityEvent(
+            source="unit-test", source_type="test", event_type="host.event",
+            observed_at=datetime(2020, 1, 1, tzinfo=UTC),
+            received_at=datetime(2000, 1, 1, tzinfo=UTC),
+        )
+        response = client.post(
+            "/api/v1/events", json=event.model_dump(mode="json"), headers=ANALYST_HEADERS
+        )
+        assert response.status_code == 202
+        stored = client.get("/api/v1/events", headers=VIEWER_HEADERS).json()[0]
+        assert datetime.fromisoformat(stored["received_at"]) > datetime.fromisoformat(
+            stored["observed_at"]
+        )
+        assert datetime.fromisoformat(stored["received_at"]).year >= 2026
