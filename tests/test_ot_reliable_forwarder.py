@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -6,6 +7,7 @@ import pytest
 import requests
 
 SCRIPT = Path(__file__).resolve().parents[1] / "agents" / "ot_reliable_forwarder.py"
+sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location("ot_reliable_forwarder", SCRIPT)
 reliable = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(reliable)
