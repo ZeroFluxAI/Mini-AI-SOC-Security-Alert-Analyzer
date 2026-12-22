@@ -95,3 +95,71 @@ def test_incident_status_filter_and_missing_resource():
         assert client.get(
             "/api/v1/incidents?status=invalid", headers=HEADERS["viewer"]
         ).status_code == 422
+
+
+def test_alert_acknowledgement_is_versioned_and_audited():
+    from datetime import UTC, datetime
+
+    from minisoc.detection import Alert
+    from minisoc.models import Severity
+    from minisoc.workflows import AlertStatus, AlertStatusUpdate
+
+    store = EventStore(":memory:")
+    alert = Alert(
+        rule_id="MINISOC-AUTH-001",
+        title="Repeated failed authentication attempts",
+        severity=Severity.HIGH,
+        description="Five failures in a short period.",
+        event_ids=[],
+    )
+    assert store.save_alert(alert) is True
+    assert store.save_alert(alert) is False
+    first = store.list_alerts()[0]
+    assert first.status == AlertStatus.NEW
+    updated = store.update_alert_status(
+        alert.alert_id,
+        AlertStatusUpdate(status=AlertStatus.ACKNOWLEDGED, expected_version=1),
+        "analyst-1",
+    )
+    assert updated is not None
+    assert updated.status == AlertStatus.ACKNOWLEDGED
+    assert updated.version == 2
+    assert store.update_alert_status(
+        alert.alert_id,
+        AlertStatusUpdate(status=AlertStatus.CLOSED, expected_version=1),
+        "analyst-1",
+    ) is None
+    assert store.list_alerts(status=AlertStatus.ACKNOWLEDGED)[0].alert.alert_id == alert.alert_id
+    assert any(item.action == "alert.status_changed" for item in store.list_audit())
+
+
+def test_alert_status_api_enforces_analyst_role_and_version():
+    from minisoc.detection import Alert
+    from minisoc.models import Severity
+
+    store = EventStore(":memory:")
+    alert = Alert(
+        rule_id="MINISOC-AUTH-001", title="Repeated failures",
+        severity=Severity.HIGH, description="Evidence attached.", event_ids=[],
+    )
+    store.save_alert(alert)
+    with TestClient(create_app(store, TOKENS)) as client:
+        denied = client.patch(
+            f"/api/v1/alerts/{alert.alert_id}",
+            json={"status": "acknowledged", "expected_version": 1},
+            headers=HEADERS["viewer"],
+        )
+        assert denied.status_code == 403
+        accepted = client.patch(
+            f"/api/v1/alerts/{alert.alert_id}",
+            json={"status": "acknowledged", "expected_version": 1},
+            headers=HEADERS["analyst"],
+        )
+        assert accepted.status_code == 200
+        assert accepted.json()["status"] == "acknowledged"
+        stale = client.patch(
+            f"/api/v1/alerts/{alert.alert_id}",
+            json={"status": "closed", "expected_version": 1},
+            headers=HEADERS["analyst"],
+        )
+        assert stale.status_code == 409
