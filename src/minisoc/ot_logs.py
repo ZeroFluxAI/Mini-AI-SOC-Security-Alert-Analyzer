@@ -41,7 +41,7 @@ class OTDeviceLog(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("value must not be blank")
-        return normalized.casefold() if value == value.strip() else normalized.casefold()
+        return normalized.casefold()
 
     @field_validator("event_code")
     @classmethod
