@@ -53,15 +53,17 @@ Safety invariant: passive metadata only. No active OT probing, packet injection,
 
 ## Phase 4 — Detection engineering and correlation
 
-Initial scope:
-- [ ] Introduce a versioned detection catalog with stable rule IDs, severity, evidence requirements and explicit ATT&CK technique references where applicable.
-- [ ] Add deterministic multi-event correlation with bounded time windows, deduplication and evidence-linked results.
-- [ ] Add a repeatable detection regression corpus covering positive, negative and boundary cases.
-- [ ] Add rule quality metadata: false-positive guidance, prerequisites, tuning notes and test coverage.
-- [ ] Add analyst-facing correlation context to alerts without allowing AI to decide whether a detection is true.
-- [ ] Verify performance and storage bounds for correlation workloads.
+Initial implementation:
+- [x] Add a versioned built-in detection catalog with stable rule IDs, severity, prerequisites, evidence requirements and false-positive guidance.
+- [x] Add explicit ATT&CK technique references for the authentication brute-force detection family.
+- [x] Add deterministic failed-authentication-then-success correlation with a bounded time window and stable evidence-linked alert IDs.
+- [x] Expose the detection catalog to authenticated viewer/analyst roles and include the correlation rule in analyst evaluation.
+- [x] Add positive, negative, cross-host, time-boundary and API integration tests for the first correlation rule.
+- [ ] Expand the detection regression corpus across IT and OT event families.
+- [ ] Add analyst-facing correlation timelines and related-event context in the console.
+- [ ] Verify performance and storage bounds for larger correlation workloads.
 
-Phase 4 remains defensive and passive. No autonomous response, exploitation or active OT control is included.
+Phase 4 is in progress. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
 
 ## Explicitly out of scope
 
