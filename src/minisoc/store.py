@@ -196,6 +196,13 @@ class EventStore:
                 return None
         return revised
 
+    def record_audit(
+        self, actor: str, action: str, entity_type: str, entity_id: str,
+        details: dict[str, str],
+    ) -> AuditRecord:
+        """Append a security-relevant operation to the audit log."""
+        return self._write_audit(actor, action, entity_type, entity_id, details)
+
     def _write_audit(
         self, actor: str, action: str, entity_type: str, entity_id: str,
         details: dict[str, str],
