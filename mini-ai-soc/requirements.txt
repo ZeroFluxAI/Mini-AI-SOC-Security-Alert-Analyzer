@@ -1,2 +1,6 @@
-# Install from this directory with: python -m pip install -r requirements.txt
--e ..[dashboard]
+# Minimal direct dependencies for the legacy Streamlit CSV dashboard.
+# The root pyproject.toml remains the canonical full development environment.
+pandas>=2.2,<4
+plotly>=5.24,<8
+requests>=2.32,<3
+streamlit>=1.40,<2
