@@ -261,7 +261,7 @@ logsource:
   category: syslog
 detection:
   selection:
-    source_ip|cidr: 192.0.2.0/24
+    raw.source_ip|cidr: 192.0.2.0/24
     host|exists: true
     message|contains|all:
       - failed
@@ -270,24 +270,24 @@ detection:
 """
     rule = SigmaRuleParser().parse(document)
     assert len(SigmaRuleEngine().evaluate(
-        rule, [make_event(source_ip="192.0.2.25")]
+        rule, [make_event(raw={"app": "sshd", "source_ip": "192.0.2.25"})]
     )) == 1
     assert SigmaRuleEngine().evaluate(
-        rule, [make_event(source_ip="198.51.100.20")]
+        rule, [make_event(raw={"app": "sshd", "source_ip": "198.51.100.20"})]
     ) == []
 
 
 def test_sigma_parser_rejects_invalid_cidr_and_exists_values():
     invalid_cidr = RULE.replace(
         "message|contains: failed password",
-        "source_ip|cidr: not-a-network",
+        "raw.source_ip|cidr: not-a-network",
     )
     with pytest.raises(ValueError, match="invalid network"):
         SigmaRuleParser().parse(invalid_cidr)
 
     invalid_exists = RULE.replace(
         "message|contains: failed password",
-        "host|exists: yes",
+        'host|exists: "yes"',
     )
     with pytest.raises(ValueError, match="one boolean"):
         SigmaRuleParser().parse(invalid_exists)
