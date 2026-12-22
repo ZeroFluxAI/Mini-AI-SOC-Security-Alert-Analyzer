@@ -167,7 +167,7 @@ def create_app(
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> Asset:
         principal = _principal(request, x_soc_token)
-        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
+        _require(principal, Role.VIEWER, Role.ANALYST)
         asset = request.app.state.store.get_asset(asset_id)
         if asset is None:
             raise HTTPException(status_code=404, detail="asset not found")
