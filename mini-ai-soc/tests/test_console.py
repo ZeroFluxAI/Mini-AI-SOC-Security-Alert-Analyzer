@@ -28,3 +28,56 @@ def test_api_console_starts_without_connecting_or_exceptions():
     app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
     assert not app.exception
     assert any("Start the Mini SOC API" in item.value for item in app.info)
+
+
+class FakeResponse:
+    def __init__(self, body: bytes, status_code: int = 200, headers=None):
+        self.body = body
+        self.status_code = status_code
+        self.headers = headers or {"Content-Length": str(len(body))}
+        self.reason = "OK" if status_code < 400 else "Forbidden"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def iter_content(self, chunk_size=65_536):
+        yield self.body
+
+
+def test_api_request_keeps_key_in_header_and_disables_redirects():
+    from unittest.mock import patch
+
+    body = b'{"subject":"soc-analyst","role":"analyst"}'
+    with patch.object(
+        CONSOLE.requests, "request", return_value=FakeResponse(body)
+    ) as request:
+        result = CONSOLE.api_request(
+            "http://127.0.0.1:8765", "a" * 32, "GET", "/api/v1/me"
+        )
+    assert result == {"subject": "soc-analyst", "role": "analyst"}
+    assert request.call_args.args[1] == "http://127.0.0.1:8765/api/v1/me"
+    assert request.call_args.kwargs["headers"]["X-SOC-Token"] == "a" * 32
+    assert request.call_args.kwargs["allow_redirects"] is False
+
+
+def test_api_request_rejects_oversized_responses_and_http_errors():
+    from unittest.mock import patch
+
+    oversized = FakeResponse(
+        b"", headers={"Content-Length": str(CONSOLE.MAX_RESPONSE_BYTES + 1)}
+    )
+    with patch.object(CONSOLE.requests, "request", return_value=oversized):
+        with pytest.raises(ValueError, match="8 MiB"):
+            CONSOLE.api_request(
+                "http://127.0.0.1:8765", "a" * 32, "GET", "/api/v1/events"
+            )
+
+    denied = FakeResponse(b'{"detail":"insufficient role"}', status_code=403)
+    with patch.object(CONSOLE.requests, "request", return_value=denied):
+        with pytest.raises(RuntimeError, match="HTTP 403"):
+            CONSOLE.api_request(
+                "http://127.0.0.1:8765", "v" * 32, "GET", "/api/v1/assets"
+            )
