@@ -96,6 +96,7 @@ def create_app(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="event source must match the authenticated collector identity",
             )
+        event = event.model_copy(update={"received_at": datetime.now(UTC)})
         inserted = request.app.state.store.add(event)
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
