@@ -69,7 +69,7 @@ def test_detection_alerts_are_persisted_and_idempotent():
     assert first[0].alert_id == second[0].alert_id
     assert store.save_alert(first[0]) is True
     assert store.save_alert(second[0]) is False
-    assert store.list_alerts() == first
+    assert [record.alert for record in store.list_alerts()] == first
     store.close()
 
 
