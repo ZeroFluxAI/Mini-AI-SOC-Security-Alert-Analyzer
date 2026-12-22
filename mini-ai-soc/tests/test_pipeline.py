@@ -45,9 +45,9 @@ def test_csv_row_limit_is_enforced():
 
 
 def test_csv_file_size_is_enforced():
-    frame, error = load_csv_data(BytesIO(b"x" * 100), max_file_size_mb=1)
-    assert error is None
-    assert frame is None  # schema is missing, but the file remains within the size bound
+    frame, error = load_csv_data(BytesIO(b"x" * (1024 * 1024 + 1)), max_file_size_mb=1)
+    assert frame is None
+    assert "File size exceeds" in error
 
 
 def test_invalid_timestamps_are_not_replaced_with_epoch():
