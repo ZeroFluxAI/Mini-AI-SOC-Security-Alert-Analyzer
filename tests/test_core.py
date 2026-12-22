@@ -130,10 +130,10 @@ def test_asset_rejects_invalid_ip():
 
 
 def test_asset_api_create_list_and_not_found():
-    from minisoc.assets import Asset
+    from minisoc.assets import AssetCreate
 
     with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
-        asset = Asset(name="Historian", asset_type="server", environment="ot")
+        asset = AssetCreate(name="Historian", asset_type="server", environment="ot")
         created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS)
         assert created.status_code == 201
         duplicate = client.post(
@@ -141,7 +141,7 @@ def test_asset_api_create_list_and_not_found():
         )
         assert duplicate.status_code == 409
         assert client.get("/api/v1/assets", headers=VIEWER_HEADERS).json()[0]["name"] == "Historian"
-        assert client.get(f"/api/v1/assets/{asset.asset_id}", headers=VIEWER_HEADERS).status_code == 200
+        assert client.get(f"/api/v1/assets/{created.json()['asset_id']}", headers=VIEWER_HEADERS).status_code == 200
         assert client.get(f"/api/v1/assets/{uuid4()}", headers=VIEWER_HEADERS).status_code == 404
 
 
@@ -173,7 +173,7 @@ def test_api_fails_closed_when_no_keys_are_configured():
 
 
 def test_viewer_cannot_ingest_or_create_assets():
-    from minisoc.assets import Asset
+    from minisoc.assets import AssetCreate
 
     with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
         event_response = client.post(
@@ -182,7 +182,7 @@ def test_viewer_cannot_ingest_or_create_assets():
         )
         asset_response = client.post(
             "/api/v1/assets",
-            json=Asset(name="Switch", asset_type="network").model_dump(mode="json"),
+            json=AssetCreate(name="Switch", asset_type="network").model_dump(mode="json"),
             headers=VIEWER_HEADERS,
         )
         assert event_response.status_code == 403
@@ -250,10 +250,10 @@ def test_asset_updates_are_versioned_and_audited():
 
 
 def test_asset_update_api_enforces_analyst_role_and_version():
-    from minisoc.assets import Asset
+    from minisoc.assets import AssetCreate
 
     with TestClient(create_app(EventStore(":memory:"), TOKENS)) as client:
-        asset = Asset(name="OT switch", asset_type="network", environment="ot")
+        asset = AssetCreate(name="OT switch", asset_type="network", environment="ot")
         created = client.post(
             "/api/v1/assets", json=asset.model_dump(mode="json"), headers=ADMIN_HEADERS
         )
