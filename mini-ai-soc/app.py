@@ -14,13 +14,13 @@ from src.ai_assistant import query_ollama_advisory, check_ollama_availability
 
 # Page Configuration
 st.set_page_config(
-    page_title="Sentinel Nexus | AI-SOC Dashboard",
+    page_title="Mini SOC Center | Analyst Console",
     page_icon="🛡️",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Deep Custom CSS Injection - Sentinel Nexus High-End Dark Emerald UI
+# Deep Custom CSS Injection - Mini SOC Center High-End Dark Emerald UI
 st.markdown("""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
@@ -48,7 +48,7 @@ st.markdown("""
     }
 
     /* Card Component - Glassmorphism & Neon Glow */
-    .nexus-card {
+    .soc-card {
         background: linear-gradient(135deg, rgba(16, 35, 34, 0.7) 0%, rgba(8, 18, 18, 0.8) 100%);
         border: 1px solid #183331;
         border-radius: 16px;
@@ -60,19 +60,19 @@ st.markdown("""
         overflow: hidden;
     }
 
-    .nexus-card:hover {
+    .soc-card:hover {
         border-color: #00f2c3;
         box-shadow: 0 0 20px rgba(0, 242, 195, 0.15);
         transform: translateY(-2px);
     }
 
-    .nexus-card-active {
+    .soc-card-active {
         background: linear-gradient(135deg, rgba(18, 48, 45, 0.9) 0%, rgba(10, 28, 27, 0.9) 100%);
         border: 1px solid #00f2c3 !important;
         box-shadow: 0 0 25px rgba(0, 242, 195, 0.25) !important;
     }
 
-    .nexus-metric-title {
+    .soc-metric-title {
         color: #728c8a;
         font-size: 0.85rem;
         font-weight: 500;
@@ -81,14 +81,14 @@ st.markdown("""
         letter-spacing: 0.5px;
     }
 
-    .nexus-metric-value {
+    .soc-metric-value {
         color: #ffffff;
         font-size: 1.8rem;
         font-weight: 700;
         line-height: 1.2;
     }
 
-    .nexus-badge-green {
+    .soc-badge-green {
         display: inline-block;
         background: rgba(0, 242, 195, 0.12);
         color: #00f2c3;
@@ -99,7 +99,7 @@ st.markdown("""
         margin-top: 8px;
     }
 
-    .nexus-badge-red {
+    .soc-badge-red {
         display: inline-block;
         background: rgba(255, 75, 75, 0.12);
         color: #ff4b4b;
@@ -189,8 +189,8 @@ def main():
         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px;">
             <div style="background: #00f2c3; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #050c0c; font-size: 1.2rem;">🛡️</div>
             <div>
-                <h3 style="margin: 0; font-size: 1.1rem;">Sentinel Nexus</h3>
-                <span style="font-size: 0.7rem; color: #00f2c3; letter-spacing: 1px;">AI-SOC PLATFORM</span>
+                <h3 style="margin: 0; font-size: 1.1rem;">Mini SOC Center</h3>
+                <span style="font-size: 0.7rem; color: #00f2c3; letter-spacing: 1px;">DEFENSIVE SOC OPERATIONS</span>
             </div>
         </div>
     """, unsafe_allow_html=True)
@@ -235,7 +235,7 @@ def main():
     ai_online = check_ollama_availability()
     ai_badge_color = "#00f2c3" if ai_online else "#ff4b4b"
     st.sidebar.markdown(f"""
-        <div class="nexus-card" style="text-align: center; border-color: #122927; padding: 16px;">
+        <div class="soc-card" style="text-align: center; border-color: #122927; padding: 16px;">
             <div style="width: 48px; height: 48px; border-radius: 50%; background: #0f2d29; border: 2px solid #00f2c3; margin: 0 auto 10px auto; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">👤</div>
             <h4 style="margin: 0; color: #ffffff; font-size: 0.9rem;">SOC Analyst Mode</h4>
             <p style="font-size: 0.75rem; color: #627c7a; margin-top: 4px;">Local Engine Active</p>
@@ -273,37 +273,37 @@ def main():
         
         with col1:
             st.markdown(f"""
-                <div class="nexus-card">
-                    <div class="nexus-metric-title">Critical Threats</div>
-                    <div class="nexus-metric-value">{high_severity_count}</div>
-                    <span class="nexus-badge-red">↑ Active Threats</span>
+                <div class="soc-card">
+                    <div class="soc-metric-title">Critical Threats</div>
+                    <div class="soc-metric-value">{high_severity_count}</div>
+                    <span class="soc-badge-red">↑ Active Threats</span>
                 </div>
             """, unsafe_allow_html=True)
 
         with col2:
             st.markdown(f"""
-                <div class="nexus-card nexus-card-active">
-                    <div class="nexus-metric-title" style="color: #00f2c3;">Active Alerts / IOCs</div>
-                    <div class="nexus-metric-value" style="color: #00f2c3;">{total_alerts}</div>
-                    <span class="nexus-badge-green">↑ Ingested In Last 24h</span>
+                <div class="soc-card soc-card-active">
+                    <div class="soc-metric-title" style="color: #00f2c3;">Active Alerts / IOCs</div>
+                    <div class="soc-metric-value" style="color: #00f2c3;">{total_alerts}</div>
+                    <span class="soc-badge-green">↑ Ingested In Last 24h</span>
                 </div>
             """, unsafe_allow_html=True)
 
         with col3:
             st.markdown(f"""
-                <div class="nexus-card">
-                    <div class="nexus-metric-title">Ingested Events</div>
-                    <div class="nexus-metric-value">{total_events}</div>
-                    <span class="nexus-badge-green">✓ Telemetry Normal</span>
+                <div class="soc-card">
+                    <div class="soc-metric-title">Ingested Events</div>
+                    <div class="soc-metric-value">{total_events}</div>
+                    <span class="soc-badge-green">✓ Telemetry Normal</span>
                 </div>
             """, unsafe_allow_html=True)
 
         with col4:
             st.markdown(f"""
-                <div class="nexus-card">
-                    <div class="nexus-metric-title">AI SOC Assistant</div>
-                    <div class="nexus-metric-value" style="font-size: 1.3rem;">{'Online' if ai_online else 'Offline'}</div>
-                    <span class="{'nexus-badge-green' if ai_online else 'nexus-badge-red'}">{'Local Model Loaded' if ai_online else 'Rule-Engine Only'}</span>
+                <div class="soc-card">
+                    <div class="soc-metric-title">AI SOC Assistant</div>
+                    <div class="soc-metric-value" style="font-size: 1.3rem;">{'Online' if ai_online else 'Offline'}</div>
+                    <span class="{'soc-badge-green' if ai_online else 'soc-badge-red'}">{'Local Model Loaded' if ai_online else 'Rule-Engine Only'}</span>
                 </div>
             """, unsafe_allow_html=True)
 
@@ -338,7 +338,7 @@ def main():
                 st.plotly_chart(fig_timeline, use_container_width=True)
             else:
                 st.markdown("""
-                    <div class="nexus-card" style="height: 280px; display: flex; align-items: center; justify-content: center; text-align: center;">
+                    <div class="soc-card" style="height: 280px; display: flex; align-items: center; justify-content: center; text-align: center;">
                         <p style="color: #4e6866;">Awaiting telemetry data... Load sample dataset from sidebar.</p>
                     </div>
                 """, unsafe_allow_html=True)
@@ -368,7 +368,7 @@ def main():
                 st.plotly_chart(fig_sev, use_container_width=True)
             else:
                 st.markdown("""
-                    <div class="nexus-card" style="height: 280px; display: flex; align-items: center; justify-content: center; text-align: center;">
+                    <div class="soc-card" style="height: 280px; display: flex; align-items: center; justify-content: center; text-align: center;">
                         <p style="color: #4e6866;">No detection alerts active.</p>
                     </div>
                 """, unsafe_allow_html=True)
@@ -467,7 +467,7 @@ def main():
 
     elif nav_option == "Settings / About":
         st.markdown("<h2 style='color: #ffffff !important;'>Settings & System Information</h2>", unsafe_allow_html=True)
-        st.markdown("**Sentinel Nexus AI-SOC Engine v0.1.0**")
+        st.markdown("**Mini SOC Center v0.1.0**")
         st.markdown("Designed for local-first defensive cybersecurity analytics, transparent rule evaluations, and safe log triage.")
         st.markdown("---")
         st.subheader("Active Detection Rule Thresholds")
