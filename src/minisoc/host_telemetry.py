@@ -1,0 +1,100 @@
+"""Normalize bounded Windows/Linux host-agent payloads into security events."""
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from minisoc.collectors import CollectorIdentity
+from minisoc.models import SecurityEvent, Severity
+
+
+class HostTelemetryPayload(BaseModel):
+    """Normalized event envelope from an upstream Windows or Linux agent/forwarder."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    platform: Literal["windows", "linux"]
+    host: str = Field(min_length=1, max_length=255)
+    event_code: str = Field(min_length=1, max_length=64)
+    event_type: str | None = Field(default=None, max_length=128)
+    observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    event_id: UUID = Field(default_factory=uuid4)
+    severity: Severity = Severity.INFO
+    message: str = Field(default="", max_length=16_384)
+    asset_id: str | None = Field(default=None, max_length=256)
+    raw: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list, max_length=64)
+
+    @field_validator("host", "event_code")
+    @classmethod
+    def normalize_identity(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("host and event_code must not be blank")
+        return value
+
+    @field_validator("observed_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("observed_at must include a timezone")
+        return value
+
+
+class HostTelemetryAdapter:
+    """Map a small, explicit Windows/Linux event-code set without executing event content."""
+
+    _WINDOWS_EVENT_TYPES = {
+        "4624": "authentication.succeeded",
+        "4625": "authentication.failed",
+        "1102": "audit.log_cleared",
+        "4720": "identity.user_created",
+    }
+    _LINUX_EVENT_TYPES = {
+        "auth.failure": "authentication.failed",
+        "auth.success": "authentication.succeeded",
+        "process.start": "process.started",
+        "sudo.failure": "privilege_escalation.failed",
+    }
+
+    def __init__(self, identity: CollectorIdentity) -> None:
+        self.identity = identity
+
+    def normalize(self, payload: HostTelemetryPayload) -> SecurityEvent:
+        mapping = (
+            self._WINDOWS_EVENT_TYPES
+            if payload.platform == "windows"
+            else self._LINUX_EVENT_TYPES
+        )
+        event_type = payload.event_type or mapping.get(payload.event_code, "host.event")
+        if (
+            payload.platform == "linux"
+            and event_type == "host.event"
+            and "failed password" in payload.message.casefold()
+        ):
+            event_type = "authentication.failed"
+        severity = payload.severity
+        if severity == Severity.INFO and event_type in {
+            "authentication.failed", "audit.log_cleared", "privilege_escalation.failed"
+        }:
+            severity = Severity.HIGH
+        raw = {
+            **payload.raw,
+            "platform": payload.platform,
+            "event_code": payload.event_code,
+        }
+        return SecurityEvent(
+            event_id=payload.event_id,
+            observed_at=payload.observed_at,
+            received_at=datetime.now(UTC),
+            source=self.identity.source_id,
+            source_type=payload.platform,
+            event_type=event_type,
+            severity=severity,
+            asset_id=payload.asset_id,
+            host=payload.host,
+            message=payload.message,
+            raw=raw,
+            tags=list(dict.fromkeys([payload.platform, *payload.tags])),
+        )
