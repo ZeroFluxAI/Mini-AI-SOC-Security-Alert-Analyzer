@@ -147,6 +147,8 @@ class SigmaRuleParser:
             for field, expected in selection.items():
                 if not isinstance(field, str) or not field.strip():
                     raise ValueError("selection field names must be non-empty strings")
+                if field.count("|") > 1:
+                    raise ValueError("only one Sigma field modifier is supported")
                 modifier = field.rsplit("|", 1)[-1] if "|" in field else ""
                 if modifier and modifier not in {"contains", "startswith", "endswith"}:
                     raise ValueError(f"unsupported Sigma field modifier: {modifier}")
