@@ -172,7 +172,7 @@ class SigmaRuleParser:
         if not isinstance(rule_id, str) or not rule_id.strip():
             # Sigma IDs are normally UUIDs; deterministic fallback keeps local imports stable.
             rule_id = hashlib.sha256(title.encode("utf-8")).hexdigest()[:32]
-        return SigmaRule(
+        rule = SigmaRule(
             rule_id=rule_id,
             title=title,
             description=raw.get("description", ""),
@@ -182,6 +182,8 @@ class SigmaRuleParser:
             condition=condition.strip(),
             tags=tags,
         )
+        SigmaRuleEngine._selected_names(rule)
+        return rule
 
 
 class SigmaRuleEngine:
