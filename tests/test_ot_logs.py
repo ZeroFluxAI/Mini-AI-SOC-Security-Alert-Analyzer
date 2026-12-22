@@ -107,6 +107,20 @@ def test_ot_device_log_api_is_collector_only_idempotent_and_audited():
         assert logs.json()[0]["event_type"] == "ot.plc.event"
         assert logs.json()[0]["source"] == "ot-telemetry-01"
 
+        # Generic event ingestion cannot masquerade as a validated OT device log.
+        from minisoc.models import SecurityEvent
+        spoof = SecurityEvent(
+            source="ot-telemetry-01", source_type="generic",
+            event_type="ot.plc.event", host="plc-cell-01", message="generic event",
+        )
+        assert client.post(
+            "/api/v1/events", json=spoof.model_dump(mode="json"),
+            headers=HEADERS["collector"],
+        ).status_code == 202
+        assert len(client.get(
+            "/api/v1/ot/logs", headers=HEADERS["viewer"]
+        ).json()) == 1
+
         alerts = client.get("/api/v1/alerts", headers=HEADERS["viewer"]).json()
         assert len([item for item in alerts if item["alert"]["rule_id"] == "MINISOC-OT-LOG-001"]) == 1
 
