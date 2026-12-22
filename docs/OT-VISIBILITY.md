@@ -26,25 +26,32 @@ Protocol identification uses sensor service metadata where available, otherwise 
 
 Port matching is a visibility hint, not deep packet inspection or protocol conformance validation. Non-standard ports require the sensor to provide an application protocol label. The system does not inspect Modbus function codes or infer read/write operations from flow metadata.
 
-## Sensor adapters
+## Sensor adapters and forwarders
 
-src/minisoc/ot_sensors.py provides fixture-tested adapters for:
-- Zeek JSON conn.log records.
-- Suricata EVE JSON flow events.
+src/minisoc/ot_sensors.py provides adapters for Zeek JSON conn.log records and Suricata EVE JSON flow events.
 
-agents/ot_sensor_forwarder.py reads an existing JSONL export and forwards normalized observations in batches. It has file-size, record-count and batch-size limits. Remote API URLs require HTTPS. It does not start Zeek/Suricata, capture traffic or change sensor configuration. Zone/segment labels can be supplied as CLI arguments when the source file does not carry an approved mapping.
+The one-shot `agents/ot_sensor_forwarder.py` reads an existing JSONL export, validates it and sends bounded batches. Remote API URLs require HTTPS. It does not start a sensor or capture traffic.
+
+For interruption-safe delivery, use `agents/ot_reliable_forwarder.py`. It:
+- Writes normalized flow records to a local SQLite outbox before network transmission.
+- Uses a primary-key flow ID to deduplicate repeated input files.
+- Uses SQLite WAL and FULL synchronous commits.
+- Deletes records only after the API acknowledges each as accepted or an idempotent duplicate.
+- Retains records when the collector is unreachable or returns an incomplete acknowledgement; rerunning the same command replays the backlog.
+- Keeps the same 250-record API maximum and HTTPS requirement for remote endpoints.
 
 Example:
 
 ```bash
 export MINISOC_API_URL="https://soc.example.org"
 export MINISOC_API_TOKEN="<collector-secret>"
-python agents/ot_sensor_forwarder.py \
+python agents/ot_reliable_forwarder.py \
   --format zeek --input /var/log/zeek/current/conn.log \
+  --spool /var/lib/minisoc/ot-spool.sqlite3 \
   --source-zone IT-OT-DMZ --destination-zone OT-CELL-1
 ```
 
-Use a collector-role credential. The authenticated collector subject is assigned by the API; clients cannot spoof the sensor identity in a flow record.
+For Suricata, use `--format suricata --input /var/log/suricata/eve.json`. Protect the spool directory with OS permissions and encrypted host storage. The spool is durable local buffering, not a replicated queue; disk loss, full disks and host loss remain deployment risks. Use one spool file per sensor identity.
 
 ## API
 
@@ -76,11 +83,23 @@ Rule MINISOC-OT-LOG-001 raises analyst-review alerts for selected codes such as 
 
 This is a generic normalized event contract, not a vendor-specific PLC/SCADA parser. Map source-system event codes to the documented normalized codes in an approved upstream integration. No controller configuration or control operation is performed.
 
+## Controlled software-lab validation
+
+Run:
+
+```bash
+python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
+```
+
+The harness exercises both maintained sensor adapters, authenticated API ingestion, SQLite persistence, a simulated period in which half the records are held back, recovery ingestion, and a complete duplicate replay. It reports batch latency and persisted/loss counts. CI runs this harness on Python 3.11, 3.12 and 3.13.
+
+**Interpretation boundary:** this is an in-process FastAPI/SQLite software-lab test using generated sensor-shaped records. It is not a live Zeek or Suricata daemon test, a PLC/SCADA endpoint test, or a production network throughput benchmark. Its zero-loss result applies only to the controlled run. Physical sensor and controller validation still requires an isolated approved lab.
+
 ## Safety and validation boundary
 
 - Passive metadata only; no active scanning, PLC writes, protocol commands, firewall changes or automated production response.
 - No payload capture, deep packet inspection, industrial command/function-code analysis or write-operation classification.
-- No vendor-specific PLC/SCADA log connector is claimed in this release.
-- Zeek and Suricata adapters are tested against representative JSON fixtures in CI; this is not a live sensor lab integration test.
-- The maximum API batch, idempotent replay, asset-enrichment behavior and SQLite backup/restore are covered by automated tests.
-- Live sensor integration, representative capacity/failure-mode benchmarking and real industrial network validation require a separately approved isolated lab. Do not connect this code-only milestone directly to production OT networks.
+- No vendor-specific PLC/SCADA log connector is claimed.
+- Zeek and Suricata adapters are exercised through generated sensor-format records in CI; live daemon output remains an external lab gate.
+- Durable spool replay, duplicate acknowledgement, bounded batches and API persistence are covered by automated tests and the controlled harness.
+- Physical PLC/SCADA validation and deployment-specific capacity testing require an approved isolated lab. Do not connect this code-only milestone directly to production OT networks.
