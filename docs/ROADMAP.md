@@ -1,20 +1,32 @@
 # Mini SOC Center Roadmap
 
 ## Product boundary
+
 Mini SOC Center is a defensive monitoring and security-operations product for small IT/OT environments. Web application penetration testing and exploitation workflows are out of scope and remain in NexusAI.
 
 ## Workstreams
+
 1. Core: event contracts, ingestion, normalization, durable storage, deduplication, health and configuration.
 2. IT telemetry: Windows Security/Sysmon, Linux auth/audit, Syslog, firewall, DNS and DHCP integrations.
 3. Detection: deterministic rules, Sigma import/translation, correlation, suppression, ATT&CK mapping and rule tests.
 4. Assets: inventory, ownership, criticality, software and collector health.
-5. OT: [code implemented] passive network metadata, protocol-aware visibility, zone/conduit mapping and evidence-linked safe alerting; fixture-tested Zeek and Suricata flow adapters. Live sensor lab integration and representative OT capacity/failure-mode benchmarks remain validation gates. No active OT probing or control writes.
+5. OT: passive network metadata, protocol-aware visibility, zone/conduit mapping, evidence-linked safe alerting, Zeek/Suricata adapters and durable local spool/replay. Physical sensor/controller validation remains an isolated-lab gate.
 6. SOC operations: alerts, incidents, evidence, timeline, analyst notes, assignments, approvals and reports.
 7. AI: optional local explanations and summaries grounded in evidence; AI never becomes the source of truth or autonomous response authority.
 8. Hardening: authentication, MFA, RBAC, tenant/site isolation, TLS, audit, secrets, backups, restore, retention and secure updates.
 9. Deployment: single-node profile, PostgreSQL profile, collectors, offline installation, health checks, upgrades and rollback.
 
+## Phase 4 focus — Detection engineering and correlation
+
+- Versioned detection catalog and ATT&CK technique mapping with source/evidence provenance.
+- Deterministic multi-event correlation with bounded time windows and replay-safe deduplication.
+- Positive, negative and boundary-case detection regression corpus.
+- Rule tuning guidance and false-positive context.
+- Alert enrichment with related events and timelines.
+- Correlation performance and storage-bound tests.
+
 ## Release gates
+
 - Automated tests and security checks pass.
 - Ingestion is bounded, validated and idempotent.
 - Original event evidence and provenance are retained.
