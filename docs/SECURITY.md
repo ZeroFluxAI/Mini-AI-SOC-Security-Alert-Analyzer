@@ -1,0 +1,35 @@
+# API Security Configuration
+
+## API keys and roles
+
+Protected API routes require the X-SOC-Token header. Configure keys in the process environment before startup using:
+
+MINISOC_API_TOKENS=key=role[:subject],key=role[:subject]
+
+Supported roles:
+- viewer: read events, assets, alerts and incidents.
+- analyst: viewer permissions plus asset creation, detection evaluation and alert/incident updates.
+- collector: submit events and syslog messages only. A collector key is bound to its configured subject and cannot spoof the event source field.
+- admin: all API permissions, including audit-log reads.
+
+Every key must contain at least 24 characters. Use independently generated high-entropy values, do not reuse keys between collectors or people, and never commit them to source control. A role can have a stable audit identity by adding a subject after a colon, for example collector:edge-gateway-01.
+
+Generate a key with Python:
+
+    python -c "import secrets; print(secrets.token_urlsafe(32))"
+
+Keys are loaded when the process starts. Rotation or revocation requires changing the environment and restarting the service. The service does not provide a UI for user management, key revocation or SSO.
+
+## Network exposure
+
+The API does not terminate TLS. Bind to 127.0.0.1 for local use. For remote collectors, use a hardened TLS reverse proxy with certificate validation, firewall allowlists, request-size limits and secure secret distribution. Do not expose the raw Uvicorn listener directly to the internet.
+
+## Audit and storage
+
+Incident and alert status changes are version-checked and audited. Asset creation, detection evaluations and syslog ingestion also produce audit records. Audit records are append-only through the current API; database administrators can still alter the SQLite file, so this is not tamper-proof or externally anchored auditing.
+
+SQLite is suitable only for a local single-node prototype. Protect database files and backups with operating-system permissions and encrypted storage. Application-level database encryption and automated retention are not yet implemented.
+
+## Industrial safety
+
+The current inventory is descriptive. The syslog adapter only parses supplied text and does not initiate network connections. No PLC writes, active OT discovery, automated containment or command execution are implemented. Treat all detections as analyst-review candidates.
