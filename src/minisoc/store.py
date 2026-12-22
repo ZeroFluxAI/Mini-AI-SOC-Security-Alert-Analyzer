@@ -190,6 +190,13 @@ class EventStore:
             counts: dict[str, object] = {
                 "events": conn.execute("SELECT COUNT(*) FROM events").fetchone()[0],
                 "assets": conn.execute("SELECT COUNT(*) FROM assets").fetchone()[0],
+                "ot_flows": conn.execute("SELECT COUNT(*) FROM ot_flows").fetchone()[0],
+                "ot_protocols": {
+                    row["protocol"]: row["total"]
+                    for row in conn.execute(
+                        "SELECT protocol, COUNT(*) AS total FROM ot_flows GROUP BY protocol"
+                    ).fetchall()
+                },
                 "audit_entries": conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0],
                 "alerts": {
                     row["status"]: row["total"]
