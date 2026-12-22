@@ -34,7 +34,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [ ] Security review of API-key handling, audit integrity and storage migrations.
 
 ### Remaining Phase 2 work
-- [ ] Collector enrollment, key provisioning/revocation, native Windows Event Log/journald agents, heartbeats and durable retry queues.
+- [ ] Collector enrollment, managed key provisioning/revocation, service installation, heartbeats and durable retry queues.
 - [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
 - [ ] Retention enforcement, scheduled backups, restore drills and deployment hardening.
