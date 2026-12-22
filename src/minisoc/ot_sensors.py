@@ -109,4 +109,5 @@ def suricata_eve_to_flow(
         destination_zone=destination_zone or record.get("destination_zone"),
         packet_count=max(1, packets),
         byte_count=byte_count,
+        application_protocol=_zeek_service(str(record.get("app_proto") or "")),
     )
