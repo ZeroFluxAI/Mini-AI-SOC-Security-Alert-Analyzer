@@ -481,6 +481,9 @@ def create_app(
             "# HELP minisoc_assets_total Registered asset records.",
             "# TYPE minisoc_assets_total gauge",
             f"minisoc_assets_total {snapshot['assets']}",
+            "# HELP minisoc_ot_flows_total Persisted passive OT network flow records.",
+            "# TYPE minisoc_ot_flows_total gauge",
+            f"minisoc_ot_flows_total {snapshot['ot_flows']}",
             "# HELP minisoc_audit_entries_total Audit log records.",
             "# TYPE minisoc_audit_entries_total gauge",
             f"minisoc_audit_entries_total {snapshot['audit_entries']}",
@@ -488,6 +491,8 @@ def create_app(
             "# TYPE minisoc_audit_chain_valid gauge",
             f"minisoc_audit_chain_valid {1 if audit_integrity.valid else 0}",
         ]
+        for protocol, count in sorted(snapshot["ot_protocols"].items()):
+            lines.append(f'minisoc_ot_flows{{protocol="{protocol}"}} {count}')
         for status_name, count in sorted(snapshot["alerts"].items()):
             lines.append(f'minisoc_alerts{{status="{status_name}"}} {count}')
         for status_name, count in sorted(snapshot["incidents"].items()):
