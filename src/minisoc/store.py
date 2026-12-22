@@ -12,7 +12,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from minisoc.assets import Asset, AssetUpdate
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
-from minisoc.ot_visibility import OTFlowRecord, OTTopologyEdge, OTFlowObservation, OTProtocol, to_event, detect_ot_alert
+from minisoc.ot_visibility import OTFlowRecord, OTTopologyEdge, OTProtocol, to_event, detect_ot_alert
 from minisoc.sigma import SigmaRule, SigmaRuleRecord, SigmaRuleStateUpdate
 from minisoc.workflows import (
     AlertRecord, AlertStatus, AlertStatusUpdate, AuditIntegrity, AuditRecord, Incident,
