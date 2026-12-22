@@ -1,4 +1,6 @@
 """SQLite persistence for event evidence and a small-environment asset inventory."""
+import hashlib
+import hmac
 import json
 import sqlite3
 from datetime import UTC, datetime
@@ -12,8 +14,8 @@ from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
 from minisoc.sigma import SigmaRule, SigmaRuleRecord, SigmaRuleStateUpdate
 from minisoc.workflows import (
-    AlertRecord, AlertStatus, AlertStatusUpdate, AuditRecord, Incident, IncidentCreate,
-    IncidentStatus, IncidentUpdate,
+    AlertRecord, AlertStatus, AlertStatusUpdate, AuditIntegrity, AuditRecord, Incident,
+    IncidentCreate, IncidentStatus, IncidentUpdate,
 )
 
 
@@ -99,8 +101,35 @@ class EventStore:
                 entity_type TEXT NOT NULL,
                 entity_id TEXT NOT NULL,
                 occurred_at TEXT NOT NULL,
-                payload TEXT NOT NULL
+                payload TEXT NOT NULL,
+                previous_hash TEXT NOT NULL DEFAULT '',
+                record_hash TEXT NOT NULL DEFAULT ''
             )""")
+            audit_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(audit_log)").fetchall()
+            }
+            if "previous_hash" not in audit_columns:
+                conn.execute(
+                    "ALTER TABLE audit_log ADD COLUMN previous_hash TEXT NOT NULL DEFAULT ''"
+                )
+            if "record_hash" not in audit_columns:
+                conn.execute(
+                    "ALTER TABLE audit_log ADD COLUMN record_hash TEXT NOT NULL DEFAULT ''"
+                )
+            legacy_rows = conn.execute(
+                "SELECT rowid, payload, record_hash FROM audit_log ORDER BY rowid"
+            ).fetchall()
+            if legacy_rows and all(not row["record_hash"] for row in legacy_rows):
+                previous_hash = ""
+                for row in legacy_rows:
+                    record_hash = hashlib.sha256(
+                        (previous_hash + row["payload"]).encode("utf-8")
+                    ).hexdigest()
+                    conn.execute(
+                        "UPDATE audit_log SET previous_hash=?, record_hash=? WHERE rowid=?",
+                        (previous_hash, record_hash, row["rowid"]),
+                    )
+                    previous_hash = record_hash
             conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)")
             if self._keeper is None:
                 conn.execute("PRAGMA journal_mode=WAL")
@@ -400,11 +429,46 @@ class EventStore:
 
     @staticmethod
     def _insert_audit(conn: sqlite3.Connection, record: AuditRecord) -> None:
+        previous = conn.execute(
+            "SELECT record_hash FROM audit_log ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = previous["record_hash"] if previous else ""
+        payload = json.dumps(
+            record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+        )
+        record_hash = hashlib.sha256(
+            (previous_hash + payload).encode("utf-8")
+        ).hexdigest()
         conn.execute(
-            "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+            """INSERT INTO audit_log
+               (audit_id, actor, action, entity_type, entity_id, occurred_at, payload,
+                previous_hash, record_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (str(record.audit_id), record.actor, record.action, record.entity_type,
-             record.entity_id, record.occurred_at.isoformat(),
-             json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
+             record.entity_id, record.occurred_at.isoformat(), payload,
+             previous_hash, record_hash),
+        )
+
+    def verify_audit_chain(self) -> AuditIntegrity:
+        """Verify the append-only hash chain for tampering or missing/reordered records."""
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload, previous_hash, record_hash FROM audit_log ORDER BY rowid"
+            ).fetchall()
+        previous_hash = ""
+        for index, row in enumerate(rows, start=1):
+            expected_hash = hashlib.sha256(
+                (previous_hash + row["payload"]).encode("utf-8")
+            ).hexdigest()
+            if (
+                row["previous_hash"] != previous_hash
+                or not hmac.compare_digest(row["record_hash"], expected_hash)
+            ):
+                return AuditIntegrity(
+                    valid=False, entries=len(rows), latest_hash=row["record_hash"]
+                )
+            previous_hash = row["record_hash"]
+        return AuditIntegrity(
+            valid=True, entries=len(rows), latest_hash=previous_hash
         )
 
     def list_audit(self, limit: int = 200, entity_type: str | None = None,
