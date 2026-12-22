@@ -1,7 +1,7 @@
 """Authenticated API boundary for the Mini SOC operational workflows."""
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request, status
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 
 from minisoc.assets import Asset
 from minisoc.auth import (
@@ -366,6 +366,40 @@ def create_app(
                 detail="incident missing or version conflict; reload before updating",
             )
         return incident
+
+    @application.get("/metrics", response_class=Response)
+    def get_metrics(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Response:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ADMIN)
+        snapshot = request.app.state.store.metrics_snapshot()
+        audit_integrity = request.app.state.store.verify_audit_chain()
+        lines = [
+            "# HELP minisoc_events_total Persisted event records.",
+            "# TYPE minisoc_events_total gauge",
+            f"minisoc_events_total {snapshot['events']}",
+            "# HELP minisoc_assets_total Registered asset records.",
+            "# TYPE minisoc_assets_total gauge",
+            f"minisoc_assets_total {snapshot['assets']}",
+            "# HELP minisoc_audit_entries_total Audit log records.",
+            "# TYPE minisoc_audit_entries_total gauge",
+            f"minisoc_audit_entries_total {snapshot['audit_entries']}",
+            "# HELP minisoc_audit_chain_valid Whether the audit hash chain verifies.",
+            "# TYPE minisoc_audit_chain_valid gauge",
+            f"minisoc_audit_chain_valid {1 if audit_integrity.valid else 0}",
+        ]
+        for status_name, count in sorted(snapshot["alerts"].items()):
+            lines.append(f'minisoc_alerts{{status="{status_name}"}} {count}')
+        for status_name, count in sorted(snapshot["incidents"].items()):
+            lines.append(f'minisoc_incidents{{status="{status_name}"}} {count}')
+        for state, count in sorted(snapshot["sigma_rules"].items()):
+            lines.append(f'minisoc_sigma_rules{{state="{state}"}} {count}')
+        return Response(
+            content="\\n".join(lines) + "\\n",
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
 
     @application.get("/api/v1/audit/integrity", response_model=AuditIntegrity)
     def get_audit_integrity(
