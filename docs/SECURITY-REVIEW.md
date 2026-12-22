@@ -22,12 +22,12 @@
 
 1. **Network security:** the API does not terminate TLS. Keep it on loopback or place it behind a hardened HTTPS reverse proxy with firewall restrictions.
 2. **Request abuse:** application-level rate limiting and an ASGI request-body cap are not implemented. Enforce request-size and rate limits at the reverse proxy before any remote exposure.
-3. **Secrets:** API keys are supplied through process environment variables and are not managed by an in-app identity/key service. Use a protected secret store and rotate by staged environment updates/restarts.
+3. **Secrets:** administrator, analyst and viewer keys remain process-environment credentials; managed collector tokens are digest-stored and can be rotated/revoked. Protect all returned secrets in an OS secret store; there is no SSO or human-user lifecycle.
 4. **Storage confidentiality:** SQLite data and backups are not encrypted by the application. Use encrypted host/backup storage and restrictive file permissions.
 5. **Audit anchoring:** the hash chain is tamper-evident, not tamper-proof against an administrator able to rewrite the database and recompute hashes. Export/anchor hashes independently for stronger assurance.
 6. **Recovery operations:** the backup and restore commands are tested at code level, but automated scheduling, retention, encryption and operational restore drills remain open.
 7. **Collector operations:** the one-shot Linux and Windows forwarder examples are not managed services. Enrollment, heartbeat, durable retry queues and Windows lab execution remain open.
-8. **Identity scope:** API keys provide role-based access for a single-site deployment; there is no SSO, user lifecycle UI or per-site/tenant isolation.
+8. **Identity scope:** API keys provide role-based access for a single-site deployment; there is no SSO, human-user lifecycle UI or per-site/tenant isolation.
 9. **Detection coverage:** the Sigma evaluator supports a documented subset, not the complete official Sigma specification. Validate custom rules against representative local telemetry before operational use.
 10. **Industrial safety:** no PLC writes, active OT probing, automated containment or control actions are implemented. Phase 3 passive network integrations and OT protocol visibility require controlled lab validation.
 
