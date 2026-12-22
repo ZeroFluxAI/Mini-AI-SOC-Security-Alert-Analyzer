@@ -56,11 +56,19 @@ Phase 2 is complete for the documented single-site, single-node operational scop
 
 ## Phase 3 — Industrial visibility
 
-- Passive network metadata collection and OT protocol-aware asset visibility.
-- Zone/conduit mapping and safety-aware monitoring for industrial networks.
-- Lab-tested integrations with network sensors and supported OT telemetry sources.
-- Capacity, failure-mode and recovery benchmarks.
-- No active OT probing or control writes by default; any future exception requires separate design approval and controlled validation.
+- [x] Passive network-flow metadata ingestion with bounded batches, stable IDs and idempotent persistence.
+- [x] Protocol-aware OT visibility for Modbus TCP, EtherNet/IP, CIP, S7comm, OPC UA, DNP3, BACnet/IP and IEC 104.
+- [x] Passive OT service-endpoint inventory enrichment with explicit unverified classification/criticality tags; analyst-managed fields are preserved.
+- [x] Zone/conduit aggregation and evidence-linked cross-zone industrial-protocol alerts.
+- [x] Fixture-tested Zeek conn.log and Suricata EVE flow adapters plus bounded JSONL forwarder.
+- [x] Maximum batch, duplicate replay, authorization, asset-enrichment and SQLite backup/restore regression tests.
+- [x] Read-only OT visibility tab in the API-backed analyst console.
+- [ ] Live Zeek/Suricata sensor lab integration and representative industrial telemetry validation.
+- [ ] Deployment-specific capacity, sensor outage/recovery and failover benchmarks.
+
+Phase 3 code implementation is complete for the single-node, code-only scope. The two unchecked items require an isolated, approved OT lab and cannot be claimed from fixture tests or GitHub CI. No production OT certification is implied.
+
+Safety invariant: passive metadata only. No active OT probing, packet injection, PLC writes, configuration changes, firewall modifications or automated production intervention. Any future active capability requires separate design approval and controlled validation.
 
 ## Explicitly out of scope
 
