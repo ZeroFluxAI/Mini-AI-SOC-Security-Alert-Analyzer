@@ -147,6 +147,36 @@ class EventStore:
             self._keeper.close()
             self._keeper = None
 
+    def metrics_snapshot(self) -> dict[str, object]:
+        """Return aggregate operational counts without exposing event content."""
+        with self._lock, closing(self._connect()) as conn:
+            counts: dict[str, object] = {
+                "events": conn.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+                "assets": conn.execute("SELECT COUNT(*) FROM assets").fetchone()[0],
+                "audit_entries": conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0],
+                "alerts": {
+                    row["status"]: row["total"]
+                    for row in conn.execute(
+                        "SELECT status, COUNT(*) AS total FROM alerts GROUP BY status"
+                    ).fetchall()
+                },
+                "incidents": {
+                    row["status"]: row["total"]
+                    for row in conn.execute(
+                        "SELECT status, COUNT(*) AS total FROM incidents GROUP BY status"
+                    ).fetchall()
+                },
+                "sigma_rules": {
+                    "enabled": conn.execute(
+                        "SELECT COUNT(*) FROM sigma_rules WHERE enabled = 1"
+                    ).fetchone()[0],
+                    "disabled": conn.execute(
+                        "SELECT COUNT(*) FROM sigma_rules WHERE enabled = 0"
+                    ).fetchone()[0],
+                },
+            }
+        return counts
+
     def backup_to(self, destination: str | Path) -> Path:
         """Create a consistent SQLite backup at the requested destination."""
         target_path = Path(destination)
