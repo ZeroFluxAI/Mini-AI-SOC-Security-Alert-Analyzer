@@ -28,7 +28,7 @@ Keys are held in process memory after startup and are not persisted in the datab
 
 SQLite provides local single-node persistence for events, assets, alerts, incidents and audit records. Unique IDs support idempotent ingestion and detection persistence. Incident and alert updates use expected-version checks to reject stale writes. Incident and alert mutations and their audit entries are written in one transaction. Audit entries form a SHA-256 hash chain with an administrator integrity-verification endpoint; the chain is tamper-evident but not externally anchored or tamper-proof against a database administrator. SQLite is not a multi-node storage design.
 
-Backups use SQLite's online backup API. Retention enforcement, automated backup scheduling, encryption-at-rest key management and tested restore operations for a production deployment remain open work.
+The administrator-only /metrics endpoint exposes aggregate event, asset, alert, incident, rule and audit-chain counts without event content. Backups use SQLite's online backup API. Retention enforcement, automated backup scheduling, encryption-at-rest key management and tested restore operations for a production deployment remain open work.
 
 ## Detection and collectors
 
