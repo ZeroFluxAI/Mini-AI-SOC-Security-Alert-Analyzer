@@ -2,7 +2,7 @@
 
 ## Current service boundaries
 
-1. `src/minisoc/`: typed FastAPI service with SQLite event, asset, alert and incident persistence; API-key role checks; syslog normalization; deterministic starter detection.
+1. `src/minisoc/`: typed FastAPI service with SQLite event, asset, alert, incident and passive OT-flow persistence; API-key role checks; syslog/host/OT sensor normalization; deterministic detections.
 2. `mini-ai-soc/app.py`: legacy Streamlit CSV analysis prototype with normalization, starter rules, evidence correlation, reports and optional local Ollama advice.
 3. `mini-ai-soc/console.py`: API-backed Streamlit analyst console for persistent events, assets, alerts, incidents and Sigma-style rules. It uses a session-entered API key and manual refresh.
 
@@ -21,25 +21,25 @@ Keys are held in process memory after startup and are not persisted in the datab
 - Syslog input is bounded and parsed as message text. Collector identity comes from the authenticated API key, not a client-supplied source field.
 - Raw event text is evidence, not executable instruction. Optional AI receives a small evidence excerpt and is restricted to loopback Ollama endpoints.
 - AI output is untrusted advisory text. It cannot create detections or execute response actions.
-- OT asset records are passive metadata. No active OT discovery or control-plane writes are implemented.
+- OT visibility accepts bounded metadata from a separate passive network sensor. It does not capture packets, probe OT endpoints, issue protocol commands or write to PLCs. Sensor identity comes from the authenticated collector credential.
 - API TLS termination, rate limiting, tenant/site isolation and a full user identity lifecycle are not implemented. Keep the API on loopback or behind a hardened TLS reverse proxy and firewall.
 
 ## Storage and workflows
 
-SQLite provides local single-node persistence for events, assets, alerts, incidents, Sigma rules and audit records. Asset updates use expected-version checks and transactional audit records. Unique IDs support idempotent ingestion and detection persistence. Incident and alert updates use expected-version checks to reject stale writes. Incident and alert mutations and their audit entries are written in one transaction. Audit entries form a SHA-256 hash chain with an administrator integrity-verification endpoint; the chain is tamper-evident but not externally anchored or tamper-proof against a database administrator. SQLite is not a multi-node storage design.
+SQLite provides local single-node persistence for events, assets, alerts, incidents, Sigma rules, passive OT flow observations and audit records. Asset updates use expected-version checks and transactional audit records. Unique IDs support idempotent ingestion and detection persistence. Incident and alert updates use expected-version checks to reject stale writes. Incident and alert mutations and their audit entries are written in one transaction. Audit entries form a SHA-256 hash chain with an administrator integrity-verification endpoint; the chain is tamper-evident but not externally anchored or tamper-proof against a database administrator. SQLite is not a multi-node storage design.
 
-The administrator-only /metrics endpoint exposes aggregate event, asset, alert, incident, rule and audit-chain counts without event content. Backups and non-destructive restore use SQLite's online backup API and verify database integrity plus the audit chain. Retention enforcement, automated backup scheduling, encryption-at-rest key management and production restore drills remain open work.
+The administrator-only /metrics endpoint exposes aggregate event, asset, alert, incident, rule, passive OT-flow and audit-chain counts without event content. Backups and non-destructive restore use SQLite's online backup API and verify database integrity plus the audit chain. Retention enforcement, automated backup scheduling, encryption-at-rest key management and production restore drills remain open work.
 
 ## Detection and collectors
 
 The initial API rule evaluates repeated authentication failures grouped by host/asset/source and returns evidence IDs. Alert records can be acknowledged, suppressed or closed. The legacy CSV pipeline has separate account-based authentication and failed-web-request burst rules.
 
-The syslog adapter parses RFC5424 and RFC3164 message text and provides an authenticated HTTP ingestion route. A bounded Sigma-style YAML subset parser supports exact, contains/starts/ends, CIDR, exists and all-value modifiers, safe boolean/negation/parenthesized expressions and numeric one-of/all-of thresholds, rule versioning, enable/disable state and evidence-linked alert creation. It does not claim full official Sigma specification compatibility. It does not claim full official Sigma specification compatibility. It does not open UDP/TCP sockets or run a daemon. RFC3164 timestamps lack year/timezone information, so the adapter preserves the raw timestamp and uses receive time rather than inventing a timezone.
+The syslog adapter parses RFC5424 and RFC3164 message text and provides an authenticated HTTP ingestion route. The passive OT pipeline accepts bounded flow summaries, identifies supported industrial protocols from sensor labels/service ports, creates evidence-linked zone-crossing review alerts and enriches service-endpoint inventory without overwriting analyst-managed classifications. Fixture-tested adapters normalize Zeek conn.log and Suricata EVE flow records; a one-shot JSONL forwarder sends those records to the authenticated API. Unknown-protocol flows remain available for zone topology but do not create OT-specific alerts or assets. A bounded Sigma-style YAML subset parser supports exact, contains/starts/ends, CIDR, exists and all-value modifiers, safe boolean/negation/parenthesized expressions and numeric one-of/all-of thresholds, rule versioning, enable/disable state and evidence-linked alert creation. It does not claim full official Sigma specification compatibility. It does not claim full official Sigma specification compatibility. It does not open UDP/TCP sockets or run a daemon. RFC3164 timestamps lack year/timezone information, so the adapter preserves the raw timestamp and uses receive time rather than inventing a timezone.
 
 ## Next architecture work
 
 - Collector enrollment, key provisioning/revocation and host telemetry adapters.
 - Sigma rule import, validation, versioning, suppression and regression fixtures.
 - Persistent analyst dashboard over the API, with safe session handling.
-- Passive network metadata integrations and OT protocol-aware asset context after lab validation.
+- Live sensor lab integration and representative OT capacity/failure-mode benchmarks; code-level Zeek/Suricata adapters are fixture-tested only.
 - Metrics, rate limits, retention, backup scheduling, recovery drills and deployment hardening.
