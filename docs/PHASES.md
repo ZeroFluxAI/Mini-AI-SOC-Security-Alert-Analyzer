@@ -61,6 +61,8 @@ Phase 2 is complete for the documented single-site, single-node operational scop
 - [x] Passive OT service-endpoint inventory enrichment with explicit unverified classification/criticality tags; analyst-managed fields are preserved.
 - [x] Zone/conduit aggregation and evidence-linked cross-zone industrial-protocol alerts.
 - [x] Fixture-tested Zeek conn.log and Suricata EVE flow adapters plus bounded JSONL forwarder.
+- [x] Normalized PLC, SCADA and engineering-workstation log ingestion with stable event IDs, evidence-linked review rules and audit records.
+- [x] Criticality remains analyst-assigned; passive discoveries are explicitly tagged unclassified/unassessed until engineering records are checked.
 - [x] Maximum batch, duplicate replay, authorization, asset-enrichment and SQLite backup/restore regression tests.
 - [x] Read-only OT visibility tab in the API-backed analyst console.
 - [ ] Live Zeek/Suricata sensor lab integration and representative industrial telemetry validation.
