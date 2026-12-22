@@ -121,3 +121,71 @@ def test_sigma_parser_rejects_oversized_and_invalid_documents():
         parser.parse("x" * 65_537)
     with pytest.raises(ValueError, match="title is required"):
         parser.parse("detection:\n  selection:\n    x: y\n  condition: selection")
+
+
+def test_sigma_rule_api_import_evaluate_and_persist_alerts():
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    analyst_key = "n" * 32
+    viewer_key = "v" * 32
+    store = EventStore(":memory:")
+    event = make_event()
+    store.add(event)
+    with TestClient(create_app(
+        store, {analyst_key: "analyst:soc-analyst", viewer_key: "viewer:auditor"}
+    )) as client:
+        imported = client.post(
+            "/api/v1/rules/import",
+            json={"document": RULE},
+            headers={"X-SOC-Token": analyst_key},
+        )
+        assert imported.status_code == 200
+        assert imported.json()["version"] == 1
+        rule_id = imported.json()["rule"]["rule_id"]
+
+        denied = client.post(
+            "/api/v1/rules/import", json={"document": RULE},
+            headers={"X-SOC-Token": viewer_key},
+        )
+        assert denied.status_code == 403
+
+        matches = client.post(
+            f"/api/v1/rules/{rule_id}/evaluate",
+            headers={"X-SOC-Token": analyst_key},
+        )
+        assert matches.status_code == 200
+        assert len(matches.json()) == 1
+        assert client.get(
+            "/api/v1/alerts", headers={"X-SOC-Token": viewer_key}
+        ).json()[0]["alert"]["rule_id"] == rule_id
+
+        disabled = client.patch(
+            f"/api/v1/rules/{rule_id}",
+            json={"enabled": False, "expected_version": 1},
+            headers={"X-SOC-Token": analyst_key},
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()["enabled"] is False
+        assert client.post(
+            f"/api/v1/rules/{rule_id}/evaluate",
+            headers={"X-SOC-Token": analyst_key},
+        ).status_code == 409
+
+
+def test_sigma_rule_registry_rejects_stale_updates():
+    from minisoc.store import EventStore
+    from minisoc.sigma import SigmaRuleStateUpdate
+
+    store = EventStore(":memory:")
+    rule = SigmaRuleParser().parse(RULE)
+    assert store.upsert_sigma_rule(rule, "analyst-1").version == 1
+    changed = store.set_sigma_rule_enabled(
+        rule.rule_id, SigmaRuleStateUpdate(enabled=False, expected_version=1), "analyst-1"
+    )
+    assert changed is not None and changed.version == 2
+    assert store.set_sigma_rule_enabled(
+        rule.rule_id, SigmaRuleStateUpdate(enabled=True, expected_version=1), "analyst-1"
+    ) is None
