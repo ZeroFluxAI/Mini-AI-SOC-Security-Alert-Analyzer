@@ -215,7 +215,7 @@ class SigmaRuleEngine:
 
     @staticmethod
     def _tokenize_condition(condition: str) -> list[str]:
-        pattern = re.compile(r"\\s*(\\(|\\)|[0-9]+|[A-Za-z_][A-Za-z0-9_.-]*\\*?)")
+        pattern = re.compile(r"\s*(\(|\)|[0-9]+|[A-Za-z_][A-Za-z0-9_.-]*\*?)")
         tokens: list[str] = []
         position = 0
         while position < len(condition):
