@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import time
 from datetime import UTC, datetime
@@ -120,7 +121,7 @@ def run_validation(records: int = 1000, batch_size: int = 100, sensor_format: st
         "measured_ingest_records_per_second": round(accepted / measured_seconds, 2),
         "measured_ingest_seconds": round(measured_seconds, 4),
         "batch_latency_ms_p50": round(statistics.median(latencies), 3) if latencies else 0,
-        "batch_latency_ms_p95": round(sorted(latencies)[max(0, int(len(latencies) * .95) - 1)], 3)
+        "batch_latency_ms_p95": round(sorted(latencies)[max(0, math.ceil(len(latencies) * .95) - 1)], 3)
             if latencies else 0,
         "measurement_scope": "in-process only; not a live sensor or production capacity benchmark",
     }
