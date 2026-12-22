@@ -11,6 +11,7 @@ from minisoc.auth import (
     Principal,
     Role,
 )
+from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
@@ -137,6 +138,24 @@ def create_app(
             {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts))},
         )
         return alerts
+
+    @application.post("/api/v1/collectors/syslog", status_code=status.HTTP_202_ACCEPTED)
+    def ingest_syslog(
+        payload: SyslogPayload,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
+        event = SyslogAdapter(CollectorIdentity(source_id=principal.subject)).parse(
+            payload.message
+        )
+        inserted = request.app.state.store.add(event)
+        request.app.state.store.record_audit(
+            principal.subject, "collector.syslog_ingested", "event", str(event.event_id),
+            {"inserted": str(inserted), "host": event.host or ""},
+        )
+        return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
     @application.get("/api/v1/alerts", response_model=list[Alert])
     def get_alerts(
