@@ -65,7 +65,7 @@ def create_app(
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
 
     @application.get("/health")
-    def health() -> dict[str, str]:
+    def health() -> dict[str, str | bool]:
         return {
             "status": "ok",
             "service": "mini-soc-center",
