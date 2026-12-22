@@ -136,7 +136,7 @@ def create_app(
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> list[Asset]:
         principal = _principal(request, x_soc_token)
-        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
+        _require(principal, Role.VIEWER, Role.ANALYST)
         return request.app.state.store.list_assets(limit)
 
     @application.patch("/api/v1/assets/{asset_id}", response_model=Asset)
