@@ -133,9 +133,10 @@ class EventStore:
 
     def create_incident(self, data: IncidentCreate, actor: str) -> Incident:
         incident = Incident(**data.model_dump(), created_by=actor)
-        self._write_audit(
-            actor, "incident.created", "incident", str(incident.incident_id),
-            {"title": incident.title, "severity": incident.severity.value},
+        audit = AuditRecord(
+            actor=actor, action="incident.created", entity_type="incident",
+            entity_id=str(incident.incident_id),
+            details={"title": incident.title, "severity": incident.severity.value},
         )
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
@@ -144,6 +145,7 @@ class EventStore:
                  incident.updated_at.isoformat(), incident.version,
                  json.dumps(incident.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
             )
+            self._insert_audit(conn, audit)
         return incident
 
     def get_incident(self, incident_id: UUID) -> Incident | None:
@@ -171,20 +173,19 @@ class EventStore:
     def update_incident(
         self, incident_id: UUID, update: IncidentUpdate, actor: str
     ) -> Incident | None:
-        """Apply an optimistic update; return None when the incident is missing or stale."""
-        current = self.get_incident(incident_id)
-        if current is None or current.version != update.expected_version:
-            return None
-        changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
-        revised = current.model_copy(update={
-            **changes, "updated_at": datetime.now(UTC), "version": current.version + 1,
-        })
-        self._write_audit(
-            actor, "incident.updated", "incident", str(incident_id),
-            {"from_version": str(current.version), "to_version": str(revised.version),
-             "status": revised.status.value},
-        )
+        """Apply a version-checked update and its audit record in one transaction."""
         with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT payload, version FROM incidents WHERE incident_id = ?",
+                (str(incident_id),),
+            ).fetchone()
+            if row is None or row["version"] != update.expected_version:
+                return None
+            current = Incident.model_validate(json.loads(row["payload"]))
+            changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
+            revised = current.model_copy(update={
+                **changes, "updated_at": datetime.now(UTC), "version": current.version + 1,
+            })
             cursor = conn.execute(
                 """UPDATE incidents SET status=?, severity=?, updated_at=?, version=?, payload=?
                    WHERE incident_id=? AND version=?""",
@@ -194,6 +195,14 @@ class EventStore:
             )
             if cursor.rowcount != 1:
                 return None
+            audit = AuditRecord(
+                actor=actor, action="incident.updated", entity_type="incident",
+                entity_id=str(incident_id),
+                details={"from_version": str(current.version),
+                         "to_version": str(revised.version),
+                         "status": revised.status.value},
+            )
+            self._insert_audit(conn, audit)
         return revised
 
     def record_audit(
@@ -201,24 +210,22 @@ class EventStore:
         details: dict[str, str],
     ) -> AuditRecord:
         """Append a security-relevant operation to the audit log."""
-        return self._write_audit(actor, action, entity_type, entity_id, details)
-
-    def _write_audit(
-        self, actor: str, action: str, entity_type: str, entity_id: str,
-        details: dict[str, str],
-    ) -> AuditRecord:
         record = AuditRecord(
             actor=actor, action=action, entity_type=entity_type,
             entity_id=entity_id, details=details,
         )
         with self._lock, closing(self._connect()) as conn, conn:
-            conn.execute(
-                "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (str(record.audit_id), record.actor, record.action, record.entity_type,
-                 record.entity_id, record.occurred_at.isoformat(),
-                 json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
-            )
+            self._insert_audit(conn, record)
         return record
+
+    @staticmethod
+    def _insert_audit(conn: sqlite3.Connection, record: AuditRecord) -> None:
+        conn.execute(
+            "INSERT INTO audit_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (str(record.audit_id), record.actor, record.action, record.entity_type,
+             record.entity_id, record.occurred_at.isoformat(),
+             json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
+        )
 
     def list_audit(self, limit: int = 200, entity_type: str | None = None,
                    entity_id: str | None = None) -> list[AuditRecord]:
