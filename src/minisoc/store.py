@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from minisoc.assets import Asset
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
+from minisoc.sigma import SigmaRule, SigmaRuleRecord, SigmaRuleStateUpdate
 from minisoc.workflows import (
     AlertRecord, AlertStatus, AlertStatusUpdate, AuditRecord, Incident, IncidentCreate,
     IncidentStatus, IncidentUpdate,
@@ -72,6 +73,15 @@ class EventStore:
                 if column not in alert_columns:
                     conn.execute(f"ALTER TABLE alerts ADD COLUMN {column} {definition}")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS sigma_rules (
+                rule_id TEXT PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                version INTEGER NOT NULL,
+                updated_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sigma_rules_enabled ON sigma_rules(enabled)")
             conn.execute("""CREATE TABLE IF NOT EXISTS incidents (
                 incident_id TEXT PRIMARY KEY,
                 status TEXT NOT NULL,
@@ -195,6 +205,93 @@ class EventStore:
                 updated_at=now,
                 updated_by=actor,
                 version=update.expected_version + 1,
+            )
+
+    def upsert_sigma_rule(self, rule: SigmaRule, actor: str) -> SigmaRuleRecord:
+        """Create or version a rule while preserving its enabled/suppressed state."""
+        now = datetime.now(UTC)
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT enabled, version FROM sigma_rules WHERE rule_id = ?", (rule.rule_id,)
+            ).fetchone()
+            enabled = bool(row["enabled"]) if row else True
+            version = row["version"] + 1 if row else 1
+            record = SigmaRuleRecord(
+                rule=rule, enabled=enabled, version=version, updated_by=actor, updated_at=now
+            )
+            conn.execute(
+                """INSERT INTO sigma_rules VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(rule_id) DO UPDATE SET
+                   version=excluded.version, updated_by=excluded.updated_by,
+                   updated_at=excluded.updated_at, payload=excluded.payload""",
+                (rule.rule_id, int(enabled), version, actor, now.isoformat(),
+                 json.dumps(rule.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)),
+            )
+            self._insert_audit(conn, AuditRecord(
+                actor=actor, action="sigma_rule.imported", entity_type="sigma_rule",
+                entity_id=rule.rule_id, details={"version": str(version), "enabled": str(enabled)},
+            ))
+        return record
+
+    def get_sigma_rule(self, rule_id: str) -> SigmaRuleRecord | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT enabled, version, updated_by, updated_at, payload FROM sigma_rules "
+                "WHERE rule_id = ?", (rule_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return SigmaRuleRecord(
+            rule=SigmaRule.model_validate(json.loads(row["payload"])),
+            enabled=bool(row["enabled"]), version=row["version"],
+            updated_by=row["updated_by"], updated_at=datetime.fromisoformat(row["updated_at"]),
+        )
+
+    def list_sigma_rules(self, limit: int = 200) -> list[SigmaRuleRecord]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT enabled, version, updated_by, updated_at, payload FROM sigma_rules "
+                "ORDER BY updated_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [
+            SigmaRuleRecord(
+                rule=SigmaRule.model_validate(json.loads(row["payload"])),
+                enabled=bool(row["enabled"]), version=row["version"],
+                updated_by=row["updated_by"], updated_at=datetime.fromisoformat(row["updated_at"]),
+            )
+            for row in rows
+        ]
+
+    def set_sigma_rule_enabled(
+        self, rule_id: str, update: SigmaRuleStateUpdate, actor: str
+    ) -> SigmaRuleRecord | None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT enabled, version, updated_at, payload FROM sigma_rules WHERE rule_id = ?",
+                (rule_id,),
+            ).fetchone()
+            if row is None or row["version"] != update.expected_version:
+                return None
+            now = datetime.now(UTC)
+            next_version = update.expected_version + 1
+            cursor = conn.execute(
+                """UPDATE sigma_rules SET enabled=?, version=?, updated_by=?, updated_at=?
+                   WHERE rule_id=? AND version=?""",
+                (int(update.enabled), next_version, actor, now.isoformat(),
+                 rule_id, update.expected_version),
+            )
+            if cursor.rowcount != 1:
+                return None
+            self._insert_audit(conn, AuditRecord(
+                actor=actor, action="sigma_rule.state_changed", entity_type="sigma_rule",
+                entity_id=rule_id,
+                details={"enabled": str(update.enabled), "version": str(next_version)},
+            ))
+            return SigmaRuleRecord(
+                rule=SigmaRule.model_validate(json.loads(row["payload"])),
+                enabled=update.enabled, version=next_version, updated_by=actor, updated_at=now,
             )
 
     def create_incident(self, data: IncidentCreate, actor: str) -> Incident:
