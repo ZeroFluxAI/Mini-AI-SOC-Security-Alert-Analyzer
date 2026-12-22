@@ -1,6 +1,7 @@
 """SQLite persistence for event evidence and a small-environment asset inventory."""
 import json
 import sqlite3
+from datetime import UTC, datetime
 from contextlib import closing
 from pathlib import Path
 from threading import RLock
@@ -111,7 +112,7 @@ class EventStore:
                 "INSERT OR IGNORE INTO alerts VALUES (?, ?, ?, 'new', ?, ?)",
                 (str(alert.alert_id), alert.rule_id, alert.severity.value,
                  json.dumps(payload, separators=(",", ":"), sort_keys=True),
-                 __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()),
+                 datetime.now(UTC).isoformat()),
             )
             return cursor.rowcount == 1
 
@@ -176,9 +177,7 @@ class EventStore:
             return None
         changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
         revised = current.model_copy(update={
-            **changes, "updated_at": __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ), "version": current.version + 1,
+            **changes, "updated_at": datetime.now(UTC), "version": current.version + 1,
         })
         self._write_audit(
             actor, "incident.updated", "incident", str(incident_id),
