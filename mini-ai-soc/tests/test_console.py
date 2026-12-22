@@ -81,3 +81,40 @@ def test_api_request_rejects_oversized_responses_and_http_errors():
             CONSOLE.api_request(
                 "http://127.0.0.1:8765", "v" * 32, "GET", "/api/v1/assets"
             )
+
+
+def test_api_console_connects_and_loads_read_only_dashboard():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    def response_for(url):
+        if url.endswith("/api/v1/me"):
+            return {"subject": "read-only", "role": "viewer"}
+        return []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        return FakeResponse(json.dumps(response_for(url)).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("v" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+    assert not app.exception
+    assert any("read-only (viewer)" in item.value for item in app.caption)
+    assert any("Viewer role: data is read-only" in item.value for item in app.info)
