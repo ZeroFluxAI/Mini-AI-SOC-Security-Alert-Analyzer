@@ -86,3 +86,24 @@ def test_detection_api_persists_alerts_for_analyst_review():
         assert response.status_code == 200
         assert len(response.json()) == 1
         assert client.get("/api/v1/audit", headers=HEADERS).status_code == 200
+
+
+def test_detection_api_catalog_and_failed_then_successful_correlation():
+    store = EventStore(":memory:")
+    for second, kind in enumerate([
+        "authentication.failed", "authentication.failed",
+        "authentication.failed", "authentication.succeeded",
+    ]):
+        store.add(event("sequence-host", second, kind))
+    with TestClient(create_app(store, TOKENS)) as client:
+        catalog = client.get("/api/v1/detections/catalog", headers=HEADERS)
+        assert catalog.status_code == 200
+        assert {item["rule_id"] for item in catalog.json()} >= {
+            "MINISOC-AUTH-001", "MINISOC-AUTH-002"
+        }
+        response = client.post("/api/v1/detections/evaluate", headers=HEADERS)
+        assert response.status_code == 200
+        alerts = response.json()
+        correlated = [item for item in alerts if item["rule_id"] == "MINISOC-AUTH-002"]
+        assert len(correlated) == 1
+        assert len(correlated[0]["event_ids"]) == 4
