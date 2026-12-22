@@ -35,9 +35,10 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [ ] Collector enrollment, key provisioning/revocation and host telemetry adapters.
 - [x] Bounded Sigma-style YAML subset import, validation, versioning, enable/disable suppression and regression fixtures.
 - [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
-- [ ] Persistent analyst dashboard using API-backed alerts and incidents.
+- [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
 - [ ] Retention enforcement, scheduled backups, restore drills, metrics and deployment hardening.
 - [ ] Site/tenant access boundaries and a complete user/identity lifecycle.
+- [ ] UI workflow tests for connected authenticated sessions and multi-role behavior.
 
 ## Phase 3 — Industrial visibility
 
