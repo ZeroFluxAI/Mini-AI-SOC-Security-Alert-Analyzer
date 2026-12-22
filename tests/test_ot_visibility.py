@@ -1,0 +1,172 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from minisoc.api import create_app
+from minisoc.ot_visibility import (
+    OTFlowObservation, OTProtocol, identify_protocol, service_endpoint_ip,
+)
+from minisoc.store import EventStore
+
+
+ADMIN = "a" * 32
+VIEWER = "v" * 32
+COLLECTOR = "c" * 32
+TOKENS = {
+    ADMIN: "admin:ot-admin",
+    VIEWER: "viewer:ot-viewer",
+    COLLECTOR: "collector:passive-sensor-01",
+}
+HEADERS = {
+    "admin": {"X-SOC-Token": ADMIN},
+    "viewer": {"X-SOC-Token": VIEWER},
+    "collector": {"X-SOC-Token": COLLECTOR},
+}
+
+
+def flow_payload(**overrides):
+    value = {
+        "flow_id": str(uuid4()),
+        "observed_at": datetime(2026, 12, 22, 9, 0, tzinfo=UTC).isoformat(),
+        "source_ip": "10.20.1.25",
+        "destination_ip": "10.20.5.10",
+        "source_port": 53000,
+        "destination_port": 502,
+        "transport": "tcp",
+        "source_segment": "engineering",
+        "destination_segment": "control-cell",
+        "source_zone": "IT-OT-DMZ",
+        "destination_zone": "OT-CELL-1",
+        "packet_count": 12,
+        "byte_count": 2048,
+    }
+    value.update(overrides)
+    return value
+
+
+def test_protocol_identification_and_service_endpoint_are_metadata_only():
+    observation = OTFlowObservation.model_validate(flow_payload())
+    assert identify_protocol(observation) == OTProtocol.MODBUS_TCP
+    assert service_endpoint_ip(observation) == "10.20.5.10"
+
+    reverse = OTFlowObservation.model_validate(flow_payload(
+        source_ip="10.20.5.10", destination_ip="10.20.1.25",
+        source_port=502, destination_port=53000,
+    ))
+    assert identify_protocol(reverse) == OTProtocol.MODBUS_TCP
+    assert service_endpoint_ip(reverse) == "10.20.5.10"
+
+
+@pytest.mark.parametrize(
+    ("transport", "port", "expected"),
+    [
+        ("tcp", 44818, OTProtocol.ETHERNET_IP),
+        ("udp", 2222, OTProtocol.ETHERNET_IP_CIP),
+        ("tcp", 102, OTProtocol.S7COMM),
+        ("tcp", 4840, OTProtocol.OPC_UA),
+        ("tcp", 20000, OTProtocol.DNP3),
+        ("udp", 47808, OTProtocol.BACNET_IP),
+        ("tcp", 2404, OTProtocol.IEC_104),
+    ],
+)
+def test_supported_industrial_service_ports(transport, port, expected):
+    observation = OTFlowObservation.model_validate(flow_payload(
+        transport=transport, destination_port=port,
+    ))
+    assert identify_protocol(observation) == expected
+
+
+def test_flow_schema_rejects_packet_payload_and_invalid_addresses():
+    with pytest.raises(ValidationError):
+        OTFlowObservation.model_validate(flow_payload(packet_payload="not accepted"))
+    with pytest.raises(ValidationError):
+        OTFlowObservation.model_validate(flow_payload(source_ip="not-an-ip"))
+    with pytest.raises(ValidationError):
+        OTFlowObservation.model_validate(flow_payload(observed_at="2026-12-22T09:00:00"))
+
+
+def test_authenticated_passive_ingestion_is_idempotent_and_builds_ot_visibility():
+    store = EventStore(":memory:")
+    payload = flow_payload()
+    with TestClient(create_app(store, TOKENS)) as client:
+        denied = client.post(
+            "/api/v1/ot/flows", json={"observations": [payload]},
+            headers=HEADERS["viewer"],
+        )
+        assert denied.status_code == 403
+
+        accepted = client.post(
+            "/api/v1/ot/flows", json={"observations": [payload]},
+            headers=HEADERS["collector"],
+        )
+        assert accepted.status_code == 202
+        assert accepted.json() == {
+            "accepted": 1,
+            "duplicates": 0,
+            "discovered_assets": 1,
+            "alerts_created": 1,
+            "protocols": {"modbus-tcp": 1},
+        }
+
+        duplicate = client.post(
+            "/api/v1/ot/flows", json={"observations": [payload]},
+            headers=HEADERS["collector"],
+        )
+        assert duplicate.status_code == 202
+        assert duplicate.json()["accepted"] == 0
+        assert duplicate.json()["duplicates"] == 1
+        assert duplicate.json()["alerts_created"] == 0
+
+        flows = client.get("/api/v1/ot/flows", headers=HEADERS["viewer"])
+        assert flows.status_code == 200
+        assert len(flows.json()) == 1
+        assert flows.json()[0]["sensor_id"] == "passive-sensor-01"
+        assert flows.json()[0]["protocol"] == "modbus-tcp"
+
+        topology = client.get("/api/v1/ot/topology", headers=HEADERS["viewer"])
+        assert topology.status_code == 200
+        assert topology.json()[0]["source_zone"] == "IT-OT-DMZ"
+        assert topology.json()[0]["destination_zone"] == "OT-CELL-1"
+        assert topology.json()[0]["observations"] == 1
+
+        assets = client.get("/api/v1/assets", headers=HEADERS["viewer"]).json()
+        ot_assets = [asset for asset in assets if asset["environment"] == "ot"]
+        assert len(ot_assets) == 1
+        assert ot_assets[0]["ip_addresses"] == ["10.20.5.10"]
+        assert "modbus-tcp" in ot_assets[0]["protocols"]
+        assert "criticality-unassessed" in ot_assets[0]["tags"]
+
+        alerts = client.get("/api/v1/alerts", headers=HEADERS["viewer"]).json()
+        ot_alerts = [item for item in alerts if item["alert"]["rule_id"] == "MINISOC-OT-001"]
+        assert len(ot_alerts) == 1
+        assert ot_alerts[0]["alert"]["event_ids"]
+
+        events = client.get("/api/v1/events", headers=HEADERS["viewer"]).json()
+        assert len([event for event in events if event["event_type"] == "ot.network.flow"]) == 1
+
+        assert client.get("/api/v1/ot/flows", headers=HEADERS["collector"]).status_code == 403
+
+
+def test_unknown_protocol_is_kept_as_evidence_without_invented_ot_asset_or_alert():
+    store = EventStore(":memory:")
+    payload = flow_payload(destination_port=65000, source_zone="zone-a", destination_zone="zone-b")
+    with TestClient(create_app(store, TOKENS)) as client:
+        response = client.post(
+            "/api/v1/ot/flows", json={"observations": [payload]},
+            headers=HEADERS["collector"],
+        )
+        assert response.status_code == 202
+        assert response.json()["protocols"] == {"unknown": 1}
+        assert response.json()["discovered_assets"] == 0
+        assert response.json()["alerts_created"] == 0
+        assert client.get("/api/v1/ot/topology", headers=HEADERS["viewer"]).json() == []
+
+
+def test_ot_flow_batch_limit_is_enforced():
+    from minisoc.ot_visibility import OTFlowBatch
+
+    with pytest.raises(ValidationError):
+        OTFlowBatch(observations=[flow_payload() for _ in range(251)])
