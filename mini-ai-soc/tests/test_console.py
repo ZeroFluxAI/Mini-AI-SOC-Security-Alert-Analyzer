@@ -209,4 +209,5 @@ def test_console_loads_passive_ot_flows_and_zone_topology():
     assert not app.exception
     assert any(url.endswith("/api/v1/ot/flows?limit=500") for url in requested)
     assert any(url.endswith("/api/v1/ot/topology?limit=1000") for url in requested)
+    assert any(url.endswith("/api/v1/ot/logs?limit=500") for url in requested)
     assert any("criticality-unassessed" in item.value for item in app.warning)
