@@ -193,7 +193,7 @@ def test_sigma_rule_registry_rejects_stale_updates():
 
 def test_sigma_parser_rejects_multiple_field_modifiers():
     malformed = RULE.replace("message|contains", "message|endswith|contains")
-    with pytest.raises(ValueError, match="only one Sigma field modifier"):
+    with pytest.raises(ValueError, match="unsupported Sigma field modifier combination"):
         SigmaRuleParser().parse(malformed)
 
 
@@ -251,3 +251,43 @@ def test_sigma_condition_rejects_unknown_names_and_impossible_thresholds():
     )
     with pytest.raises(ValueError, match="threshold exceeds"):
         SigmaRuleParser().parse(impossible)
+
+
+def test_sigma_cidr_exists_and_all_value_modifiers():
+    document = """
+title: SSH network and message indicators
+id: sigma-modifier-04
+logsource:
+  category: syslog
+detection:
+  selection:
+    source_ip|cidr: 192.0.2.0/24
+    host|exists: true
+    message|contains|all:
+      - failed
+      - password
+  condition: selection
+"""
+    rule = SigmaRuleParser().parse(document)
+    assert len(SigmaRuleEngine().evaluate(
+        rule, [make_event(source_ip="192.0.2.25")]
+    )) == 1
+    assert SigmaRuleEngine().evaluate(
+        rule, [make_event(source_ip="198.51.100.20")]
+    ) == []
+
+
+def test_sigma_parser_rejects_invalid_cidr_and_exists_values():
+    invalid_cidr = RULE.replace(
+        "message|contains: failed password",
+        "source_ip|cidr: not-a-network",
+    )
+    with pytest.raises(ValueError, match="invalid network"):
+        SigmaRuleParser().parse(invalid_cidr)
+
+    invalid_exists = RULE.replace(
+        "message|contains: failed password",
+        "host|exists: yes",
+    )
+    with pytest.raises(ValueError, match="one boolean"):
+        SigmaRuleParser().parse(invalid_exists)
