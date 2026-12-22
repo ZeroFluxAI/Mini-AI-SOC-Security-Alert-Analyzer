@@ -350,13 +350,11 @@ def test_asset_protocol_metadata_is_normalized_and_validated():
 def test_event_message_rejects_nul_bytes():
     with pytest.raises(ValueError, match="NUL"):
         SecurityEvent(
-            source="x", source_type="test", event_type="test", message="bad\\x00message"
+            source="x", source_type="test", event_type="test", message="bad\x00message"
         )
 
 
 def test_event_api_sets_trusted_received_at_timestamp():
-    from datetime import timedelta
-
     store = EventStore(":memory:")
     with TestClient(create_app(store, TOKENS)) as client:
         event = SecurityEvent(
