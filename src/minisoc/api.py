@@ -318,7 +318,10 @@ def create_app(
     ) -> Incident:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
-        return request.app.state.store.create_incident(incident, principal.subject)
+        try:
+            return request.app.state.store.create_incident(incident, principal.subject)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/api/v1/incidents", response_model=list[Incident])
     def get_incidents(
