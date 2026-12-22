@@ -1,14 +1,21 @@
-"""Collector enrollment and credential lifecycle contracts."""
-from datetime import datetime
-from typing import Literal
-from uuid import UUID
+"""Persistent collector enrollment, one-time credentials and revocation."""
+import hashlib
+import hmac
+import secrets
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import RLock
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from minisoc.auth import Principal, Role
 
 
 class CollectorCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     name: str = Field(min_length=1, max_length=160)
     site: str | None = Field(default=None, max_length=160)
     description: str | None = Field(default=None, max_length=500)
@@ -28,7 +35,7 @@ class CollectorRecord(BaseModel):
     name: str
     site: str | None = None
     description: str | None = None
-    status: Literal["active", "revoked"]
+    status: str
     created_at: datetime
     last_seen_at: datetime | None = None
 
@@ -36,3 +43,103 @@ class CollectorRecord(BaseModel):
 class CollectorEnrollment(BaseModel):
     collector: CollectorRecord
     token: str = Field(min_length=40, max_length=128)
+
+
+class CollectorRegistry:
+    """SQLite-backed registry; only SHA-256 credential digests are persisted."""
+
+    def __init__(self, database: str | Path) -> None:
+        self.database = str(database)
+        self._lock = RLock()
+        with closing(self._connect()) as conn, conn:
+            conn.execute("""CREATE TABLE IF NOT EXISTS collectors (
+                collector_id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL, site TEXT, description TEXT,
+                token_hash TEXT NOT NULL, status TEXT NOT NULL,
+                created_at TEXT NOT NULL, last_seen_at TEXT
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_collectors_status ON collectors(status)")
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            self.database, timeout=10, uri=self.database.startswith("file:")
+        )
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=10000")
+        return conn
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> CollectorRecord:
+        return CollectorRecord(
+            collector_id=UUID(row["collector_id"]), subject=row["subject"],
+            name=row["name"], site=row["site"], description=row["description"],
+            status=row["status"], created_at=datetime.fromisoformat(row["created_at"]),
+            last_seen_at=datetime.fromisoformat(row["last_seen_at"])
+            if row["last_seen_at"] else None,
+        )
+
+    def enroll(self, data: CollectorCreate) -> CollectorEnrollment:
+        collector_id = uuid4()
+        subject = f"collector:{collector_id}"
+        token = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        created = datetime.now(UTC)
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute(
+                """INSERT INTO collectors
+                   (collector_id, subject, name, site, description, token_hash,
+                    status, created_at, last_seen_at)
+                   VALUES (?, ?, ?, ?, ?, ?, 'active', ?, NULL)""",
+                (str(collector_id), subject, data.name, data.site, data.description,
+                 digest, created.isoformat()),
+            )
+            row = conn.execute(
+                "SELECT * FROM collectors WHERE collector_id=?", (str(collector_id),)
+            ).fetchone()
+        return CollectorEnrollment(collector=self._record(row), token=token)
+
+    def authenticate(self, token: str | None) -> Principal | None:
+        if not token or len(token) > 256:
+            return None
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT collector_id, subject, token_hash FROM collectors WHERE status='active'"
+            ).fetchall()
+        match = None
+        for row in rows:
+            if hmac.compare_digest(digest, row["token_hash"]):
+                match = row
+        if match is None:
+            return None
+        with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute(
+                "UPDATE collectors SET last_seen_at=? WHERE collector_id=? AND status='active'",
+                (datetime.now(UTC).isoformat(), match["collector_id"]),
+            )
+        return Principal(subject=match["subject"], role=Role.COLLECTOR)
+
+    def revoke(self, collector_id: UUID) -> CollectorRecord | None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "UPDATE collectors SET status='revoked' WHERE collector_id=? AND status='active'",
+                (str(collector_id),),
+            )
+            if cursor.rowcount != 1:
+                row = conn.execute(
+                    "SELECT * FROM collectors WHERE collector_id=?", (str(collector_id),)
+                ).fetchone()
+                return self._record(row) if row else None
+            row = conn.execute(
+                "SELECT * FROM collectors WHERE collector_id=?", (str(collector_id),)
+            ).fetchone()
+        return self._record(row)
+
+    def list_collectors(self, limit: int = 500) -> list[CollectorRecord]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM collectors ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [self._record(row) for row in rows]
