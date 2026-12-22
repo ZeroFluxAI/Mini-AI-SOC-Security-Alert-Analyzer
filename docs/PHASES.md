@@ -22,7 +22,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 
 ### Implemented on the Phase 2 branch; pending complete CI and review
 - [x] API-key authentication with viewer, analyst, collector and admin role checks.
-- [x] Versioned asset inventory updates with audit records and optimistic concurrency.
+- [x] Versioned IT/OT asset inventory with zone, network segment, manufacturer, model and protocol metadata, audited updates and optimistic concurrency.
 - [x] Collector source identity binding and ingestion-only access.
 - [x] Normalized Windows/Linux host telemetry adapter and authenticated ingestion endpoint.
 - [x] Persistent alerts with idempotent detection IDs, acknowledgement/suppression/closure status, version checks and audit records.
