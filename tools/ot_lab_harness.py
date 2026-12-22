@@ -45,7 +45,7 @@ def sensor_observation(index: int, sensor_format: str) -> dict:
                      "bytes_toserver": 180, "bytes_toclient": 240},
         }, source_zone="IT-OT-DMZ", destination_zone="OT-CELL-1")
     # Stable deterministic ID makes replay checks reproducible across harness runs.
-    flow.flow_id = str(uuid5(NAMESPACE_URL, f"ot-lab:{sensor_format}:{index}"))
+    flow.flow_id = uuid5(NAMESPACE_URL, f"ot-lab:{sensor_format}:{index}")
     return flow.model_dump(mode="json")
 
 
