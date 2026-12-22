@@ -363,7 +363,7 @@ def test_event_api_sets_trusted_received_at_timestamp():
             received_at=datetime(2000, 1, 1, tzinfo=UTC),
         )
         response = client.post(
-            "/api/v1/events", json=event.model_dump(mode="json"), headers=ANALYST_HEADERS
+            "/api/v1/events", json=event.model_dump(mode="json"), headers=COLLECTOR_HEADERS
         )
         assert response.status_code == 202
         stored = client.get("/api/v1/events", headers=VIEWER_HEADERS).json()[0]
