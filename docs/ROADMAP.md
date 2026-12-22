@@ -1,0 +1,27 @@
+# Mini SOC Center Roadmap
+
+## Product boundary
+Mini SOC Center is a defensive monitoring and security-operations product for small IT/OT environments. Web application penetration testing and exploitation workflows are out of scope and remain in NexusAI.
+
+## Workstreams
+1. Core: event contracts, ingestion, normalization, durable storage, deduplication, health and configuration.
+2. IT telemetry: Windows Security/Sysmon, Linux auth/audit, Syslog, firewall, DNS and DHCP integrations.
+3. Detection: deterministic rules, Sigma import/translation, correlation, suppression, ATT&CK mapping and rule tests.
+4. Assets: inventory, ownership, criticality, software and collector health.
+5. OT: passive network metadata, protocol-aware visibility, zone/conduit mapping and safe alerting. No active OT probing or control writes by default.
+6. SOC operations: alerts, incidents, evidence, timeline, analyst notes, assignments, approvals and reports.
+7. AI: optional local explanations and summaries grounded in evidence; AI never becomes the source of truth or autonomous response authority.
+8. Hardening: authentication, MFA, RBAC, tenant/site isolation, TLS, audit, secrets, backups, restore, retention and secure updates.
+9. Deployment: single-node profile, PostgreSQL profile, collectors, offline installation, health checks, upgrades and rollback.
+
+## Release gates
+- Automated tests and security checks pass.
+- Ingestion is bounded, validated and idempotent.
+- Original event evidence and provenance are retained.
+- Authentication and authorization are enforced before network exposure.
+- Backup restoration and failure recovery are demonstrated.
+- OT monitoring remains passive unless a separately approved and tested capability is introduced.
+- Capacity claims are supported by reproducible benchmarks.
+- No unresolved critical/high security defects.
+
+Features are not considered complete merely because they appear in this roadmap.
