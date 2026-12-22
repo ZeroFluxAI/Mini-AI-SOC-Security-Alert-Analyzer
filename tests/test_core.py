@@ -78,3 +78,38 @@ def test_event_ingestion_endpoint_is_isolated():
         listed = client.get("/api/v1/events")
         assert listed.status_code == 200
         assert len(listed.json()) == 1
+
+
+def test_asset_inventory_round_trip_and_duplicate_rejection():
+    from minisoc.assets import Asset
+
+    store = EventStore(":memory:")
+    asset = Asset(
+        name="Production file server", asset_type="server", environment="it",
+        criticality="high", hostname="files-01", ip_addresses=["192.0.2.20"],
+    )
+    assert store.add_asset(asset) is True
+    assert store.add_asset(asset) is False
+    assert store.get_asset(asset.asset_id) == asset
+    assert store.list_assets() == [asset]
+    store.close()
+
+
+def test_asset_rejects_invalid_ip():
+    from minisoc.assets import Asset
+
+    with pytest.raises(ValueError):
+        Asset(name="PLC", asset_type="controller", environment="ot",
+              ip_addresses=["192.0.2.999"])
+
+
+def test_asset_api_create_list_and_not_found():
+    from minisoc.assets import Asset
+
+    with TestClient(create_app(EventStore(":memory:"))) as client:
+        asset = Asset(name="Historian", asset_type="server", environment="ot")
+        created = client.post("/api/v1/assets", json=asset.model_dump(mode="json"))
+        assert created.status_code == 201
+        assert client.get("/api/v1/assets").json()[0]["name"] == "Historian"
+        assert client.get(f"/api/v1/assets/{asset.asset_id}").status_code == 200
+        assert client.get(f"/api/v1/assets/{uuid4()}").status_code == 404
