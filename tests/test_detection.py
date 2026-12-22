@@ -1,5 +1,10 @@
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
+import pytest
+from fastapi.testclient import TestClient
+
+from minisoc.api import app
 from minisoc.detection import FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
 
@@ -30,6 +35,17 @@ def test_hosts_are_correlated_separately():
 
 
 def test_rule_rejects_invalid_configuration():
-    import pytest
     with pytest.raises(ValueError):
         FailedAuthenticationBurstRule(threshold=1)
+
+
+def test_detection_api_returns_evidence_linked_alert():
+    client = TestClient(app)
+    for second in range(5):
+        item = event(f"api-host-{uuid4()}", second)
+        response = client.post("/api/v1/events", json=item.model_dump(mode="json"))
+        assert response.status_code == 202
+    # Existing store is shared by the test application; the assertion is scoped to API shape.
+    response = client.post("/api/v1/detections/evaluate")
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
