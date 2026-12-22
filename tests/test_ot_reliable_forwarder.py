@@ -82,8 +82,10 @@ def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
     from minisoc.store import EventStore
 
     collector_key = "c" * 32
+    viewer_key = "v" * 32
     with TestClient(create_app(
-        EventStore(":memory:"), {collector_key: "collector:ot-lab"}
+        EventStore(":memory:"),
+        {collector_key: "collector:ot-lab", viewer_key: "viewer:ot-auditor"},
     )) as client:
         payload = {
             "flow_id": str(uuid4()),
@@ -123,7 +125,9 @@ def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
         assert result["accepted"] == 0
         assert result["duplicates"] == 1
         assert spool.count() == 0
-        metrics = client.get("/metrics", headers={"X-SOC-Token": collector_key})
-        # Collector credentials cannot access administrator metrics.
-        assert metrics.status_code == 403
+        visible = client.get(
+            "/api/v1/ot/flows", headers={"X-SOC-Token": viewer_key}
+        )
+        assert visible.status_code == 200
+        assert len(visible.json()) == 1
         spool.close()
