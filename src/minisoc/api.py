@@ -16,6 +16,9 @@ from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
 from minisoc.workflows import (
+    AlertRecord,
+    AlertStatus,
+    AlertStatusUpdate,
     AuditRecord,
     Incident,
     IncidentCreate,
@@ -157,15 +160,35 @@ def create_app(
         )
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
-    @application.get("/api/v1/alerts", response_model=list[Alert])
+    @application.get("/api/v1/alerts", response_model=list[AlertRecord])
     def get_alerts(
         request: Request,
         limit: int = Query(default=200, ge=1, le=1000),
+        alert_status: AlertStatus | None = Query(default=None, alias="status"),
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ) -> list[Alert]:
+    ) -> list[AlertRecord]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
-        return request.app.state.store.list_alerts(limit)
+        return request.app.state.store.list_alerts(limit, alert_status)
+
+    @application.patch("/api/v1/alerts/{alert_id}", response_model=AlertRecord)
+    def update_alert_status(
+        alert_id: UUID,
+        update: AlertStatusUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AlertRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        record = request.app.state.store.update_alert_status(
+            alert_id, update, principal.subject
+        )
+        if record is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="alert missing or version conflict; reload before updating",
+            )
+        return record
 
     @application.post(
         "/api/v1/incidents", response_model=Incident, status_code=status.HTTP_201_CREATED
