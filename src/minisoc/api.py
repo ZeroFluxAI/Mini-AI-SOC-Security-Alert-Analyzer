@@ -120,7 +120,7 @@ def create_app(
         try:
             asset = Asset(**asset_data.model_dump())
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail=exc.errors()) from exc
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if not request.app.state.store.add_asset(asset):
             raise HTTPException(status_code=409, detail="asset_id already exists")
         request.app.state.store.record_audit(
