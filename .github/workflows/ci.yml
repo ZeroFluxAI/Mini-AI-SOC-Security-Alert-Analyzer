@@ -32,4 +32,4 @@ jobs:
       - name: Test API and CSV analysis pipelines
         run: pytest
       - name: Run controlled OT software-lab validation
-        run: python tools/ot_lab_harness.py --records 600 --batch-size 100 --format both
+        run: python tools/ot_lab_harness.py --records 1000 --batch-size 25 --format both
