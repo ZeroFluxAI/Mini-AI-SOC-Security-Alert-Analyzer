@@ -195,3 +195,59 @@ def test_sigma_parser_rejects_multiple_field_modifiers():
     malformed = RULE.replace("message|contains", "message|endswith|contains")
     with pytest.raises(ValueError, match="only one Sigma field modifier"):
         SigmaRuleParser().parse(malformed)
+
+
+def test_sigma_boolean_and_not_conditions_use_safe_precedence():
+    document = """
+title: Authentication failure excluding success
+id: sigma-boolean-01
+logsource:
+  category: syslog
+detection:
+  selection_auth:
+    event_type: authentication.failed
+  selection_host:
+    raw.app: sshd
+  selection_allow:
+    event_type: authentication.succeeded
+  condition: (selection_auth or selection_host) and not selection_allow
+"""
+    rule = SigmaRuleParser().parse(document)
+    assert len(SigmaRuleEngine().evaluate(rule, [make_event()])) == 1
+    assert SigmaRuleEngine().evaluate(
+        rule, [make_event(event_type="authentication.succeeded")]
+    ) == []
+
+
+def test_sigma_numeric_threshold_condition():
+    document = """
+title: Two indicators required
+id: sigma-threshold-02
+logsource:
+  category: syslog
+detection:
+  selection_auth:
+    event_type: authentication.failed
+  selection_host:
+    raw.app: sshd
+  selection_message:
+    message|contains: failed password
+  condition: 2 of selection_*
+"""
+    rule = SigmaRuleParser().parse(document)
+    assert len(SigmaRuleEngine().evaluate(rule, [make_event()])) == 1
+    assert SigmaRuleEngine().evaluate(
+        rule, [make_event(event_type="syslog.message", message="unrelated")]
+    ) == []
+
+
+def test_sigma_condition_rejects_unknown_names_and_impossible_thresholds():
+    unknown = RULE.replace("condition: selection", "condition: missing_selection")
+    with pytest.raises(ValueError, match="unknown Sigma selection"):
+        SigmaRuleParser().parse(unknown)
+
+    impossible = RULE.replace(
+        "condition: selection", "condition: 2 of selection"
+    )
+    with pytest.raises(ValueError, match="threshold exceeds"):
+        SigmaRuleParser().parse(impossible)
