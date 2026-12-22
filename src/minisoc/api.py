@@ -72,6 +72,11 @@ def create_app(
     ) -> dict[str, object]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.COLLECTOR)
+        if principal.role == Role.COLLECTOR and event.source != principal.subject:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="event source must match the authenticated collector identity",
+            )
         inserted = request.app.state.store.add(event)
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
@@ -82,7 +87,7 @@ def create_app(
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> list[SecurityEvent]:
         principal = _principal(request, x_soc_token)
-        _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
+        _require(principal, Role.VIEWER, Role.ANALYST)
         return request.app.state.store.list_events(limit)
 
     @application.post("/api/v1/assets", status_code=status.HTTP_201_CREATED)
