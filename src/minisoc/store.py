@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import RLock
 from uuid import UUID, uuid4
 
-from minisoc.assets import Asset
+from minisoc.assets import Asset, AssetUpdate
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
 from minisoc.sigma import SigmaRule, SigmaRuleRecord, SigmaRuleStateUpdate
@@ -49,8 +49,35 @@ class EventStore:
                 hostname TEXT,
                 environment TEXT NOT NULL,
                 criticality TEXT NOT NULL,
-                payload TEXT NOT NULL
+                payload TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL DEFAULT ''
             )""")
+            asset_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(assets)").fetchall()
+            }
+            if "version" not in asset_columns:
+                conn.execute(
+                    "ALTER TABLE assets ADD COLUMN version INTEGER NOT NULL DEFAULT 1"
+                )
+            if "updated_at" not in asset_columns:
+                conn.execute(
+                    "ALTER TABLE assets ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''"
+                )
+            legacy_assets = conn.execute(
+                "SELECT asset_id, payload, updated_at FROM assets"
+            ).fetchall()
+            for row in legacy_assets:
+                if not row["updated_at"]:
+                    payload = json.loads(row["payload"])
+                    updated_at = payload.get("updated_at") or payload.get("created_at") or datetime.now(UTC).isoformat()
+                    payload.setdefault("updated_at", updated_at)
+                    payload.setdefault("version", 1)
+                    conn.execute(
+                        "UPDATE assets SET payload=?, version=1, updated_at=? WHERE asset_id=?",
+                        (json.dumps(payload, separators=(",", ":"), sort_keys=True),
+                         updated_at, row["asset_id"]),
+                    )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_environment ON assets(environment)")
             conn.execute("""CREATE TABLE IF NOT EXISTS alerts (
@@ -557,6 +584,43 @@ class EventStore:
                 ),
             )
             return cursor.rowcount == 1
+
+    def update_asset(
+        self, asset_id: UUID, update: AssetUpdate, actor: str
+    ) -> Asset | None:
+        """Apply a version-checked asset update and audit it atomically."""
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT payload, version FROM assets WHERE asset_id = ?",
+                (str(asset_id),),
+            ).fetchone()
+            if row is None or row["version"] != update.expected_version:
+                return None
+            current = Asset.model_validate(json.loads(row["payload"]))
+            changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
+            revised = Asset.model_validate({
+                **current.model_dump(),
+                **changes,
+                "updated_at": datetime.now(UTC),
+                "version": current.version + 1,
+            })
+            cursor = conn.execute(
+                """UPDATE assets SET name=?, hostname=?, environment=?, criticality=?,
+                   version=?, updated_at=?, payload=? WHERE asset_id=? AND version=?""",
+                (revised.name, revised.hostname, revised.environment, revised.criticality,
+                 revised.version, revised.updated_at.isoformat(),
+                 json.dumps(revised.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
+                 str(asset_id), current.version),
+            )
+            if cursor.rowcount != 1:
+                return None
+            self._insert_audit(conn, AuditRecord(
+                actor=actor, action="asset.updated", entity_type="asset",
+                entity_id=str(asset_id),
+                details={"from_version": str(current.version),
+                         "to_version": str(revised.version)},
+            ))
+        return revised
 
     def get_asset(self, asset_id: UUID) -> Asset | None:
         with self._lock, closing(self._connect()) as conn:
