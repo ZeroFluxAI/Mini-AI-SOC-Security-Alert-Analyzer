@@ -3,7 +3,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 
-from minisoc.assets import Asset
+from minisoc.assets import Asset, AssetUpdate
 from minisoc.auth import (
     ApiKeyAuthenticator,
     AuthenticationError,
@@ -133,6 +133,27 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST, Role.COLLECTOR)
         return request.app.state.store.list_assets(limit)
+
+    @application.patch("/api/v1/assets/{asset_id}", response_model=Asset)
+    def update_asset(
+        asset_id: UUID,
+        update: AssetUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Asset:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            asset = request.app.state.store.update_asset(
+                asset_id, update, principal.subject
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if asset is None:
+            raise HTTPException(
+                status_code=409, detail="asset missing or version conflict; reload before updating"
+            )
+        return asset
 
     @application.get("/api/v1/assets/{asset_id}", response_model=Asset)
     def get_asset(
