@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from minisoc.api import app
-from minisoc.models import SecurityEvent
+from minisoc.api import create_app
+from minisoc.models import MAX_RAW_EVENT_BYTES, SecurityEvent
 from minisoc.store import EventStore
 
 
@@ -23,12 +23,37 @@ def test_event_requires_timezone():
                       observed_at=datetime(2026, 1, 1))
 
 
+def test_event_rejects_oversized_raw_payload():
+    with pytest.raises(ValueError, match="raw payload exceeds"):
+        SecurityEvent(
+            source="x", source_type="test", event_type="test",
+            raw={"blob": "x" * MAX_RAW_EVENT_BYTES},
+        )
+
+
+def test_event_normalizes_identity_and_tags():
+    item = SecurityEvent(
+        source=" x ", source_type=" test ", event_type=" event ",
+        host=" workstation ", tags=[" auth ", "linux"],
+    )
+    assert item.source == "x"
+    assert item.host == "workstation"
+    assert item.tags == ["auth", "linux"]
+
+
 def test_store_is_idempotent(tmp_path):
     store = EventStore(tmp_path / "events.db")
     event = make_event()
     assert store.add(event) is True
     assert store.add(event) is False
     assert len(store.list_events()) == 1
+
+
+def test_store_supports_in_memory_database():
+    store = EventStore(":memory:")
+    assert store.add(make_event()) is True
+    assert len(store.list_events()) == 1
+    store.close()
 
 
 def test_store_rejects_invalid_limit(tmp_path):
@@ -38,15 +63,18 @@ def test_store_rejects_invalid_limit(tmp_path):
 
 
 def test_health_endpoint():
-    client = TestClient(app)
-    response = client.get("/health")
+    with TestClient(create_app(EventStore(":memory:"))) as client:
+        response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_event_ingestion_endpoint():
-    client = TestClient(app)
-    event = make_event()
-    response = client.post("/api/v1/events", json=event.model_dump(mode="json"))
-    assert response.status_code == 202
-    assert response.json()["accepted"] is True
+def test_event_ingestion_endpoint_is_isolated():
+    with TestClient(create_app(EventStore(":memory:"))) as client:
+        event = make_event()
+        response = client.post("/api/v1/events", json=event.model_dump(mode="json"))
+        assert response.status_code == 202
+        assert response.json()["accepted"] is True
+        listed = client.get("/api/v1/events")
+        assert listed.status_code == 200
+        assert len(listed.json()) == 1
