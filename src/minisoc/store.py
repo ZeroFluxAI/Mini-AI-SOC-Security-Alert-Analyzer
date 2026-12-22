@@ -44,10 +44,14 @@ class EventStore:
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_environment ON assets(environment)")
+            if self._keeper is None:
+                conn.execute("PRAGMA journal_mode=WAL")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10, uri=self.path.startswith("file:"))
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=10000")
+        conn.execute("PRAGMA synchronous=FULL")
         return conn
 
     def close(self) -> None:
@@ -55,6 +59,18 @@ class EventStore:
         if self._keeper is not None:
             self._keeper.close()
             self._keeper = None
+
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create a consistent SQLite backup at the requested destination."""
+        target_path = Path(destination)
+        if self._keeper is None and target_path.resolve() == Path(self.path).resolve():
+            raise ValueError("backup destination must differ from the live database")
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock, closing(self._connect()) as source, closing(
+            sqlite3.connect(target_path)
+        ) as target:
+            source.backup(target)
+        return target_path
 
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
