@@ -113,6 +113,8 @@ def test_asset_inventory_round_trip_and_duplicate_rejection():
     asset = Asset(
         name="Production file server", asset_type="server", environment="it",
         criticality="high", hostname="files-01", ip_addresses=["192.0.2.20"],
+        zone="OT-DMZ", network_segment="VLAN-20", manufacturer="Example Vendor",
+        model="Edge-500", protocols=["Modbus/TCP"],
     )
     assert store.add_asset(asset) is True
     assert store.add_asset(asset) is False
@@ -331,3 +333,15 @@ def test_asset_api_rejects_invalid_ip_metadata():
             headers=ANALYST_HEADERS,
         )
         assert response.status_code == 422
+
+
+def test_asset_protocol_metadata_is_normalized_and_validated():
+    from minisoc.assets import Asset
+
+    asset = Asset(
+        name="PLC gateway", asset_type="gateway", environment="ot",
+        protocols=[" Modbus/TCP ", "Modbus/TCP", "OPC UA"],
+    )
+    assert asset.protocols == ["Modbus/TCP", "OPC UA"]
+    with pytest.raises(ValueError, match="protocols must be non-blank"):
+        Asset(name="Gateway", asset_type="gateway", protocols=[" "])
