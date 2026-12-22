@@ -196,7 +196,7 @@ def detect_ot_alert(record: OTFlowRecord, event: SecurityEvent) -> Alert | None:
         alert_id=stable_id,
         rule_id="MINISOC-OT-001",
         title="Industrial protocol observed across OT zones",
-        severity=Severity.HIGH,
+        severity=Severity.MEDIUM,
         description=(
             f"Passive sensor {record.sensor_id} observed {record.protocol.value} traffic "
             f"from zone {flow.source_zone} to zone {flow.destination_zone}. "
