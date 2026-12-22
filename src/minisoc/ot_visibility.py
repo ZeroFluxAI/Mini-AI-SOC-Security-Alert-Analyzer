@@ -146,6 +146,10 @@ def to_event(record: OTFlowRecord) -> SecurityEvent:
         and flow.destination_zone is not None
         and flow.source_zone != flow.destination_zone
     )
+    source_context = f"{flow.source_zone or ''} {flow.source_segment or ''}".casefold()
+    tags = ["ot", "passive-network-metadata", record.protocol.value]
+    if "engineering" in source_context:
+        tags.append("engineering-workstation-candidate")
     return SecurityEvent(
         event_id=event_id,
         observed_at=flow.observed_at,
@@ -175,7 +179,7 @@ def to_event(record: OTFlowRecord) -> SecurityEvent:
             "byte_count": flow.byte_count,
             "zone_boundary_observed": crossing,
         },
-        tags=["ot", "passive-network-metadata", record.protocol.value],
+        tags=tags,
     )
 
 
