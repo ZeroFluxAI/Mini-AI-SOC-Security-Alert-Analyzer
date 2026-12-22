@@ -23,6 +23,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 ### Implemented on the Phase 2 branch; pending complete CI and review
 - [x] API-key authentication with viewer, analyst, collector and admin role checks.
 - [x] Collector source identity binding and ingestion-only access.
+- [x] Normalized Windows/Linux host telemetry adapter and authenticated ingestion endpoint.
 - [x] Persistent alerts with idempotent detection IDs, acknowledgement/suppression/closure status, version checks and audit records.
 - [x] Persistent incident creation, assignment, lifecycle state, evidence references and optimistic concurrency.
 - [x] Append-only audit records for incident/alert changes, asset creation, detection evaluations and syslog ingestion.
@@ -32,7 +33,7 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [ ] Security review of API-key handling, audit integrity and storage migrations.
 
 ### Remaining Phase 2 work
-- [ ] Collector enrollment, key provisioning/revocation and host telemetry adapters.
+- [ ] Collector enrollment, key provisioning/revocation, native Windows Event Log/journald agents, heartbeats and durable retry queues.
 - [x] Bounded Sigma-style YAML subset import, validation, versioning, enable/disable suppression and regression fixtures.
 - [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
 - [x] Persistent API-backed Streamlit analyst console for events, assets, alerts, incidents and Sigma-style rules.
