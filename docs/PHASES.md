@@ -27,12 +27,14 @@ Phase 1 is complete. Live customer/industrial environment testing is not part of
 - [x] Persistent incident creation, assignment, lifecycle state, evidence references and optimistic concurrency.
 - [x] Append-only audit records for incident/alert changes, asset creation, detection evaluations and syslog ingestion.
 - [x] Bounded RFC5424/RFC3164 syslog parser and authenticated HTTP ingestion endpoint.
+- [x] Sigma-style subset parser/evaluator, rule registry, version checks, suppression and alert evidence linking.
 - [ ] Green CI on the complete Phase 2 branch and fixes for every reproducible failure.
 - [ ] Security review of API-key handling, audit integrity and storage migrations.
 
 ### Remaining Phase 2 work
 - [ ] Collector enrollment, key provisioning/revocation and host telemetry adapters.
-- [ ] Sigma rule import/validation, rule versioning, suppression and regression fixtures.
+- [x] Bounded Sigma-style YAML subset import, validation, versioning, enable/disable suppression and regression fixtures.
+- [ ] Expand Sigma condition/modifier coverage and validate against a wider official Sigma rule corpus.
 - [ ] Persistent analyst dashboard using API-backed alerts and incidents.
 - [ ] Retention enforcement, scheduled backups, restore drills, metrics and deployment hardening.
 - [ ] Site/tenant access boundaries and a complete user/identity lifecycle.
