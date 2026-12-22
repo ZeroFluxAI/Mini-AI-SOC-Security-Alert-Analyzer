@@ -1,0 +1,332 @@
+"""API-backed analyst console for a local Mini SOC Center deployment."""
+from __future__ import annotations
+
+import ipaddress
+import json
+from urllib.parse import urlparse
+
+import pandas as pd
+import requests
+import streamlit as st
+
+
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+REQUEST_TIMEOUT = (3, 12)
+
+
+def validate_api_url(value: str) -> str:
+    parsed = urlparse(value.strip())
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Use a plain HTTP(S) API base URL without credentials or query parameters.")
+    host = parsed.hostname.casefold()
+    try:
+        is_loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = host == "localhost"
+    if parsed.scheme != "https" and not is_loopback:
+        raise ValueError("Non-local API endpoints must use HTTPS.")
+    return value.strip().rstrip("/")
+
+
+def api_request(base_url: str, token: str, method: str, path: str, payload=None):
+    url = validate_api_url(base_url) + path
+    headers = {"X-SOC-Token": token, "Accept": "application/json"}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    try:
+        with requests.request(
+            method,
+            url,
+            headers=headers,
+            json=payload,
+            timeout=REQUEST_TIMEOUT,
+            allow_redirects=False,
+            stream=True,
+        ) as response:
+            content_length = response.headers.get("Content-Length")
+            if content_length and int(content_length) > MAX_RESPONSE_BYTES:
+                raise ValueError("API response exceeds the 8 MiB console limit.")
+            chunks = []
+            total = 0
+            for chunk in response.iter_content(chunk_size=65_536):
+                total += len(chunk)
+                if total > MAX_RESPONSE_BYTES:
+                    raise ValueError("API response exceeds the 8 MiB console limit.")
+                chunks.append(chunk)
+            body = b"".join(chunks)
+            data = json.loads(body) if body else None
+            if response.status_code >= 400:
+                detail = data.get("detail", response.reason) if isinstance(data, dict) else response.reason
+                raise RuntimeError(f"API returned HTTP {response.status_code}: {detail}")
+            return data
+    except requests.RequestException as exc:
+        raise RuntimeError(f"API connection failed: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("API returned invalid JSON.") from exc
+
+
+def flatten_alert(record: dict) -> dict:
+    alert = record.get("alert", {})
+    return {
+        "alert_id": alert.get("alert_id"),
+        "rule_id": alert.get("rule_id"),
+        "title": alert.get("title"),
+        "severity": alert.get("severity"),
+        "host": alert.get("host"),
+        "status": record.get("status"),
+        "version": record.get("version"),
+        "updated_by": record.get("updated_by"),
+    }
+
+
+def flatten_incident(item: dict) -> dict:
+    return {
+        "incident_id": item.get("incident_id"),
+        "title": item.get("title"),
+        "severity": item.get("severity"),
+        "status": item.get("status"),
+        "assigned_to": item.get("assigned_to"),
+        "version": item.get("version"),
+        "updated_at": item.get("updated_at"),
+    }
+
+
+def show_api_error(exc: Exception) -> None:
+    st.error(str(exc))
+
+
+def main() -> None:
+    st.set_page_config(page_title="Mini SOC Center", page_icon="🛡️", layout="wide")
+    st.title("Mini SOC Center")
+    st.caption("API-backed analyst console · manual refresh · defensive monitoring only")
+
+    with st.sidebar:
+        st.subheader("API connection")
+        base_url = st.text_input("API base URL", "http://127.0.0.1:8765")
+        token = st.text_input("API key", type="password")
+        if st.button("Connect", type="primary", use_container_width=True):
+            st.session_state["minisoc_connected"] = True
+        if st.button("Disconnect", use_container_width=True):
+            st.session_state["minisoc_connected"] = False
+
+    if not st.session_state.get("minisoc_connected", False):
+        st.info("Start the Mini SOC API, enter an API key and select Connect.")
+        st.markdown(
+            "The API key stays in this Streamlit session. It is not written to a file "
+            "or placed in the request URL."
+        )
+        return
+    if not token:
+        st.warning("Enter an API key to continue.")
+        return
+
+    try:
+        safe_url = validate_api_url(base_url)
+        health = requests.get(safe_url + "/health", timeout=REQUEST_TIMEOUT, allow_redirects=False)
+        health.raise_for_status()
+        health_data = health.json()
+        if not health_data.get("authentication_configured"):
+            st.error("The API has no configured keys. Set MINISOC_API_TOKENS and restart it.")
+            return
+        # Verify the supplied key before loading any operational data.
+        events = api_request(safe_url, token, "GET", "/api/v1/events?limit=100")
+    except Exception as exc:
+        show_api_error(exc)
+        return
+
+    if st.sidebar.button("Refresh data", use_container_width=True):
+        st.rerun()
+
+    try:
+        assets = api_request(safe_url, token, "GET", "/api/v1/assets?limit=500")
+        alerts = api_request(safe_url, token, "GET", "/api/v1/alerts?limit=500")
+        incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
+        rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
+    except Exception as exc:
+        show_api_error(exc)
+        return
+
+    open_alerts = [item for item in alerts if item.get("status") in {"new", "acknowledged"}]
+    open_incidents = [
+        item for item in incidents if item.get("status") not in {"resolved", "closed"}
+    ]
+    st.caption(
+        f"Connected to {safe_url} · {len(events)} recent events · "
+        f"{len(assets)} assets · {len(rules)} rules"
+    )
+
+    overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab = st.tabs(
+        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules"]
+    )
+
+    with overview:
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Recent events", len(events))
+        c2.metric("Inventory assets", len(assets))
+        c3.metric("Open alerts", len(open_alerts))
+        c4.metric("Active incidents", len(open_incidents))
+        st.info(
+            "This console reads persisted API records. It does not imply real-time telemetry; "
+            "use Refresh data to retrieve the latest records."
+        )
+        if alerts:
+            st.subheader("Latest alerts")
+            st.dataframe(pd.DataFrame([flatten_alert(item) for item in alerts[:20]]), hide_index=True)
+        if incidents:
+            st.subheader("Active incidents")
+            st.dataframe(
+                pd.DataFrame([flatten_incident(item) for item in open_incidents[:20]]),
+                hide_index=True,
+            )
+
+    with event_tab:
+        st.subheader("Recent event evidence")
+        if events:
+            st.dataframe(pd.DataFrame(events), hide_index=True)
+        else:
+            st.info("No events have been ingested.")
+
+    with asset_tab:
+        st.subheader("Asset inventory")
+        if assets:
+            st.dataframe(pd.DataFrame(assets), hide_index=True)
+        else:
+            st.info("No assets have been registered.")
+
+    with alert_tab:
+        st.subheader("Persistent alerts")
+        if alerts:
+            st.dataframe(pd.DataFrame([flatten_alert(item) for item in alerts]), hide_index=True)
+        else:
+            st.info("No alerts have been generated.")
+        with st.form("alert_status_form"):
+            alert_id = st.text_input("Alert ID")
+            alert_version = st.number_input("Expected alert version", min_value=1, value=1)
+            alert_status = st.selectbox(
+                "New alert status", ["acknowledged", "suppressed", "closed"]
+            )
+            update_alert = st.form_submit_button("Update alert")
+        if update_alert:
+            try:
+                result = api_request(
+                    safe_url, token, "PATCH", f"/api/v1/alerts/{alert_id}",
+                    {"status": alert_status, "expected_version": int(alert_version)},
+                )
+                st.success(f"Alert updated to {result['status']} (version {result['version']}).")
+            except Exception as exc:
+                show_api_error(exc)
+
+    with incident_tab:
+        st.subheader("Incident management")
+        if incidents:
+            st.dataframe(pd.DataFrame([flatten_incident(item) for item in incidents]), hide_index=True)
+        else:
+            st.info("No incidents have been created.")
+        with st.form("create_incident_form"):
+            title = st.text_input("Incident title")
+            description = st.text_area("Description")
+            severity = st.selectbox("Severity", ["low", "medium", "high", "critical"])
+            create_incident = st.form_submit_button("Create incident")
+        if create_incident:
+            try:
+                created = api_request(
+                    safe_url, token, "POST", "/api/v1/incidents",
+                    {"title": title, "description": description, "severity": severity},
+                )
+                st.success(f"Created incident {created['incident_id']}.")
+            except Exception as exc:
+                show_api_error(exc)
+        with st.form("update_incident_form"):
+            incident_id = st.text_input("Incident ID to update")
+            incident_version = st.number_input(
+                "Expected incident version", min_value=1, value=1
+            )
+            incident_status = st.selectbox(
+                "Incident status",
+                ["investigating", "contained", "resolved", "closed"],
+            )
+            assignee = st.text_input("Assigned analyst (leave blank to keep unchanged)")
+            update_incident = st.form_submit_button("Update incident")
+        if update_incident:
+            try:
+                payload = {
+                    "status": incident_status,
+                    "expected_version": int(incident_version),
+                }
+                if assignee.strip():
+                    payload["assigned_to"] = assignee.strip()
+                updated = api_request(
+                    safe_url, token, "PATCH", f"/api/v1/incidents/{incident_id}", payload
+                )
+                st.success(
+                    f"Incident updated to {updated['status']} (version {updated['version']})."
+                )
+            except Exception as exc:
+                show_api_error(exc)
+
+    with rule_tab:
+        st.subheader("Sigma-style rule registry")
+        if rules:
+            st.dataframe(
+                pd.DataFrame([{
+                    "rule_id": item["rule"]["rule_id"],
+                    "title": item["rule"]["title"],
+                    "enabled": item["enabled"],
+                    "version": item["version"],
+                    "updated_by": item["updated_by"],
+                } for item in rules]),
+                hide_index=True,
+            )
+        else:
+            st.info("No Sigma-style rules have been imported.")
+        with st.form("import_rule_form"):
+            rule_document = st.text_area(
+                "Rule YAML",
+                value=(
+                    "title: Failed SSH authentication\n"
+                    "id: minisoc-local-ssh-failure\n"
+                    "logsource:\n  category: syslog\n"
+                    "detection:\n  selection:\n"
+                    "    event_type: authentication.failed\n"
+                    "  condition: selection\n"
+                    "level: high\n"
+                ),
+                height=220,
+            )
+            import_rule = st.form_submit_button("Import or update rule")
+        if import_rule:
+            try:
+                imported = api_request(
+                    safe_url, token, "POST", "/api/v1/rules/import",
+                    {"document": rule_document},
+                )
+                st.success(
+                    f"Imported {imported['rule']['rule_id']} at version {imported['version']}."
+                )
+            except Exception as exc:
+                show_api_error(exc)
+        with st.form("rule_state_form"):
+            rule_id = st.text_input("Rule ID to enable or disable")
+            rule_version = st.number_input("Expected rule version", min_value=1, value=1)
+            enabled = st.selectbox("Rule state", ["enabled", "disabled"])
+            update_rule = st.form_submit_button("Update rule state")
+        if update_rule:
+            try:
+                result = api_request(
+                    safe_url, token, "PATCH", f"/api/v1/rules/{rule_id}",
+                    {"enabled": enabled == "enabled", "expected_version": int(rule_version)},
+                )
+                st.success(f"Rule state updated (version {result['version']}).")
+            except Exception as exc:
+                show_api_error(exc)
+
+
+if __name__ == "__main__":
+    main()
