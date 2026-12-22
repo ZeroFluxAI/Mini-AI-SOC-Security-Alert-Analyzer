@@ -153,6 +153,7 @@ def main() -> None:
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
         ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
         ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
+        ot_logs = api_request(safe_url, token, "GET", "/api/v1/ot/logs?limit=500")
     except Exception as exc:
         show_api_error(exc)
         return
@@ -398,6 +399,7 @@ def main() -> None:
         left.metric("Observed OT flows", len(ot_flows))
         middle.metric("Passively discovered OT assets", len(ot_assets))
         right.metric("Zone conduits", len(ot_topology))
+        st.metric("PLC / SCADA / engineering logs", len(ot_logs))
         if protocol_counts:
             st.markdown("**Observed protocol distribution**")
             st.dataframe(
@@ -415,6 +417,22 @@ def main() -> None:
                 "No zone-to-zone edges yet. Sensor metadata must include both source_zone "
                 "and destination_zone before a conduit can be mapped."
             )
+        if ot_logs:
+            st.markdown("**PLC, SCADA and engineering-workstation events**")
+            st.dataframe(pd.DataFrame([
+                {
+                    "observed_at": item["observed_at"],
+                    "device_role": item["raw"].get("device_role"),
+                    "event_code": item["raw"].get("event_code"),
+                    "severity": item["severity"],
+                    "host": item["host"],
+                    "message": item["message"],
+                }
+                for item in ot_logs
+            ]), hide_index=True)
+        else:
+            st.info("No PLC, SCADA or engineering-workstation log events have been ingested.")
+
         if ot_flows:
             st.markdown("**Recent passive OT flow evidence**")
             st.dataframe(pd.DataFrame([
