@@ -259,3 +259,24 @@ def test_audit_hash_chain_migrates_legacy_records(tmp_path):
     store.record_audit("admin-1", "test.created", "test", "new-1", {})
     assert store.verify_audit_chain().valid is True
     assert store.verify_audit_chain().entries == 2
+
+
+def test_prometheus_metrics_are_aggregate_and_admin_only():
+    from datetime import UTC, datetime
+
+    from minisoc.models import SecurityEvent
+
+    store = EventStore(":memory:")
+    store.add(SecurityEvent(
+        source="metrics-agent", source_type="test", event_type="host.event",
+        observed_at=datetime.now(UTC),
+    ))
+    store.record_audit("admin-1", "metrics.test", "test", "one", {})
+    with TestClient(create_app(store, TOKENS)) as client:
+        denied = client.get("/metrics", headers=HEADERS["viewer"])
+        assert denied.status_code == 403
+        response = client.get("/metrics", headers=HEADERS["admin"])
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/plain")
+        assert "minisoc_events_total 1" in response.text
+        assert "minisoc_audit_chain_valid 1" in response.text
