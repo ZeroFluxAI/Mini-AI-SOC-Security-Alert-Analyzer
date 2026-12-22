@@ -13,6 +13,7 @@ from minisoc.auth import (
 )
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
+from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
 from minisoc.sigma import (
     SigmaRuleEngine,
@@ -178,6 +179,24 @@ def create_app(
         request.app.state.store.record_audit(
             principal.subject, "collector.syslog_ingested", "event", str(event.event_id),
             {"inserted": str(inserted), "host": event.host or ""},
+        )
+        return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
+
+    @application.post("/api/v1/collectors/host", status_code=status.HTTP_202_ACCEPTED)
+    def ingest_host_telemetry(
+        payload: HostTelemetryPayload,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.COLLECTOR)
+        event = HostTelemetryAdapter(
+            CollectorIdentity(source_id=principal.subject)
+        ).normalize(payload)
+        inserted = request.app.state.store.add(event)
+        request.app.state.store.record_audit(
+            principal.subject, "collector.host_event_ingested", "event", str(event.event_id),
+            {"inserted": str(inserted), "platform": payload.platform, "host": payload.host},
         )
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
