@@ -118,3 +118,54 @@ def test_api_console_connects_and_loads_read_only_dashboard():
     assert not app.exception
     assert any("read-only (viewer)" in item.value for item in app.caption)
     assert any("Viewer role: data is read-only" in item.value for item in app.info)
+
+
+def test_analyst_console_enables_and_submits_asset_write_action():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    calls = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        calls.append((method, url, kwargs.get("json")))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "soc-analyst", "role": "analyst"}
+        elif method == "POST" and url.endswith("/api/v1/assets"):
+            body = {"asset_id": "asset-created-001"}
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("n" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        asset_name = next(item for item in app.text_input if item.label == "Asset name")
+        asset_name.set_value("Test Linux Server")
+        submit = next(item for item in app.button if item.label == "Register asset")
+        assert submit.disabled is False
+        submit.click().run()
+
+    assert not app.exception
+    assert any(
+        method == "POST" and url.endswith("/api/v1/assets")
+        and payload["name"] == "Test Linux Server"
+        for method, url, payload in calls
+    )
+    assert any("Registered asset asset-created-001" in item.value for item in app.success)
