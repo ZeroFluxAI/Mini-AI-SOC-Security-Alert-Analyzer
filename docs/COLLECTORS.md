@@ -39,7 +39,7 @@ This is a normalized HTTP ingestion contract, not an installed Windows Event Log
 
 ## Optional one-shot forwarder examples
 
-- Linux journald: run agents/linux_journald_forwarder.py on a systemd host with MINISOC_API_URL and MINISOC_API_TOKEN configured. It reads a bounded recent journal window and forwards normalized host records.
+- Linux journald: install the optional client dependency from the repository root with python -m pip install -e ".[agents]", then run agents/linux_journald_forwarder.py on a systemd host with MINISOC_API_URL and MINISOC_API_TOKEN configured. It reads a bounded recent journal window and forwards normalized host records.
 - Windows Security log: run agents/windows_eventlog_forwarder.ps1 from a PowerShell session whose account can read the Security log. It forwards a bounded lookback of selected authentication/audit event IDs.
 
 Both examples use HTTPS for non-loopback endpoints and deterministic event IDs for replay deduplication. They are one-shot examples, not installed services. The PowerShell script has not been executed in a Windows lab in this code-only phase; validate permissions, event field mapping and scheduling in a controlled environment before use.
