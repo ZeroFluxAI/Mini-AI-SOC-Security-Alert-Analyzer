@@ -2,6 +2,7 @@
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
+from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
 from minisoc.auth import (
@@ -116,7 +117,10 @@ def create_app(
     ) -> Asset:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
-        asset = Asset(**asset_data.model_dump())
+        try:
+            asset = Asset(**asset_data.model_dump())
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=exc.errors()) from exc
         if not request.app.state.store.add_asset(asset):
             raise HTTPException(status_code=409, detail="asset_id already exists")
         request.app.state.store.record_audit(
