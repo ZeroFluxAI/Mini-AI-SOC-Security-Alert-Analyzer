@@ -1,7 +1,8 @@
 """Normalize bounded Windows/Linux host-agent payloads into security events."""
+import json
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -19,7 +20,7 @@ class HostTelemetryPayload(BaseModel):
     event_code: str = Field(min_length=1, max_length=64)
     event_type: str | None = Field(default=None, max_length=128)
     observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    event_id: UUID = Field(default_factory=uuid4)
+    event_id: UUID | None = None
     severity: Severity = Severity.INFO
     message: str = Field(default="", max_length=16_384)
     asset_id: str | None = Field(default=None, max_length=256)
@@ -91,8 +92,26 @@ class HostTelemetryAdapter:
             "platform": payload.platform,
             "event_code": payload.event_code,
         }
+        event_id = payload.event_id or uuid5(
+            NAMESPACE_URL,
+            json.dumps(
+                {
+                    "source": self.identity.source_id,
+                    "platform": payload.platform,
+                    "host": payload.host,
+                    "event_code": payload.event_code,
+                    "event_type": event_type,
+                    "observed_at": payload.observed_at.isoformat(),
+                    "message": payload.message,
+                    "raw": raw,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ),
+        )
         return SecurityEvent(
-            event_id=payload.event_id,
+            event_id=event_id,
             observed_at=payload.observed_at,
             received_at=datetime.now(UTC),
             source=self.identity.source_id,
