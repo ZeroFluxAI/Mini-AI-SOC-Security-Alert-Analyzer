@@ -58,6 +58,19 @@ def test_admin_can_enroll_list_revoke_and_collector_heartbeat():
         assert heartbeat.status_code == 200
         assert heartbeat.json()["status"] == "ok"
 
+        rotated = client.post(
+            f"/api/v1/collectors/{collector_id}/rotate",
+            headers={"X-SOC-Token": ADMIN},
+        )
+        assert rotated.status_code == 200
+        assert client.post(
+            "/api/v1/collectors/heartbeat", headers={"X-SOC-Token": token}
+        ).status_code == 401
+        token = rotated.json()["token"]
+        assert client.post(
+            "/api/v1/collectors/heartbeat", headers={"X-SOC-Token": token}
+        ).status_code == 200
+
         # Collector credentials are ingestion-only, not inventory credentials.
         assert client.get(
             "/api/v1/assets", headers={"X-SOC-Token": token}
