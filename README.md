@@ -9,7 +9,7 @@ A local-first defensive security operations platform for small IT environments, 
 ### Event and asset foundation
 - FastAPI service with validated, versioned event ingestion and bounded event queries.
 - SQLite single-node persistence with idempotent event IDs and consistent backup support.
-- Small-environment asset inventory with IT/OT classification, criticality, hostname and IP metadata, plus versioned analyst updates.
+- IT/OT asset inventory with criticality, site, zone, network segment, manufacturer, model and protocol metadata, plus versioned analyst updates.
 - Deterministic failed-authentication burst detection with supporting event IDs.
 
 ### Phase 2 operational workflows in development
@@ -70,4 +70,4 @@ python -m streamlit run app.py
 
 **Phase 1 local foundation is complete**, with CI passing on Python 3.11, 3.12 and 3.13. Phase 2 implementation is underway on `feature/phase-2-operational-soc`; it is not yet declared complete. Live customer/industrial environment testing is not included in code-only verification.
 
-See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md) and [collector guide](docs/COLLECTORS.md).
+See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md) and [asset inventory guide](docs/ASSET-INVENTORY.md).
