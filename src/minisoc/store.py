@@ -652,7 +652,7 @@ class EventStore:
         stable_id = uuid5(NAMESPACE_URL, f"minisoc-passive-ot-asset:{normalized_ip}")
         with self._lock, closing(self._connect()) as conn, conn:
             rows = conn.execute(
-                "SELECT asset_id, payload FROM assets WHERE environment IN ('ot', 'hybrid', 'other')"
+                "SELECT asset_id, payload FROM assets"
             ).fetchall()
             current = None
             for row in rows:
@@ -696,18 +696,22 @@ class EventStore:
                 ))
                 return asset, True
 
+            updates = {}
             protocols = list(dict.fromkeys([*current.protocols, protocol.value]))
             tags = list(dict.fromkeys([*current.tags, "passive-discovery"]))
-            revised = current.model_copy(update={
-                "protocols": protocols,
-                "network_segment": current.network_segment or segment,
-                "zone": current.zone or zone,
-                "tags": tags,
-                "updated_at": now,
-                "version": current.version + 1,
-            })
-            if revised == current:
+            if protocols != current.protocols:
+                updates["protocols"] = protocols
+            if current.network_segment is None and segment is not None:
+                updates["network_segment"] = segment
+            if current.zone is None and zone is not None:
+                updates["zone"] = zone
+            if tags != current.tags:
+                updates["tags"] = tags
+            if not updates:
                 return current, False
+            revised = current.model_copy(update={
+                **updates, "updated_at": now, "version": current.version + 1,
+            })
             conn.execute(
                 """UPDATE assets SET version=?, updated_at=?, payload=?
                    WHERE asset_id=? AND version=?""",
