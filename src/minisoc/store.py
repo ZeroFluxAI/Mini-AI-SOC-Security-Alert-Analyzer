@@ -7,11 +7,12 @@ from datetime import UTC, datetime
 from contextlib import closing
 from pathlib import Path
 from threading import RLock
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from minisoc.assets import Asset, AssetUpdate
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
+from minisoc.ot_visibility import OTFlowRecord, OTTopologyEdge, OTFlowObservation, OTProtocol, to_event, detect_ot_alert
 from minisoc.sigma import SigmaRule, SigmaRuleRecord, SigmaRuleStateUpdate
 from minisoc.workflows import (
     AlertRecord, AlertStatus, AlertStatusUpdate, AuditIntegrity, AuditRecord, Incident,
@@ -158,6 +159,15 @@ class EventStore:
                     )
                     previous_hash = record_hash
             conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS ot_flows (
+                flow_id TEXT PRIMARY KEY,
+                sensor_id TEXT NOT NULL,
+                protocol TEXT NOT NULL,
+                observed_at TEXT NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_ot_flows_observed ON ot_flows(observed_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_ot_flows_protocol ON ot_flows(protocol)")
             if self._keeper is None:
                 conn.execute("PRAGMA journal_mode=WAL")
 
@@ -548,6 +558,170 @@ class EventStore:
         with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(query, params).fetchall()
         return [AuditRecord.model_validate(json.loads(row["payload"])) for row in rows]
+
+
+    def ingest_ot_flow(self, record: OTFlowRecord) -> tuple[bool, bool]:
+        """Persist one passive flow, its canonical event, optional alert and audit atomically."""
+        event = to_event(record)
+        alert = detect_ot_alert(record, event)
+        payload = json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
+        event_payload = json.dumps(
+            event.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+        )
+        with self._lock, closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO ot_flows VALUES (?, ?, ?, ?, ?)",
+                (str(record.flow.flow_id), record.sensor_id, record.protocol.value,
+                 record.flow.observed_at.isoformat(), payload),
+            )
+            if cursor.rowcount != 1:
+                return False, False
+            conn.execute(
+                "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (str(event.event_id), event.observed_at.isoformat(), event.received_at.isoformat(),
+                 event.source, event.event_type, event.severity.value, event_payload),
+            )
+            alert_created = False
+            if alert is not None:
+                alert_payload = json.dumps(
+                    alert.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+                )
+                alert_cursor = conn.execute(
+                    """INSERT OR IGNORE INTO alerts
+                       (alert_id, rule_id, severity, status, payload, created_at, updated_at,
+                        updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
+                    (str(alert.alert_id), alert.rule_id, alert.severity.value, alert_payload,
+                     datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()),
+                )
+                alert_created = alert_cursor.rowcount == 1
+            self._insert_audit(conn, AuditRecord(
+                actor=record.sensor_id,
+                action="ot.flow_ingested",
+                entity_type="ot_flow",
+                entity_id=str(record.flow.flow_id),
+                details={
+                    "protocol": record.protocol.value,
+                    "source_ip": record.flow.source_ip,
+                    "destination_ip": record.flow.destination_ip,
+                    "zone_boundary_observed": str(
+                        record.flow.source_zone is not None
+                        and record.flow.destination_zone is not None
+                        and record.flow.source_zone != record.flow.destination_zone
+                    ).lower(),
+                },
+            ))
+            return True, alert_created
+
+    def list_ot_flows(self, limit: int = 200) -> list[OTFlowRecord]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload FROM ot_flows ORDER BY observed_at DESC, flow_id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [OTFlowRecord.model_validate(json.loads(row["payload"])) for row in rows]
+
+    def ot_topology(self, limit: int = 1000) -> list[OTTopologyEdge]:
+        flows = self.list_ot_flows(limit)
+        grouped: dict[tuple[str, str, OTProtocol], tuple[int, int]] = {}
+        for record in flows:
+            flow = record.flow
+            if not flow.source_zone or not flow.destination_zone:
+                continue
+            key = (flow.source_zone, flow.destination_zone, record.protocol)
+            count, byte_total = grouped.get(key, (0, 0))
+            grouped[key] = (count + 1, byte_total + flow.byte_count)
+        return [
+            OTTopologyEdge(
+                source_zone=source, destination_zone=destination, protocol=protocol,
+                observations=count, total_bytes=byte_total,
+            )
+            for (source, destination, protocol), (count, byte_total)
+            in sorted(grouped.items(), key=lambda item: item[0])
+        ]
+
+    def upsert_passive_ot_asset(
+        self, address: str, protocol: OTProtocol, segment: str | None,
+        zone: str | None, sensor_id: str,
+    ) -> tuple[Asset, bool]:
+        """Create/enrich an endpoint from passive OT metadata without overwriting analyst fields."""
+        import ipaddress
+
+        normalized_ip = str(ipaddress.ip_address(address))
+        stable_id = uuid5(NAMESPACE_URL, f"minisoc-passive-ot-asset:{normalized_ip}")
+        with self._lock, closing(self._connect()) as conn, conn:
+            rows = conn.execute(
+                "SELECT asset_id, payload FROM assets WHERE environment IN ('ot', 'hybrid', 'other')"
+            ).fetchall()
+            current = None
+            for row in rows:
+                candidate = Asset.model_validate(json.loads(row["payload"]))
+                if normalized_ip in candidate.ip_addresses:
+                    current = candidate
+                    break
+            now = datetime.now(UTC)
+            if current is None:
+                asset = Asset(
+                    asset_id=stable_id,
+                    name=f"Passively observed endpoint {normalized_ip}",
+                    asset_type="passively_observed_endpoint",
+                    environment="ot",
+                    criticality="medium",
+                    ip_addresses=[normalized_ip],
+                    zone=zone,
+                    network_segment=segment,
+                    protocols=[protocol.value],
+                    tags=[
+                        "passive-discovery", "classification-unverified",
+                        "criticality-unassessed", f"sensor:{sensor_id[:96]}",
+                    ],
+                    created_at=now,
+                    updated_at=now,
+                )
+                payload = json.dumps(
+                    asset.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+                )
+                conn.execute(
+                    """INSERT OR IGNORE INTO assets
+                       (asset_id, name, hostname, environment, criticality, payload, version, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (str(asset.asset_id), asset.name, asset.hostname, asset.environment,
+                     asset.criticality, payload, asset.version, asset.updated_at.isoformat()),
+                )
+                self._insert_audit(conn, AuditRecord(
+                    actor=sensor_id, action="asset.passively_discovered",
+                    entity_type="asset", entity_id=str(asset.asset_id),
+                    details={"ip": normalized_ip, "protocol": protocol.value},
+                ))
+                return asset, True
+
+            protocols = list(dict.fromkeys([*current.protocols, protocol.value]))
+            tags = list(dict.fromkeys([*current.tags, "passive-discovery"]))
+            revised = current.model_copy(update={
+                "protocols": protocols,
+                "network_segment": current.network_segment or segment,
+                "zone": current.zone or zone,
+                "tags": tags,
+                "updated_at": now,
+                "version": current.version + 1,
+            })
+            if revised == current:
+                return current, False
+            conn.execute(
+                """UPDATE assets SET version=?, updated_at=?, payload=?
+                   WHERE asset_id=? AND version=?""",
+                (revised.version, now.isoformat(),
+                 json.dumps(revised.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
+                 str(current.asset_id), current.version),
+            )
+            self._insert_audit(conn, AuditRecord(
+                actor=sensor_id, action="asset.passive_metadata_enriched",
+                entity_type="asset", entity_id=str(current.asset_id),
+                details={"ip": normalized_ip, "protocol": protocol.value,
+                         "version": str(revised.version)},
+            ))
+            return revised, False
 
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
