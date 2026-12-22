@@ -18,8 +18,9 @@ A local-first defensive security operations platform for small IT environments, 
 - Persistent alerts with acknowledgement, suppression and closure states, version checks and audit records.
 - Persistent incident creation, assignment, investigation lifecycle and optimistic concurrency.
 - RFC5424/RFC3164 syslog message parser and authenticated syslog ingestion endpoint.
-- Normalized Windows/Linux host telemetry contracts and authenticated ingestion endpoint (upstream agents are not included).
+- Normalized Windows/Linux host telemetry contracts, authenticated ingestion endpoint and optional one-shot journald/Windows Security forwarder examples. Managed services and live Windows validation are not included.
 - Bounded Sigma-style YAML subset import, validation, versioned rule registry, enable/disable suppression and evidence-linked evaluation.
+- Hash-chained audit log with integrity verification and administrator-only aggregate Prometheus metrics.
 
 The Sigma evaluator intentionally supports a limited, documented condition/modifier subset; it is not full official Sigma-spec coverage. These are API foundations, not yet a complete user-management platform or a live syslog daemon. There is no browser login, password store, SSO, tenant/site isolation, automatic collector enrollment, or built-in TLS termination.
 
