@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import ipaddress
 import json
 import os
@@ -144,7 +143,7 @@ def main() -> int:
     try:
         records = read_journal(args.since, args.lines)
         accepted, duplicates = forward(records, endpoint, token)
-    except (OSError, ValueError, RuntimeError, requests.RequestException) as exc:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, requests.RequestException) as exc:
         print(f"Mini SOC journald forwarder failed: {exc}", file=sys.stderr)
         return 1
     print(f"Forwarded {accepted} new events; {duplicates} duplicates ignored.")
