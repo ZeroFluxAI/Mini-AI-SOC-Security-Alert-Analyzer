@@ -172,3 +172,64 @@ def test_ot_flow_batch_limit_is_enforced():
 
     with pytest.raises(ValidationError):
         OTFlowBatch(observations=[flow_payload() for _ in range(251)])
+
+
+def test_passive_observation_enriches_existing_asset_without_overwriting_classification():
+    from minisoc.assets import Asset
+
+    store = EventStore(":memory:")
+    manual = Asset(
+        name="Engineering workstation",
+        asset_type="workstation",
+        environment="it",
+        criticality="high",
+        ip_addresses=["10.20.5.10"],
+        owner="Operations Engineering",
+    )
+    assert store.add_asset(manual) is True
+
+    enriched, created = store.upsert_passive_ot_asset(
+        "10.20.5.10", OTProtocol.MODBUS_TCP, "control-cell", "OT-CELL-1", "sensor-01"
+    )
+    assert created is False
+    assert enriched.asset_id == manual.asset_id
+    assert enriched.environment == "it"
+    assert enriched.criticality == "high"
+    assert enriched.owner == "Operations Engineering"
+    assert "modbus-tcp" in enriched.protocols
+    assert enriched.version == 2
+
+    replay, created = store.upsert_passive_ot_asset(
+        "10.20.5.10", OTProtocol.MODBUS_TCP, "control-cell", "OT-CELL-1", "sensor-01"
+    )
+    assert created is False
+    assert replay.version == 2
+
+
+def test_maximum_batch_ingests_250_flows_without_loss_or_asset_churn():
+    store = EventStore(":memory:")
+    observations = [
+        flow_payload(
+            flow_id=str(uuid4()),
+            source_port=53000 + index,
+            source_zone="OT-CELL-1",
+            destination_zone="OT-CELL-1",
+        )
+        for index in range(250)
+    ]
+    with TestClient(create_app(store, TOKENS)) as client:
+        response = client.post(
+            "/api/v1/ot/flows", json={"observations": observations},
+            headers=HEADERS["collector"],
+        )
+        assert response.status_code == 202
+        assert response.json()["accepted"] == 250
+        assert response.json()["duplicates"] == 0
+        assert response.json()["discovered_assets"] == 1
+        assert len(client.get(
+            "/api/v1/ot/flows?limit=1000", headers=HEADERS["viewer"]
+        ).json()) == 250
+        assets = client.get("/api/v1/assets", headers=HEADERS["viewer"]).json()
+        observed = [asset for asset in assets if "10.20.5.10" in asset["ip_addresses"]]
+        assert len(observed) == 1
+        assert observed[0]["version"] == 1
