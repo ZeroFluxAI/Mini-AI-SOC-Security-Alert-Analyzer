@@ -365,6 +365,23 @@ def create_app(
         _require(principal, Role.VIEWER, Role.ANALYST)
         return request.app.state.store.list_alerts(limit, alert_status)
 
+    @application.get(
+        "/api/v1/alerts/{alert_id}/timeline", response_model=list[SecurityEvent]
+    )
+    def get_alert_timeline(
+        alert_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[SecurityEvent]:
+        """Return only the original evidence events linked to one alert."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        records = request.app.state.store.list_alerts(limit=1000)
+        record = next((item for item in records if item.alert.alert_id == alert_id), None)
+        if record is None:
+            raise HTTPException(status_code=404, detail="alert not found")
+        return request.app.state.store.get_events_by_ids(record.alert.event_ids)
+
     @application.patch("/api/v1/alerts/{alert_id}", response_model=AlertRecord)
     def update_alert_status(
         alert_id: UUID,
