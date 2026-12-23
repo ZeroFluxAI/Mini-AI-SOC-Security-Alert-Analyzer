@@ -8,7 +8,6 @@ from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
 from minisoc.store import EventStore
-from minisoc.workflows import AlertRecord, AlertStatus
 
 
 TOKEN = "test-analyst-token-with-32-bytes-minimum"
