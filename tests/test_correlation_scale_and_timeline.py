@@ -130,3 +130,14 @@ def test_many_successes_reuse_bounded_recent_failure_evidence():
         successes[-1].event_id,
     ]
     assert "250 failed authentication events" in alerts[-1].description
+
+
+def test_event_evidence_order_is_deterministic_for_equal_timestamps():
+    store = EventStore(":memory:")
+    events = [make_event("authentication.failed", 7) for _ in range(5)]
+    for event in events:
+        store.add(event)
+    result = store.get_events_by_ids([event.event_id for event in reversed(events)])
+    assert [str(event.event_id) for event in result] == sorted(
+        str(event.event_id) for event in events
+    )
