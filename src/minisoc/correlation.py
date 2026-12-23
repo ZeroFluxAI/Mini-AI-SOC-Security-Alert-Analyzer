@@ -1,5 +1,6 @@
 """Deterministic multi-event authentication correlation."""
-from collections import defaultdict
+from collections import defaultdict, deque
+from itertools import groupby
 from datetime import timedelta
 from uuid import NAMESPACE_URL, uuid5
 
@@ -26,9 +27,11 @@ class FailedThenSuccessfulAuthenticationRule:
         self.window = timedelta(seconds=window_seconds)
 
     def evaluate(self, events: list[SecurityEvent]) -> list[Alert]:
+        """Evaluate in O(n log n + evidence output) using a bounded sliding window."""
         groups: dict[tuple[str, str], list[SecurityEvent]] = defaultdict(list)
         for event in events:
-            if event.event_type.casefold() not in _FAILURE_TYPES | _SUCCESS_TYPES:
+            event_type = event.event_type.casefold()
+            if event_type not in _FAILURE_TYPES | _SUCCESS_TYPES:
                 continue
             identity = event.host or event.asset_id or event.source
             groups[(event.source_type, identity)].append(event)
@@ -36,36 +39,42 @@ class FailedThenSuccessfulAuthenticationRule:
         alerts: list[Alert] = []
         for (source_type, identity), group in groups.items():
             ordered = sorted(group, key=lambda item: item.observed_at)
-            for index, current in enumerate(ordered):
-                if current.event_type.casefold() not in _SUCCESS_TYPES:
-                    continue
-                failures = [
-                    item for item in ordered[:index]
+            failures: deque[SecurityEvent] = deque()
+            # Process equal-timestamp events as a group so a failure at the exact
+            # success timestamp cannot be treated as preceding that success.
+            for observed_at, same_time in groupby(ordered, key=lambda item: item.observed_at):
+                while failures and observed_at - failures[0].observed_at > self.window:
+                    failures.popleft()
+                batch = list(same_time)
+                for current in batch:
+                    if current.event_type.casefold() not in _SUCCESS_TYPES:
+                        continue
+                    if len(failures) < self.threshold:
+                        continue
+                    evidence = list(failures) + [current]
+                    event_ids = [item.event_id for item in evidence]
+                    stable_id = uuid5(
+                        NAMESPACE_URL,
+                        f"{self.rule_id}:{source_type}:{identity}:" +
+                        ":".join(str(item) for item in event_ids),
+                    )
+                    alerts.append(Alert(
+                        alert_id=stable_id,
+                        rule_id=self.rule_id,
+                        title=self.title,
+                        severity=Severity.HIGH,
+                        description=(
+                            f"{len(failures)} failed authentication events were followed by a "
+                            f"successful authentication on {identity} within "
+                            f"{int(self.window.total_seconds())} seconds. Review account, "
+                            "source, and change context; this sequence is not proof of compromise."
+                        ),
+                        event_ids=event_ids,
+                        asset_id=current.asset_id,
+                        host=current.host,
+                    ))
+                failures.extend(
+                    item for item in batch
                     if item.event_type.casefold() in _FAILURE_TYPES
-                    and current.observed_at - self.window <= item.observed_at < current.observed_at
-                ]
-                if len(failures) < self.threshold:
-                    continue
-                evidence = failures + [current]
-                event_ids = [item.event_id for item in evidence]
-                stable_id = uuid5(
-                    NAMESPACE_URL,
-                    f"{self.rule_id}:{source_type}:{identity}:" +
-                    ":".join(str(item) for item in event_ids),
                 )
-                alerts.append(Alert(
-                    alert_id=stable_id,
-                    rule_id=self.rule_id,
-                    title=self.title,
-                    severity=Severity.HIGH,
-                    description=(
-                        f"{len(failures)} failed authentication events were followed by a "
-                        f"successful authentication on {identity} within "
-                        f"{int(self.window.total_seconds())} seconds. Review account, "
-                        "source, and change context; this sequence is not proof of compromise."
-                    ),
-                    event_ids=event_ids,
-                    asset_id=current.asset_id,
-                    host=current.host,
-                ))
         return alerts
