@@ -42,6 +42,7 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
 - Deterministic rules are authoritative; optional AI text is advisory and must be analyst-validated.
 - Protected API routes fail closed when no API keys are configured.
+- The API rejects request bodies larger than 8 MiB; remote deployments still require proxy-level rate/concurrency controls and TLS.
 - The API does not provide TLS. Keep it bound to loopback or place it behind a correctly configured TLS reverse proxy and network firewall.
 - SQLite is for local single-node use. Shared/multi-site deployments require a separately tested PostgreSQL profile.
 - Do not upload customer logs, secrets, API keys or environment files to source control.
@@ -67,6 +68,6 @@ uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 
 ## Delivery status
 
-Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Work remains on feature branches; `main` is not modified or merged by this work.
+Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 has started with an 8 MiB streamed API request-body cap; further deployment hardening remains in progress. Work remains on feature branches; `main` is not modified or merged by this work.
 
 See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
