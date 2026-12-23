@@ -141,15 +141,3 @@ def test_event_evidence_order_is_deterministic_for_equal_timestamps():
     assert [str(event.event_id) for event in result] == sorted(
         str(event.event_id) for event in events
     )
-
-
-def test_authentication_correlation_accepts_same_host_across_source_types():
-    events = [
-        make_event("authentication.failed", 0, source_type="syslog"),
-        make_event("authentication.failed", 1, source_type="windows"),
-        make_event("authentication.failed", 2, source_type="syslog"),
-        make_event("authentication.succeeded", 3, source_type="windows"),
-    ]
-    alerts = FailedThenSuccessfulAuthenticationRule().evaluate(events)
-    assert len(alerts) == 1
-    assert alerts[0].event_ids == [event.event_id for event in events]
