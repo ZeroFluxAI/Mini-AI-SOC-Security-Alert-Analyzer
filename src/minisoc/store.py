@@ -796,6 +796,22 @@ class EventStore:
             ))
             return revised, False
 
+    def get_events_by_ids(self, event_ids: list[UUID]) -> list[SecurityEvent]:
+        """Fetch a bounded set of evidence events by their exact identifiers."""
+        unique_ids = list(dict.fromkeys(str(item) for item in event_ids))
+        if not unique_ids:
+            return []
+        if len(unique_ids) > 1000:
+            raise ValueError("at most 1000 event IDs may be requested")
+        placeholders = ",".join("?" for _ in unique_ids)
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT payload FROM events WHERE event_id IN ({placeholders})",
+                tuple(unique_ids),
+            ).fetchall()
+        events = [SecurityEvent.model_validate(json.loads(row["payload"])) for row in rows]
+        return sorted(events, key=lambda item: item.observed_at)
+
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
         payload = event.model_dump(mode="json")
