@@ -19,12 +19,13 @@
 | Audit | SHA-256 hash chain and administrator verification endpoint. Tampering with stored payloads or chain links is detected by the verifier. |
 | Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, online backup and non-destructive verified restore. |
 | Console/forwarders | API key sent in a header, redirects disabled, response size cap, remote HTTPS requirement; forwarders use argument-list subprocess execution and no shell. |
+| API request boundary | ASGI middleware rejects declared or streamed request bodies above 8 MiB before route parsing; invalid Content-Length is rejected. Proxy-level limits and rate controls are still required for remote exposure. |
 | CI | Ruff and API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
 
 ## Residual risks and production gates
 
 1. **Network security:** the API does not terminate TLS. Keep it on loopback or place it behind a hardened HTTPS reverse proxy with firewall restrictions.
-2. **Request abuse:** application-level rate limiting and an ASGI request-body cap are not implemented. Enforce request-size and rate limits at the reverse proxy before any remote exposure.
+2. **Request abuse:** an 8 MiB ASGI request-body cap is implemented, including streamed/chunked bodies. Application-level rate limiting is not implemented. Enforce additional request-size, concurrency and rate limits at the reverse proxy before any remote exposure.
 3. **Secrets:** administrator, analyst and viewer keys remain process-environment credentials; managed collector tokens are digest-stored and can be rotated/revoked. Protect all returned secrets in an OS secret store; there is no SSO or human-user lifecycle.
 4. **Storage confidentiality:** SQLite data and backups are not encrypted by the application. Use encrypted host/backup storage and restrictive file permissions.
 5. **Audit anchoring:** the hash chain is tamper-evident, not tamper-proof against an administrator able to rewrite the database and recompute hashes. Export/anchor hashes independently for stronger assurance.
