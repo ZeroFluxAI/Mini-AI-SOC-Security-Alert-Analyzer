@@ -829,7 +829,7 @@ class EventStore:
                 tuple(unique_ids),
             ).fetchall()
         events = [SecurityEvent.model_validate(json.loads(row["payload"])) for row in rows]
-        return sorted(events, key=lambda item: item.observed_at)
+        return sorted(events, key=lambda item: (item.observed_at, str(item.event_id)))
 
     def add(self, event: SecurityEvent) -> bool:
         """Insert once by event_id. Return False for a duplicate (idempotent ingestion)."""
