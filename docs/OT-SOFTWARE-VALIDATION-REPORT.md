@@ -1,8 +1,9 @@
 # OT Software-Lab Validation Report
 
-**Workflow:** [GitHub Actions run 51089754676](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51089754676)  
-**Commit:** `59a2f7460e9aa38f357cbd85027c3c5795ee8013`  
-**Date:** 2026-12-22  
+**Latest workflow:** [GitHub Actions run 51302513030](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51302513030)  
+**Verified commit:** `bd840e09d3c5f69aa284e37d43783f8393c7a12a`  
+**Date:** 2026-12-23  
+**Earlier baseline:** [run 51089754676](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51089754676)  
 **Scope:** controlled in-process FastAPI + SQLite software lab; not a physical OT lab.
 
 ## Automated verification
@@ -13,7 +14,7 @@
 | 3.12 | Passed | 148 passed |
 | 3.13 | Passed | 148 passed |
 
-One non-failing dependency deprecation warning was reported by the test client stack in each matrix job.
+The latest matrix completed successfully on all three Python versions. The retrieved 3.11 and 3.12 job logs each show 155 passing tests. A non-failing Starlette/httpx deprecation warning remains in the test-client stack.
 
 ## Sensor-format workload
 
@@ -61,3 +62,8 @@ These items remain open because this repository workflow has no access to an app
 4. Benchmark the actual target hardware, network, storage, event mix and retention settings at agreed rates and durations.
 
 No production OT network was accessed. No PLC writes, active probes, packet injection or control changes were performed.
+
+
+## Latest rerun results (2026-12-23)
+
+The current head passed the complete Python 3.11/3.12/3.13 CI matrix, including Ruff, API/CSV test suite and the controlled OT software-lab harness. The retrieved 3.11 and 3.12 logs each report 155 passing tests. For each of the Zeek-shaped and Suricata-shaped workloads, the harness completed the simulated outage/recovery and duplicate replay checks with zero unexplained loss. Example in-process throughput observations from the retrieved logs were 1,643.27 / 1,641.52 records/s on Python 3.11 and 2,322.70 / 2,351.78 records/s on Python 3.12 (Zeek-shaped / Suricata-shaped respectively). These remain hosted-runner regression measurements, not deployment capacity guarantees.
