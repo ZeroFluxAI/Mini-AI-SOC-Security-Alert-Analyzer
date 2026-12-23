@@ -113,3 +113,20 @@ def test_alert_evidence_stays_bounded_during_large_authentication_burst():
     assert len(alerts[0].event_ids) == 4
     assert alerts[0].event_ids[-1] == success.event_id
     assert "599 failed authentication events" in alerts[0].description
+
+
+def test_many_successes_reuse_bounded_recent_failure_evidence():
+    failures = [make_event("authentication.failed", index) for index in range(250)]
+    successes = [
+        make_event("authentication.succeeded", 250 + index)
+        for index in range(250)
+    ]
+    alerts = FailedThenSuccessfulAuthenticationRule().evaluate(failures + successes)
+    assert len(alerts) == 250
+    assert alerts[-1].event_ids == [
+        failures[-3].event_id,
+        failures[-2].event_id,
+        failures[-1].event_id,
+        successes[-1].event_id,
+    ]
+    assert "250 failed authentication events" in alerts[-1].description
