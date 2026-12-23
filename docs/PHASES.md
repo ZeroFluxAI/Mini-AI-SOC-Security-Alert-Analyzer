@@ -42,7 +42,7 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [x] Durable SQLite outbox for OT forwarder; acknowledgement-gated deletion and outage replay.
 - [x] Automated tests for outbox persistence, repeated input, failed acknowledgement and recovery replay.
 - [x] Controlled software-lab harness for both sensor formats, API ingestion, outage/recovery, idempotent replay and zero unexplained loss.
-- [x] CI executes the controlled harness on Python 3.11, 3.12 and 3.13; [validation report](OT-SOFTWARE-VALIDATION-REPORT.md) records the latest successful Python 3.11/3.12/3.13 matrix (155 tests reported in the retrieved 3.11 and 3.12 logs) and zero unexplained loss in the generated 1,000-flow sensor-format workloads.
+- [x] CI executes the controlled harness on Python 3.11, 3.12 and 3.13; [validation report](OT-SOFTWARE-VALIDATION-REPORT.md) records the latest successful Python 3.11/3.12/3.13 matrix (160 tests passed on each version in run 51361630962) and zero unexplained loss in the generated 1,000-flow sensor-format workloads.
 - [ ] Live Zeek/Suricata daemon output integration in an isolated network lab.
 - [ ] Representative physical PLC/SCADA endpoint validation.
 - [ ] Deployment-specific hardware/network capacity and failover benchmark.
@@ -63,7 +63,7 @@ Initial implementation:
 - [x] Add an authenticated, evidence-ID-scoped alert timeline API and analyst-console timeline view.
 - [x] Add built-in catalog metadata for existing passive OT zone-crossing and OT device-log review detections.
 - [x] Replace repeated full-history scans in authentication correlation with a timestamp-grouped sliding window; add a 20,000-event unmatched regression workload and API/UI tests.
-- [x] Add repeatable synthetic detection/SQLite insert, correlation, database-footprint and backup-integrity benchmark to CI; document its methodology and limitations.
+- [x] Add repeatable synthetic detection/SQLite insert, correlation, database-footprint and backup-integrity benchmark to CI; document its methodology, measured CI observations and limitations.
 - [ ] Run deployment-specific sustained throughput and storage-retention benchmarks on target hardware.
 
 Phase 4 implementation is complete for the documented software scope. Deployment-specific capacity certification remains a release gate. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
