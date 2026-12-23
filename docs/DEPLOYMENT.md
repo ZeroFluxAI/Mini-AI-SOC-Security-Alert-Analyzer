@@ -104,10 +104,14 @@ python -m minisoc.backup --restore-from backups/minisoc-<timestamp>.sqlite3 --da
 
 The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Schedule backups and test restores using your operating-system tools.
 
+## 8. API request boundary
+
+The API rejects HTTP request bodies larger than 8 MiB, including streamed/chunked requests. This is a defensive application-level ceiling, not a replacement for reverse-proxy request-size limits, connection limits or rate limiting. Remote access still requires HTTPS termination at a hardened reverse proxy and network restrictions.
+
 ## Deployment limitations
 
 - SQLite is intended for one local process and one site, not clustered or multi-node operation.
-- The API does not provide built-in TLS. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy and network controls for any approved remote deployment.
+- The API does not provide built-in TLS or application-level rate limiting. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy with request-size, connection and rate limits plus network controls for any approved remote deployment.
 - Application-level encryption at rest, automated key rotation, retention enforcement, tenant isolation and replicated collector queues are not implemented.
 - No active OT scanning, PLC writes, configuration changes or automated containment actions are provided.
 - Validate forwarder permissions, data quality, alert thresholds, backup recovery and capacity in a controlled lab before connecting operational systems.
