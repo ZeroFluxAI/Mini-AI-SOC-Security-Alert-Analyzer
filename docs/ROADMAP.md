@@ -33,6 +33,10 @@ Remaining release gates:
 - Deployment-specific sustained throughput and storage-retention certification on target hardware.
 - Define and approve an evidence-aware retention policy before implementing any event pruning/deletion workflow.
 
+## Phase 5 focus — API boundary hardening and deployment readiness
+
+Phase 5 has started with an 8 MiB ASGI request-body limit covering declared and streamed bodies. Remaining work includes proxy-level rate/concurrency guidance, deployment preflight, scheduled backup/restore operations, evidence-aware retention policy design and target-host validation. See [phase definitions](PHASES.md).
+
 ## Release gates
 
 - Automated tests and security checks pass.
