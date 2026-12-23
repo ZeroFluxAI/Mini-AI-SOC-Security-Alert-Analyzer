@@ -43,6 +43,30 @@ _BUILT_INS = (
         ],
         attack_techniques=["T1110"],
     ),
+    DetectionCatalogEntry(
+        rule_id="MINISOC-OT-001",
+        title="Industrial protocol observed across OT zones",
+        severity="medium",
+        description="Flags a known industrial protocol flow observed across two labeled network zones.",
+        prerequisites=["Passive flow metadata from an approved sensor", "Source and destination zone labels", "Known industrial protocol classification"],
+        evidence_requirements=["Original flow event ID", "Protocol, endpoint and zone metadata"],
+        false_positive_guidance=[
+            "Compare the observed conduit with the approved site network architecture.",
+            "A zone crossing is a review signal, not proof of unauthorized access.",
+        ],
+    ),
+    DetectionCatalogEntry(
+        rule_id="MINISOC-OT-LOG-001",
+        title="OT controller or engineering event requires review",
+        severity="medium",
+        description="Flags selected PLC, SCADA or engineering-workstation events such as program downloads, logic changes, mode changes and controller faults.",
+        prerequisites=["Normalized OT device logs from an approved source", "Device role and event-code mapping"],
+        evidence_requirements=["Original OT event ID", "Device role, host, event code and timestamp"],
+        false_positive_guidance=[
+            "Correlate with approved maintenance windows, change tickets and operator activity.",
+            "Severity is a triage hint; validate controller-specific event semantics with the vendor.",
+        ],
+    ),
 )
 
 
