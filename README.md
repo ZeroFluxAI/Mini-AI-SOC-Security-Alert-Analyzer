@@ -33,7 +33,7 @@ The Sigma evaluator intentionally supports a documented subset; it is not full o
 This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See the [OT visibility guide](docs/OT-VISIBILITY.md) and [software-lab validation report](docs/OT-SOFTWARE-VALIDATION-REPORT.md).
 
 ### Phase 4 — Detection engineering and correlation
-Phase 4 has started: the versioned detection catalog, analyst quality metadata, ATT&CK mapping for authentication brute-force detections, and failed-then-successful authentication correlation are implemented with API coverage. Remaining work includes broader regression data, console timelines and scale testing. See [phase definitions](docs/PHASES.md).
+Phase 4 software implementation is complete for the current scope: the versioned catalog now covers authentication and existing passive OT detections; authentication correlation uses a bounded sliding window; and the authenticated API and analyst console expose evidence-linked alert timelines. Regression tests cover IT/OT event families, authorization, timeline retrieval and a 20,000-event unmatched workload. Deployment-specific capacity benchmarking remains a release gate. See [phase definitions](docs/PHASES.md).
 
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
@@ -67,6 +67,6 @@ uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 
 ## Delivery status
 
-Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software validation includes durable collector spool/replay and CI software-lab tests; physical sensor/controller validation remains an isolated-lab gate. Phase 4 is the active next development phase. Work remains on feature branches; `main` is not modified or merged by this work.
+Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Work remains on feature branches; `main` is not modified or merged by this work.
 
 See [phase definitions](docs/PHASES.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
