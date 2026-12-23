@@ -103,3 +103,13 @@ def test_alert_timeline_is_authorized_and_returns_404_for_unknown_alert():
         headers={"X-SOC-Token": TOKEN},
     )
     assert response.status_code == 404
+
+
+def test_alert_evidence_stays_bounded_during_large_authentication_burst():
+    failures = [make_event("authentication.failed", index) for index in range(5_000)]
+    success = make_event("authentication.succeeded", 5_001)
+    alerts = FailedThenSuccessfulAuthenticationRule().evaluate(failures + [success])
+    assert len(alerts) == 1
+    assert len(alerts[0].event_ids) == 4
+    assert alerts[0].event_ids[-1] == success.event_id
+    assert "5000 failed authentication events" in alerts[0].description
