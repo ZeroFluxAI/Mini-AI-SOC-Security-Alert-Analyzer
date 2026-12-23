@@ -6,6 +6,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 
+DEFAULT_MAX_REQUEST_BODY_BYTES = 8 * 1024 * 1024
+
+
 ASGIApp = Callable[[dict[str, Any], Callable[..., Awaitable[Any]], Callable[..., Awaitable[Any]]], Awaitable[None]]
 
 
@@ -16,7 +19,7 @@ class _RequestBodyTooLarge(Exception):
 class RequestBodyLimitMiddleware:
     """Reject oversized HTTP request bodies before route parsing or persistence."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int = 8 * 1024 * 1024) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES) -> None:
         if max_bytes < 1:
             raise ValueError("max_bytes must be positive")
         self.app = app
