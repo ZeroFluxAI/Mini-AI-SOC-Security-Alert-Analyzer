@@ -28,16 +28,16 @@ class FailedThenSuccessfulAuthenticationRule:
 
     def evaluate(self, events: list[SecurityEvent]) -> list[Alert]:
         """Evaluate in O(n log n + evidence output) using a bounded sliding window."""
-        groups: dict[tuple[str, str], list[SecurityEvent]] = defaultdict(list)
+        groups: dict[str, list[SecurityEvent]] = defaultdict(list)
         for event in events:
             event_type = event.event_type.casefold()
             if event_type not in _FAILURE_TYPES | _SUCCESS_TYPES:
                 continue
             identity = event.host or event.asset_id or event.source
-            groups[(event.source_type, identity)].append(event)
+            groups[identity].append(event)
 
         alerts: list[Alert] = []
-        for (source_type, identity), group in groups.items():
+        for identity, group in groups.items():
             ordered = sorted(group, key=lambda item: item.observed_at)
             failures: deque[SecurityEvent] = deque()
             recent_failures: deque[SecurityEvent] = deque(maxlen=self.threshold)
@@ -63,7 +63,7 @@ class FailedThenSuccessfulAuthenticationRule:
                     event_ids = [item.event_id for item in evidence]
                     stable_id = uuid5(
                         NAMESPACE_URL,
-                        f"{self.rule_id}:{source_type}:{identity}:" +
+                        f"{self.rule_id}:{identity}:" +
                         ":".join(str(item) for item in event_ids),
                     )
                     alerts.append(Alert(
