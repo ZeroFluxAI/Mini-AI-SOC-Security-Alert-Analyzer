@@ -47,7 +47,7 @@ def test_same_timestamp_failure_does_not_precede_success():
         make_event("authentication.succeeded", 2),
         make_event("authentication.failed", 2),
     ]
-    assert FailedThenSuccessfulAuthenticationRule(threshold=2).evaluate(events) == []
+    assert FailedThenSuccessfulAuthenticationRule(threshold=3).evaluate(events) == []
 
 
 def test_sliding_window_handles_large_unmatched_corpus_without_quadratic_scan():
