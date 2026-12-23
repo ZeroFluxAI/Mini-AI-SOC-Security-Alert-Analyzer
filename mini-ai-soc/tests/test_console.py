@@ -210,4 +210,65 @@ def test_console_loads_passive_ot_flows_and_zone_topology():
     assert any(url.endswith("/api/v1/ot/flows?limit=500") for url in requested)
     assert any(url.endswith("/api/v1/ot/topology?limit=1000") for url in requested)
     assert any(url.endswith("/api/v1/ot/logs?limit=500") for url in requested)
+    assert any(url.endswith("/api/v1/detections/catalog") for url in requested)
     assert any("criticality-unassessed" in item.value for item in app.warning)
+
+
+def test_console_loads_detection_catalog_and_selected_alert_timeline():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    alert_id = "11111111-1111-4111-8111-111111111111"
+    event_id = "22222222-2222-4222-8222-222222222222"
+    requested = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        requested.append(url)
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "timeline-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/alerts?limit=500"):
+            body = [{
+                "alert": {
+                    "alert_id": alert_id,
+                    "rule_id": "MINISOC-AUTH-002",
+                    "title": "Successful authentication after repeated failures",
+                    "severity": "high", "host": "workstation-01",
+                    "event_ids": [event_id],
+                },
+                "status": "new", "version": 1, "updated_by": "",
+            }]
+        elif url.endswith(f"/api/v1/alerts/{alert_id}/timeline"):
+            body = [{
+                "event_id": event_id, "observed_at": "2026-12-22T10:00:00+00:00",
+                "source": "collector-01", "source_type": "syslog",
+                "event_type": "authentication.failed", "severity": "medium",
+                "host": "workstation-01", "message": "Authentication failure",
+            }]
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+
+    assert not app.exception
+    assert any(url.endswith(f"/api/v1/alerts/{alert_id}/timeline") for url in requested)
+    assert any("Original evidence events linked to this alert" in item.value for item in app.markdown)
