@@ -63,6 +63,7 @@ Initial implementation:
 - [x] Add an authenticated, evidence-ID-scoped alert timeline API and analyst-console timeline view.
 - [x] Add built-in catalog metadata for existing passive OT zone-crossing and OT device-log review detections.
 - [x] Replace repeated full-history scans in authentication correlation with a timestamp-grouped sliding window; add a 20,000-event unmatched regression workload and API/UI tests.
+- [x] Add repeatable synthetic detection/SQLite insert, correlation, database-footprint and backup-integrity benchmark to CI; document its methodology and limitations.
 - [ ] Run deployment-specific sustained throughput and storage-retention benchmarks on target hardware.
 
 Phase 4 implementation is complete for the documented software scope. Deployment-specific capacity certification remains a release gate. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
