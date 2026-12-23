@@ -47,7 +47,7 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [ ] Representative physical PLC/SCADA endpoint validation.
 - [ ] Deployment-specific hardware/network capacity and failover benchmark.
 
-The software validation items are complete only when the CI run passes. The remaining unchecked items require actual sensor daemons, approved lab networking and representative controllers; generated sensor-format records cannot substitute for those physical tests.
+The Phase 3 software scope is implemented: passive adapters, durable outbox/replay, authenticated ingestion, failure/recovery simulation and CI workload validation. The remaining unchecked items are physical acceptance gates, so Phase 3 must not be described as fully field-validated or production-ready. They require actual sensor daemons, approved lab networking and representative controllers; generated sensor-format records cannot substitute for those physical tests.
 
 Safety invariant: passive metadata only. No active OT probing, packet injection, PLC writes, configuration changes, firewall modifications or automated production intervention.
 
@@ -59,11 +59,13 @@ Initial implementation:
 - [x] Add deterministic failed-authentication-then-success correlation with a bounded time window and stable evidence-linked alert IDs.
 - [x] Expose the detection catalog to authenticated viewer/analyst roles and include the correlation rule in analyst evaluation.
 - [x] Add positive, negative, cross-host, time-boundary and API integration tests for the first correlation rule.
-- [ ] Expand the detection regression corpus across IT and OT event families.
-- [ ] Add analyst-facing correlation timelines and related-event context in the console.
-- [ ] Verify performance and storage bounds for larger correlation workloads.
+- [x] Expand the regression corpus with IT authentication synonyms and negative coverage for OT flow, OT device-log, DNS and process event families.
+- [x] Add an authenticated, evidence-ID-scoped alert timeline API and analyst-console timeline view.
+- [x] Add built-in catalog metadata for existing passive OT zone-crossing and OT device-log review detections.
+- [x] Replace repeated full-history scans in authentication correlation with a timestamp-grouped sliding window; add a 20,000-event unmatched regression workload and API/UI tests.
+- [ ] Run deployment-specific sustained throughput and storage-retention benchmarks on target hardware.
 
-Phase 4 is in progress. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
+Phase 4 implementation is complete for the documented software scope. Deployment-specific capacity certification remains a release gate. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
 
 ## Explicitly out of scope
 
