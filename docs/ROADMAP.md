@@ -26,8 +26,12 @@ Delivered in the current Phase 4 implementation:
 - Built-in catalog metadata for authentication and existing passive OT rule families.
 - Timestamp-grouped sliding-window authentication correlation with a 20,000-event unmatched regression workload.
 
-Remaining release gate:
-- Deployment-specific sustained throughput, storage-retention and capacity certification on target hardware.
+Delivered benchmark tooling:
+- Repeatable synthetic event insert, correlation, SQLite footprint and backup-integrity benchmark in the Python CI matrix; see [benchmark methodology](DETECTION-BENCHMARKING.md).
+
+Remaining release gates:
+- Deployment-specific sustained throughput and storage-retention certification on target hardware.
+- Define and approve an evidence-aware retention policy before implementing any event pruning/deletion workflow.
 
 ## Release gates
 
