@@ -20,6 +20,7 @@ from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
+from minisoc.request_limits import RequestBodyLimitMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
@@ -80,6 +81,7 @@ def create_app(
 ) -> FastAPI:
     """Build an API instance; secrets are injected or read from environment."""
     application = FastAPI(title="Mini SOC Center API", version="0.2.0")
+    application.add_middleware(RequestBodyLimitMiddleware, max_bytes=8 * 1024 * 1024)
     application.state.store = event_store or EventStore()
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
     application.state.collectors = CollectorRegistry(application.state.store.path)
