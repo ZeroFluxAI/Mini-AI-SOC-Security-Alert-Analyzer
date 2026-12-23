@@ -1,6 +1,6 @@
-# Phase 2 and Phase 3 Code-Level Security Review
+# Phase 2–5 Code-Level Security Review
 
-**Review scope:** repository code and automated tests on the Phase 3 branch, including the Phase 2 baseline. No live industrial environment, Windows endpoint or OT network was accessed. This review is not a production security certification.
+**Review scope:** repository code and automated tests for the Phase 2–5 implementation baseline. The API request-body limit is covered by unit and API integration tests. No live industrial environment, Windows endpoint or OT network was accessed. This review is not a production security certification.
 
 ## Controls reviewed
 
