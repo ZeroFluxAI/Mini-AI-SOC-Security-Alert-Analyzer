@@ -1,6 +1,14 @@
+import importlib.util
+from pathlib import Path
+
 import pytest
 
-from tools.detection_benchmark import run_benchmark
+
+SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "detection_benchmark.py"
+SPEC = importlib.util.spec_from_file_location("detection_benchmark", SCRIPT)
+benchmark = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(benchmark)
+run_benchmark = benchmark.run_benchmark
 
 
 def test_synthetic_benchmark_verifies_ingest_correlation_and_backup():
