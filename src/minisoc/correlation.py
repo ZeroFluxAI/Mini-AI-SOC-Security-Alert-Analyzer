@@ -40,11 +40,17 @@ class FailedThenSuccessfulAuthenticationRule:
         for (source_type, identity), group in groups.items():
             ordered = sorted(group, key=lambda item: item.observed_at)
             failures: deque[SecurityEvent] = deque()
+            recent_failures: deque[SecurityEvent] = deque(maxlen=self.threshold)
             # Process equal-timestamp events as a group so a failure at the exact
             # success timestamp cannot be treated as preceding that success.
             for observed_at, same_time in groupby(ordered, key=lambda item: item.observed_at):
                 while failures and observed_at - failures[0].observed_at > self.window:
                     failures.popleft()
+                while (
+                    recent_failures
+                    and observed_at - recent_failures[0].observed_at > self.window
+                ):
+                    recent_failures.popleft()
                 batch = list(same_time)
                 for current in batch:
                     if current.event_type.casefold() not in _SUCCESS_TYPES:
@@ -53,7 +59,7 @@ class FailedThenSuccessfulAuthenticationRule:
                         continue
                     # Keep alert evidence bounded: the latest threshold failures are
                     # sufficient to demonstrate the sequence, even during a noisy burst.
-                    evidence = list(failures)[-self.threshold:] + [current]
+                    evidence = list(recent_failures) + [current]
                     event_ids = [item.event_id for item in evidence]
                     stable_id = uuid5(
                         NAMESPACE_URL,
@@ -77,8 +83,8 @@ class FailedThenSuccessfulAuthenticationRule:
                         asset_id=current.asset_id,
                         host=current.host,
                     ))
-                failures.extend(
-                    item for item in batch
-                    if item.event_type.casefold() in _FAILURE_TYPES
-                )
+                for item in batch:
+                    if item.event_type.casefold() in _FAILURE_TYPES:
+                        failures.append(item)
+                        recent_failures.append(item)
         return alerts
