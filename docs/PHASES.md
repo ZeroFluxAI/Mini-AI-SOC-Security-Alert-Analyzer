@@ -68,6 +68,20 @@ Initial implementation:
 
 Phase 4 implementation is complete for the documented software scope. Deployment-specific capacity certification remains a release gate. It remains defensive and passive; no autonomous response, exploitation or active OT control is included.
 
+
+## Phase 5 — API boundary hardening and deployment readiness
+
+Initial implementation:
+- [x] Add an 8 MiB ASGI request-body cap that checks declared content length before route parsing and counts streamed/chunked body bytes.
+- [x] Add regression tests for declared oversized bodies, streamed overflow, invalid content-length and non-HTTP ASGI scopes.
+- [ ] Add configurable abuse/rate controls appropriate to the documented single-node deployment; document reverse-proxy enforcement for remote access.
+- [ ] Define operational backup scheduling, restore drills and encrypted backup handling.
+- [ ] Define an evidence-aware event-retention policy, including alert/incident references, holds, auditability and recovery; do not implement deletion before policy approval.
+- [ ] Add a repeatable deployment preflight and service-health checklist.
+- [ ] Validate reverse-proxy TLS, network restrictions, backup recovery and capacity on a dedicated target host.
+
+Phase 5 is in progress. The request-size cap is an application-level safety boundary, not a substitute for proxy-level request limits, rate limiting, TLS termination or host resource controls.
+
 ## Explicitly out of scope
 
 Web application penetration testing, exploitation, payload execution and web-target attack automation belong to NexusAI, not Mini SOC Center.
