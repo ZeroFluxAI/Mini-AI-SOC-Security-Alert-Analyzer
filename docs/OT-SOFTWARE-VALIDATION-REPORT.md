@@ -1,7 +1,7 @@
 # OT Software-Lab Validation Report
 
-**Latest workflow:** [GitHub Actions run 51302513030](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51302513030)  
-**Verified commit:** `bd840e09d3c5f69aa284e37d43783f8393c7a12a`  
+**Latest successful full matrix:** [GitHub Actions run 51302782566 (run 385)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51302782566)  
+**Matrix commit:** `ba6cf61e3bf71b22fc4fc1b8b87ab3664e5f5aa9`  
 **Date:** 2026-12-23  
 **Earlier baseline:** [run 51089754676](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51089754676)  
 **Scope:** controlled in-process FastAPI + SQLite software lab; not a physical OT lab.
@@ -10,11 +10,11 @@
 
 | Python | Ruff | Pytest |
 |---|---|---:|
-| 3.11 | Passed | 148 passed |
-| 3.12 | Passed | 148 passed |
-| 3.13 | Passed | 148 passed |
+| 3.11 | Passed | 155 passed |
+| 3.12 | Passed | 155 passed |
+| 3.13 | Passed | 155 passed |
 
-The latest matrix completed successfully on all three Python versions. The retrieved 3.11 and 3.12 job logs each show 155 passing tests. A non-failing Starlette/httpx deprecation warning remains in the test-client stack.
+All three matrix jobs completed successfully. Each retrieved job log reports 155 passing tests and one non-failing test-client deprecation warning.
 
 ## Sensor-format workload
 
@@ -32,12 +32,12 @@ Throughput is measured only for the first 500 normal-path records, using 20 API 
 
 | Python | Sensor-format path | Ingest records/s | Batch p50 | Batch p95 |
 |---|---|---:|---:|---:|
-| 3.11 | Zeek-shaped | 4,302.87 | 5.644 ms | 6.279 ms |
-| 3.11 | Suricata-shaped | 4,419.77 | 5.584 ms | 5.878 ms |
-| 3.12 | Zeek-shaped | 2,285.39 | 10.736 ms | 11.559 ms |
-| 3.12 | Suricata-shaped | 2,307.83 | 10.815 ms | 11.220 ms |
-| 3.13 | Zeek-shaped | 4,017.72 | 6.092 ms | 6.523 ms |
-| 3.13 | Suricata-shaped | 4,158.20 | 5.928 ms | 6.464 ms |
+| 3.11 | Zeek-shaped | 4,343.74 | 5.605 ms | 5.982 ms |
+| 3.11 | Suricata-shaped | 4,330.77 | 5.587 ms | 6.219 ms |
+| 3.12 | Zeek-shaped | 2,225.31 | 11.051 ms | 12.307 ms |
+| 3.12 | Suricata-shaped | 2,233.85 | 11.108 ms | 11.633 ms |
+| 3.13 | Zeek-shaped | 2,999.05 | 8.288 ms | 10.905 ms |
+| 3.13 | Suricata-shaped | 3,538.50 | 6.990 ms | 7.188 ms |
 
 The variation between hosted runners illustrates why these numbers must not be used as deployment sizing. Repeat the harness on the target host and then perform a separate networked load test against the actual deployment profile.
 
@@ -67,3 +67,8 @@ No production OT network was accessed. No PLC writes, active probes, packet inje
 ## Latest rerun results (2026-12-23)
 
 The current head passed the complete Python 3.11/3.12/3.13 CI matrix, including Ruff, API/CSV test suite and the controlled OT software-lab harness. The retrieved 3.11 and 3.12 logs each report 155 passing tests. For each of the Zeek-shaped and Suricata-shaped workloads, the harness completed the simulated outage/recovery and duplicate replay checks with zero unexplained loss. Example in-process throughput observations from the retrieved logs were 1,643.27 / 1,641.52 records/s on Python 3.11 and 2,322.70 / 2,351.78 records/s on Python 3.12 (Zeek-shaped / Suricata-shaped respectively). These remain hosted-runner regression measurements, not deployment capacity guarantees.
+
+
+## Evidence-size hardening
+
+Authentication correlation retains only the latest configured threshold of failure event IDs plus the success event ID in each alert. The description still reports the total failures observed in the active window. This keeps the alert timeline bounded during unusually noisy bursts while preserving enough linked events to demonstrate the detection sequence. A regression test exercises a 5,000-failure burst.
