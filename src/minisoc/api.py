@@ -376,8 +376,7 @@ def create_app(
         """Return only the original evidence events linked to one alert."""
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
-        records = request.app.state.store.list_alerts(limit=1000)
-        record = next((item for item in records if item.alert.alert_id == alert_id), None)
+        record = request.app.state.store.get_alert(alert_id)
         if record is None:
             raise HTTPException(status_code=404, detail="alert not found")
         return request.app.state.store.get_events_by_ids(record.alert.event_ids)
