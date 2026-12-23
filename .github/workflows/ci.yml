@@ -33,3 +33,5 @@ jobs:
         run: pytest
       - name: Run controlled OT software-lab validation
         run: python tools/ot_lab_harness.py --records 1000 --batch-size 25 --format both
+      - name: Run synthetic detection and SQLite storage benchmark
+        run: python tools/detection_benchmark.py --events 2000
