@@ -28,15 +28,15 @@ The CI matrix runs this benchmark on Python 3.11, 3.12 and 3.13. Results are spe
 
 ## Latest CI observations
 
-Workflow [51361630962](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51361630962) completed successfully on all three Python versions. Each job ran Ruff, 160 tests, the OT software-lab harness and this benchmark with `--events 2000`.
+Workflow [51362368220](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51362368220) completed successfully on all three Python versions. Each job ran Ruff, 163 tests, the OT software-lab harness and this benchmark with `--events 2000`.
 
 The benchmark generated 2,100 events (2,000 failures followed by 100 successes). All 2,100 were inserted and present in the backup. Every backup returned `PRAGMA integrity_check = ok`.
 
 | Python | Insert records/s | Correlation events/s | Backup time | DB + WAL | Backup size |
 |---|---:|---:|---:|---:|---:|
-| 3.11 | 612.65 | 911,406.12 | 4.4 ms | 1,433,600 bytes | 1,433,600 bytes |
-| 3.12 | 276.87 | 467,707.99 | 5.6 ms | 1,433,600 bytes | 1,433,600 bytes |
-| 3.13 | 659.19 | 429,738.56 | 6.0 ms | 1,433,600 bytes | 1,433,600 bytes |
+| 3.11 | 593.16 | 618,891.58 | 8.7 ms | 1,433,600 bytes | 1,433,600 bytes |
+| 3.12 | 714.46 | 427,902.94 | 5.5 ms | 1,433,600 bytes | 1,433,600 bytes |
+| 3.13 | 593.02 | 518,709.48 | 8.9 ms | 1,433,600 bytes | 1,433,600 bytes |
 
 These are single-run observations on GitHub-hosted CI runners. The differences across runner/Python environments demonstrate why they are not a capacity guarantee. The event insert metric includes one SQLite connection/transaction per event, matching the current `EventStore.add` API call pattern. Correlation throughput measures the in-memory rule over the generated event list; it excludes ingestion and API overhead.
 
