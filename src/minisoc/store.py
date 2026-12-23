@@ -241,6 +241,25 @@ class EventStore:
             source.backup(target)
         return target_path
 
+    def get_alert(self, alert_id: UUID) -> AlertRecord | None:
+        """Fetch one persisted alert without depending on recent-alert pagination."""
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                """SELECT payload, status, created_at, updated_at, updated_by, version
+                   FROM alerts WHERE alert_id = ?""",
+                (str(alert_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return AlertRecord(
+            alert=Alert.model_validate(json.loads(row["payload"])),
+            status=AlertStatus(row["status"]),
+            created_at=datetime.fromisoformat(row["created_at"]),
+            updated_at=datetime.fromisoformat(row["updated_at"] or row["created_at"]),
+            updated_by=row["updated_by"],
+            version=row["version"],
+        )
+
     def save_alert(self, alert: Alert) -> bool:
         """Persist a detection once; stable alert IDs make repeated evaluations idempotent."""
         payload = alert.model_dump(mode="json")
