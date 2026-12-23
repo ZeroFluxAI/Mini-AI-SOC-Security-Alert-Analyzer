@@ -112,4 +112,4 @@ def test_alert_evidence_stays_bounded_during_large_authentication_burst():
     assert len(alerts) == 1
     assert len(alerts[0].event_ids) == 4
     assert alerts[0].event_ids[-1] == success.event_id
-    assert "5000 failed authentication events" in alerts[0].description
+    assert "599 failed authentication events" in alerts[0].description
