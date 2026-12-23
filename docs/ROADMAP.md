@@ -20,10 +20,14 @@ Mini SOC Center is a defensive monitoring and security-operations product for sm
 
 Initial implementation now includes a versioned built-in catalog, analyst prerequisites/evidence/false-positive metadata, ATT&CK T1110 mapping for the authentication brute-force family, and deterministic failed-then-successful authentication correlation with stable evidence-linked IDs. The authenticated API exposes the catalog and runs the new correlation rule.
 
-Remaining work:
-- Expand the regression corpus across IT and OT event families.
-- Add analyst-facing related-event timelines and context in the console.
-- Verify performance and storage bounds for larger correlation workloads.
+Delivered in the current Phase 4 implementation:
+- Regression corpus across IT authentication synonyms and negative OT flow, OT device-log, DNS and process families.
+- Authenticated evidence-linked alert timeline API and analyst-console timeline view.
+- Built-in catalog metadata for authentication and existing passive OT rule families.
+- Timestamp-grouped sliding-window authentication correlation with a 20,000-event unmatched regression workload.
+
+Remaining release gate:
+- Deployment-specific sustained throughput, storage-retention and capacity certification on target hardware.
 
 ## Release gates
 
