@@ -151,6 +151,7 @@ def main() -> None:
         alerts = api_request(safe_url, token, "GET", "/api/v1/alerts?limit=500")
         incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
+        detection_catalog = api_request(safe_url, token, "GET", "/api/v1/detections/catalog")
         ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
         ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
         ot_logs = api_request(safe_url, token, "GET", "/api/v1/ot/logs?limit=500")
@@ -309,6 +310,41 @@ def main() -> None:
         st.subheader("Persistent alerts")
         if alerts:
             st.dataframe(pd.DataFrame([flatten_alert(item) for item in alerts]), hide_index=True)
+            alert_choices = {
+                f'{item["alert"]["rule_id"]} · {item["alert"]["title"]} · {item["alert"]["alert_id"]}':
+                item["alert"]["alert_id"]
+                for item in alerts
+            }
+            selected_alert_label = st.selectbox(
+                "Inspect related evidence timeline",
+                list(alert_choices),
+                key="alert_timeline_selection",
+            )
+            if selected_alert_label:
+                try:
+                    timeline = api_request(
+                        safe_url, token, "GET",
+                        f'/api/v1/alerts/{quote(alert_choices[selected_alert_label], safe="")}/timeline',
+                    )
+                    st.markdown("**Original evidence events linked to this alert**")
+                    if timeline:
+                        st.dataframe(pd.DataFrame([
+                            {
+                                "observed_at": item["observed_at"],
+                                "source": item["source"],
+                                "source_type": item["source_type"],
+                                "event_type": item["event_type"],
+                                "severity": item["severity"],
+                                "host": item.get("host"),
+                                "message": item["message"],
+                                "event_id": item["event_id"],
+                            }
+                            for item in timeline
+                        ]), hide_index=True)
+                    else:
+                        st.warning("The alert references evidence that is no longer present in the event store.")
+                except Exception as exc:
+                    show_api_error(exc)
         else:
             st.info("No alerts have been generated.")
         with st.form("alert_status_form"):
@@ -463,6 +499,18 @@ def main() -> None:
         )
 
     with rule_tab:
+        st.subheader("Built-in detection catalog")
+        if detection_catalog:
+            st.dataframe(pd.DataFrame([{
+                "rule_id": item["rule_id"],
+                "title": item["title"],
+                "version": item["version"],
+                "severity": item["severity"],
+                "prerequisites": "; ".join(item["prerequisites"]),
+                "evidence": "; ".join(item["evidence_requirements"]),
+                "false positives": "; ".join(item["false_positive_guidance"]),
+                "ATT&CK": ", ".join(item.get("attack_techniques", [])) or "Not mapped",
+            } for item in detection_catalog]), hide_index=True)
         st.subheader("Sigma-style rule registry")
         if rules:
             st.dataframe(
