@@ -51,7 +51,9 @@ class FailedThenSuccessfulAuthenticationRule:
                         continue
                     if len(failures) < self.threshold:
                         continue
-                    evidence = list(failures) + [current]
+                    # Keep alert evidence bounded: the latest threshold failures are
+                    # sufficient to demonstrate the sequence, even during a noisy burst.
+                    evidence = list(failures)[-self.threshold:] + [current]
                     event_ids = [item.event_id for item in evidence]
                     stable_id = uuid5(
                         NAMESPACE_URL,
@@ -66,8 +68,10 @@ class FailedThenSuccessfulAuthenticationRule:
                         description=(
                             f"{len(failures)} failed authentication events were followed by a "
                             f"successful authentication on {identity} within "
-                            f"{int(self.window.total_seconds())} seconds. Review account, "
-                            "source, and change context; this sequence is not proof of compromise."
+                            f"{int(self.window.total_seconds())} seconds. The alert retains "
+                            f"{self.threshold} representative failures plus the success as evidence. "
+                            "Review account, source, and change context; this sequence is not "
+                            "proof of compromise."
                         ),
                         event_ids=event_ids,
                         asset_id=current.asset_id,
