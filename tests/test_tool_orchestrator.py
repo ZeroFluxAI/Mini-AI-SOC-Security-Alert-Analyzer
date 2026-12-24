@@ -27,9 +27,11 @@ def test_missing_tools_are_reported(tmp_path, monkeypatch):
     assert runner.run_profile("host-audit", str(tmp_path))["summary"]["not_installed"] == 3
 
 def test_pcap_path_must_be_inside_evidence_root(tmp_path, monkeypatch):
-    root=tmp_path/"evidence"; root.mkdir()
+    root = tmp_path / "evidence"
+    root.mkdir()
     monkeypatch.setattr(runner, "EVIDENCE_ROOT", root)
-    outside=tmp_path/"outside.pcap"; outside.write_bytes(b"pcap")
+    outside = tmp_path / "outside.pcap"
+    outside.write_bytes(b"pcap")
     with pytest.raises(ValueError, match="inside configured evidence root"):
         runner.run_profile("offline-pcap", str(tmp_path/"out"), str(outside))
 
@@ -38,9 +40,10 @@ def test_pcap_requires_a_target(tmp_path):
         runner.run_profile("offline-pcap", str(tmp_path/"out"))
 
 @pytest.mark.parametrize("profile", ["filesystem-audit", "endpoint-audit", "malware-scan"])
-def test_directory_profiles_require_directory(tmp_path, monkeypatch):
+def test_directory_profiles_require_directory(profile, tmp_path, monkeypatch):
     root=tmp_path/"evidence"; root.mkdir()
-    f=root/"file.txt"; f.write_text("data")
+    f = root / "file.txt"
+    f.write_text("data")
     monkeypatch.setattr(runner, "EVIDENCE_ROOT", root)
     with pytest.raises(ValueError, match="directory"):
         runner.run_profile(profile, str(tmp_path/"out"), str(f))
