@@ -22,7 +22,9 @@ function Invoke-MiniSOCKali {
         [ValidateSet('SSH','WSL')][string]$Transport='SSH',
         [string]$ComputerName, [string]$User, [string]$Distro='kali-linux',
         [string]$Target, [string]$OutputDirectory='~/minisoc-investigations',
-        [ValidateRange(1,900)][int]$Timeout=180
+        [ValidateRange(1,900)][int]$Timeout=180,
+        [ValidateSet('small','local','industrial')][string]$AITier='small',
+        [switch]$AllowRemoteEvidence
     )
     $connection = Resolve-MiniSOCKaliTransport -Transport $Transport -ComputerName $ComputerName -User $User -Distro $Distro
     if ($Profile -eq 'host-audit' -and $Target) { throw 'host-audit does not accept -Target.' }
@@ -30,8 +32,9 @@ function Invoke-MiniSOCKali {
     foreach ($value in @($Target,$OutputDirectory)) {
         if ($value -and ($value -match '[\x00\r\n]' -or $value.StartsWith('-'))) { throw 'Invalid path argument.' }
     }
-    $commandArgs = @('python3','-m','minisoc.tool_orchestrator','--profile',$Profile,'--output-dir',$OutputDirectory,'--timeout',"$Timeout")
+    $commandArgs = @('python3','-m','minisoc.tool_orchestrator','--profile',$Profile,'--output-dir',$OutputDirectory,'--timeout',"$Timeout",'--ai-tier',$AITier)
     if ($Target) { $commandArgs += @('--target',$Target) }
+    if ($AllowRemoteEvidence) { $commandArgs += '--allow-remote-evidence' }
     if ($connection.Transport -eq 'WSL') {
         & wsl.exe -d $connection.Distro --exec @commandArgs
     } else {
