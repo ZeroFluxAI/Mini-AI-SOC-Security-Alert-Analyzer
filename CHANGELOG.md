@@ -5,6 +5,18 @@ semantic versioning; unreleased work is tracked separately from published releas
 
 ## [Unreleased]
 
+### Security and reliability hardening (unreleased)
+- Viewer event, alert-timeline and OT-log APIs now return minimized event summaries; full event evidence is analyst/admin-only and access is audited.
+- Added evidence-grounded structured AI output validation, IOC syntax/provenance checks, ATT&CK ID rejection, prompt-field redaction, per-analyst inference quotas and pinned public-IP HTTPS transport for remote AI.
+- Raw security-tool output is withheld from remote AI prompts.
+- OT flow and PLC/SCADA event batches now use atomic SQLite transactions; replay repairs passive inventory after a post-commit enrichment failure.
+- Repeated open alerts merge evidence within a bounded window with versioning, highest-severity preservation and audit recording.
+- Authentication correlation now uses normalized account identity; syslog, Linux journald and Windows Event Log adapters populate the identity where source records provide it.
+- Added SQLite page-count capacity limits and sanitized HTTP 507 responses, plus request IDs, privacy-safe structured access logs and process-local HTTP metrics.
+- Added full-history TruffleHog scanning with digest-pinned scanner image, exact historical false-positive fingerprints, metadata-only reporting, and CycloneDX dependency SBOM artifact generation.
+- Added Windows-runner PowerShell parser/identity regression checks. This does not replace real event-log permission and deployment testing.
+- The release remains single-customer/single-site/single-node; durable queues, tenant isolation, SSO/MFA, database encryption, retention enforcement and physical OT acceptance remain release blockers.
+
 ### Security
 - Pin Pillow to upstream commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`, which contains the ImageMath INT32_MIN / -1 overflow fix. The VCS build reports `13.1.0.dev0` and is not published on PyPI; CI separately tests the fixed ImageMath operation in an isolated subprocess, then excludes only this VCS-only package from `pip-audit --local` while auditing the remaining installed dependencies.
 
