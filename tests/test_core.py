@@ -371,3 +371,30 @@ def test_event_api_sets_trusted_received_at_timestamp():
             stored["observed_at"]
         )
         assert datetime.fromisoformat(stored["received_at"]).year != 2000
+
+
+def test_file_backed_event_store_creates_owner_only_database_on_posix(tmp_path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX file permission semantics are unavailable")
+    database = tmp_path / "private" / "minisoc.db"
+    store = EventStore(database)
+    try:
+        assert stat.S_IMODE(database.stat().st_mode) == 0o600
+    finally:
+        store.close()
+
+
+def test_file_backed_event_store_rejects_database_symlink_on_posix(tmp_path):
+    import os
+
+    if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("O_NOFOLLOW is unavailable")
+    target = tmp_path / "real.db"
+    EventStore(target).close()
+    link = tmp_path / "linked.db"
+    link.symlink_to(target)
+    with pytest.raises(OSError):
+        EventStore(link)
