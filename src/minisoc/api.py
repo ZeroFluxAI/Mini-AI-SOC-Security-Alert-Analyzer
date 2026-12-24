@@ -19,7 +19,8 @@ from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
 from minisoc.findings import (
-    FindingCsvImport, FindingImportBatch, FindingStatus, FindingUpdate, parse_finding_csv,
+    FindingCsvImport, FindingImportBatch, FindingSarifImport, FindingStatus, FindingUpdate,
+    parse_finding_csv, parse_finding_sarif,
 )
 from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
@@ -785,6 +786,43 @@ def create_app(
             raise HTTPException(
                 status_code=422,
                 detail=f"CSV import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        for item in batch.findings:
+            finding = item.to_finding()
+            inserted = request.app.state.store.add_finding(finding, principal.subject)
+            accepted += int(inserted)
+            duplicates += int(not inserted)
+            finding_ids.append(str(finding.finding_id))
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.post("/api/v1/findings/import-sarif", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings_sarif(
+        payload: FindingSarifImport,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Import SARIF findings with an explicit artifact-URI to asset-ID mapping."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            parsed = parse_finding_sarif(payload.sarif_json, payload.asset_mapping)
+            batch = FindingImportBatch(findings=parsed)
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail="SARIF import failed validation") from exc
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"SARIF import references unknown asset IDs: {', '.join(missing_assets)}",
             )
         accepted = duplicates = 0
         finding_ids: list[str] = []
