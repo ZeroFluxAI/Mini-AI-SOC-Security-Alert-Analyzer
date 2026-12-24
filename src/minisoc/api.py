@@ -25,7 +25,7 @@ from minisoc.findings import (
 from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
-from minisoc.models import SecurityEvent
+from minisoc.models import SecurityEvent, SecurityEventSummary
 from minisoc.request_limits import DEFAULT_MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
 from minisoc.security_headers import SecurityHeadersMiddleware
 from minisoc.rate_limits import RequestRateLimitMiddleware
@@ -84,6 +84,13 @@ def _require(principal: Principal, *roles: Role) -> None:
         ApiKeyAuthenticator.require(principal, *roles)
     except AuthorizationError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+def _present_event(principal: Principal, event: SecurityEvent) -> SecurityEvent | SecurityEventSummary:
+    """Expose raw event details only to analysts and administrators."""
+    if principal.role == Role.VIEWER:
+        return SecurityEventSummary.from_event(event)
+    return event
 
 
 def create_app(
@@ -153,15 +160,38 @@ def create_app(
         inserted = request.app.state.store.add(event)
         return {"accepted": True, "inserted": inserted, "event_id": str(event.event_id)}
 
-    @application.get("/api/v1/events", response_model=list[SecurityEvent])
+    @application.get(
+        "/api/v1/events",
+        response_model=list[SecurityEvent | SecurityEventSummary],
+    )
     def get_events(
         request: Request,
         limit: int = Query(default=100, ge=1, le=1000),
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ) -> list[SecurityEvent]:
+    ) -> list[SecurityEvent | SecurityEventSummary]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
-        return request.app.state.store.list_events(limit)
+        return [
+            _present_event(principal, event)
+            for event in request.app.state.store.list_events(limit)
+        ]
+
+    @application.get("/api/v1/events/{event_id}/evidence", response_model=SecurityEvent)
+    def get_event_evidence(
+        event_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> SecurityEvent:
+        """Return raw evidence to analysts only and audit the access."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        events = request.app.state.store.get_events_by_ids([event_id])
+        if not events:
+            raise HTTPException(status_code=404, detail="event not found")
+        request.app.state.store.record_audit(
+            principal.subject, "event.evidence.read", "event", str(event_id), {}
+        )
+        return events[0]
 
     @application.post("/api/v1/assets", status_code=status.HTTP_201_CREATED)
     def create_asset(
@@ -320,15 +350,21 @@ def create_app(
             accepted=accepted, duplicates=duplicates, alerts_created=alerts_created,
         )
 
-    @application.get("/api/v1/ot/logs", response_model=list[SecurityEvent])
+    @application.get(
+        "/api/v1/ot/logs",
+        response_model=list[SecurityEvent | SecurityEventSummary],
+    )
     def get_ot_device_logs(
         request: Request,
         limit: int = Query(default=200, ge=1, le=1000),
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ) -> list[SecurityEvent]:
+    ) -> list[SecurityEvent | SecurityEventSummary]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
-        return request.app.state.store.list_ot_device_logs(limit)
+        return [
+            _present_event(principal, event)
+            for event in request.app.state.store.list_ot_device_logs(limit)
+        ]
 
     @application.post("/api/v1/ot/flows", response_model=OTIngestResult,
                       status_code=status.HTTP_202_ACCEPTED)
@@ -400,20 +436,24 @@ def create_app(
         return request.app.state.store.list_alerts(limit, alert_status)
 
     @application.get(
-        "/api/v1/alerts/{alert_id}/timeline", response_model=list[SecurityEvent]
+        "/api/v1/alerts/{alert_id}/timeline",
+        response_model=list[SecurityEvent | SecurityEventSummary],
     )
     def get_alert_timeline(
         alert_id: UUID,
         request: Request,
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
-    ) -> list[SecurityEvent]:
-        """Return only the original evidence events linked to one alert."""
+    ) -> list[SecurityEvent | SecurityEventSummary]:
+        """Return original event summaries to viewers and full evidence to analysts."""
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
         record = request.app.state.store.get_alert(alert_id)
         if record is None:
             raise HTTPException(status_code=404, detail="alert not found")
-        return request.app.state.store.get_events_by_ids(record.alert.event_ids)
+        return [
+            _present_event(principal, event)
+            for event in request.app.state.store.get_events_by_ids(record.alert.event_ids)
+        ]
 
     @application.patch("/api/v1/alerts/{alert_id}", response_model=AlertRecord)
     def update_alert_status(
