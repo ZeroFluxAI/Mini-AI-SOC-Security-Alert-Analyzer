@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+from datetime import datetime, timezone
 from urllib.parse import quote, urlparse
 
 import pandas as pd
@@ -12,6 +13,44 @@ import streamlit as st
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 REQUEST_TIMEOUT = (3, 12)
+
+
+def collector_health_rows(records: list[dict], *, stale_after_seconds: int = 300,
+                          now: datetime | None = None) -> list[dict]:
+    """Classify collector heartbeat freshness for display; never creates an alert."""
+    if not 1 <= stale_after_seconds <= 86_400:
+        raise ValueError("stale_after_seconds must be between 1 and 86400")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    rows = []
+    for item in records:
+        seen = item.get("last_seen_at")
+        age_seconds = None
+        if item.get("status") != "active":
+            state = "inactive"
+        elif not seen:
+            state = "never"
+        else:
+            try:
+                parsed = seen if isinstance(seen, datetime) else datetime.fromisoformat(
+                    str(seen).replace("Z", "+00:00")
+                )
+                if parsed.tzinfo is None or parsed.utcoffset() is None:
+                    raise ValueError("heartbeat timestamp must include a timezone")
+                age_seconds = max(0, int((current - parsed.astimezone(timezone.utc)).total_seconds()))
+                state = "stale" if age_seconds > stale_after_seconds else "healthy"
+            except (TypeError, ValueError, OverflowError):
+                state = "unknown_timestamp"
+        rows.append({
+            "collector": item.get("name", item.get("subject", "unnamed")),
+            "site": item.get("site"),
+            "status": item.get("status"),
+            "last_seen_at": seen,
+            "heartbeat_state": state,
+            "seconds_since_heartbeat": age_seconds,
+        })
+    return rows
 
 
 def validate_api_url(value: str) -> str:
@@ -688,15 +727,30 @@ def main() -> None:
         middle.metric("Passively discovered OT assets", len(ot_assets))
         right.metric("Zone conduits", len(ot_topology))
         st.metric("PLC / SCADA / engineering logs", len(ot_logs))
-        if collector_health:
-            st.markdown("**Collector and sensor health**")
-            st.dataframe(pd.DataFrame([{
-                "collector": item["name"],
-                "site": item.get("site"),
-                "status": item["status"],
-                "last_seen_at": item.get("last_seen_at"),
-                "heartbeat_seen": item["has_heartbeat"],
-            } for item in collector_health]), hide_index=True)
+        st.markdown("**Collector and sensor health**")
+        stale_after_seconds = st.selectbox(
+            "Heartbeat stale threshold (display only)",
+            [60, 300, 900, 3600],
+            index=1,
+            format_func=lambda value: f"{value // 60} min" if value % 60 == 0 else f"{value} sec",
+            key="ot_heartbeat_stale_threshold",
+            help="A dashboard classification only; it does not change collector state or create an incident.",
+        )
+        health_rows = collector_health_rows(
+            collector_health, stale_after_seconds=stale_after_seconds
+        )
+        if health_rows:
+            st.dataframe(pd.DataFrame(health_rows), hide_index=True)
+            stale_active = sum(
+                row["status"] == "active"
+                and row["heartbeat_state"] in {"stale", "never", "unknown_timestamp"}
+                for row in health_rows
+            )
+            if stale_active:
+                st.warning(
+                    f"{stale_active} active collector(s) have stale, missing or invalid heartbeat "
+                    "timestamps. Verify sensor placement and upstream collection independently."
+                )
         else:
             st.info("No collectors are enrolled. Enroll sensors from the administrator workflow.")
 
