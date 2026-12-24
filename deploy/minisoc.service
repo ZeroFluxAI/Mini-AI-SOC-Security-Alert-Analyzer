@@ -1,0 +1,38 @@
+[Unit]
+Description=Mini SOC Center API
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=minisoc
+Group=minisoc
+WorkingDirectory=/opt/minisoc
+EnvironmentFile=/etc/minisoc/minisoc.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/minisoc/.venv/bin/uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+StateDirectory=minisoc
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/minisoc
+
+[Install]
+WantedBy=multi-user.target

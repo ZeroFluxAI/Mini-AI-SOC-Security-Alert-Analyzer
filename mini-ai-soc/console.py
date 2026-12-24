@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 import pandas as pd
@@ -12,6 +13,78 @@ import streamlit as st
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 REQUEST_TIMEOUT = (3, 12)
+
+
+def filter_ot_flows_by_window(
+    records: list[dict], window: str, *, now: datetime | None = None
+) -> list[dict]:
+    """Filter the API's bounded OT flow page by observation time."""
+    durations = {
+        "1h": timedelta(hours=1),
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+    }
+    if window == "all":
+        return list(records)
+    if window not in durations:
+        raise ValueError("window must be one of: 1h, 24h, 7d, all")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    cutoff = current.astimezone(timezone.utc) - durations[window]
+    filtered = []
+    for item in records:
+        flow = item.get("flow", {}) if isinstance(item, dict) else {}
+        observed = flow.get("observed_at") if isinstance(flow, dict) else None
+        try:
+            parsed = observed if isinstance(observed, datetime) else datetime.fromisoformat(
+                str(observed).replace("Z", "+00:00")
+            )
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                continue
+            if parsed.astimezone(timezone.utc) >= cutoff:
+                filtered.append(item)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return filtered
+
+
+def collector_health_rows(records: list[dict], *, stale_after_seconds: int = 300,
+                          now: datetime | None = None) -> list[dict]:
+    """Classify collector heartbeat freshness for display; never creates an alert."""
+    if not 1 <= stale_after_seconds <= 86_400:
+        raise ValueError("stale_after_seconds must be between 1 and 86400")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    rows = []
+    for item in records:
+        seen = item.get("last_seen_at")
+        age_seconds = None
+        if item.get("status") != "active":
+            state = "inactive"
+        elif not seen:
+            state = "never"
+        else:
+            try:
+                parsed = seen if isinstance(seen, datetime) else datetime.fromisoformat(
+                    str(seen).replace("Z", "+00:00")
+                )
+                if parsed.tzinfo is None or parsed.utcoffset() is None:
+                    raise ValueError("heartbeat timestamp must include a timezone")
+                age_seconds = max(0, int((current - parsed.astimezone(timezone.utc)).total_seconds()))
+                state = "stale" if age_seconds > stale_after_seconds else "healthy"
+            except (TypeError, ValueError, OverflowError):
+                state = "unknown_timestamp"
+        rows.append({
+            "collector": item.get("name", item.get("subject", "unnamed")),
+            "site": item.get("site"),
+            "status": item.get("status"),
+            "last_seen_at": seen,
+            "heartbeat_state": state,
+            "seconds_since_heartbeat": age_seconds,
+        })
+    return rows
 
 
 def validate_api_url(value: str) -> str:
@@ -150,10 +223,14 @@ def main() -> None:
         assets = api_request(safe_url, token, "GET", "/api/v1/assets?limit=500")
         alerts = api_request(safe_url, token, "GET", "/api/v1/alerts?limit=500")
         incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
+        findings = api_request(safe_url, token, "GET", "/api/v1/findings?limit=500")
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
+        detection_catalog = api_request(safe_url, token, "GET", "/api/v1/detections/catalog")
+        playbooks = api_request(safe_url, token, "GET", "/api/v1/playbooks")
         ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
         ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
         ot_logs = api_request(safe_url, token, "GET", "/api/v1/ot/logs?limit=500")
+        collector_health = api_request(safe_url, token, "GET", "/api/v1/collectors/health")
     except Exception as exc:
         show_api_error(exc)
         return
@@ -171,18 +248,19 @@ def main() -> None:
     if not can_write:
         st.info("Viewer role: data is read-only. Analyst or admin role is required for changes.")
 
-    overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab, ot_tab = st.tabs(
-        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules", "OT visibility"]
+    overview, event_tab, asset_tab, alert_tab, incident_tab, finding_tab, rule_tab, ot_tab = st.tabs(
+        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Findings", "Detection rules", "OT visibility"]
     )
 
     with overview:
-        c1, c2, c3, c4, c5, c6 = st.columns(6)
+        c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
         c1.metric("Recent events", len(events))
         c2.metric("Inventory assets", len(assets))
         c3.metric("Open alerts", len(open_alerts))
         c4.metric("Active incidents", len(open_incidents))
-        c5.metric("OT flow records", len(ot_flows))
-        c6.metric("OT assets", sum(item.get("environment") == "ot" for item in assets))
+        c5.metric("Open findings", sum(item["status"] not in {"remediated", "false_positive"} for item in findings))
+        c6.metric("OT flow records", len(ot_flows))
+        c7.metric("Active collectors", sum(item["status"] == "active" for item in collector_health))
         st.info(
             "This console reads persisted API records. It does not imply real-time telemetry; "
             "use Refresh data to retrieve the latest records."
@@ -309,6 +387,58 @@ def main() -> None:
         st.subheader("Persistent alerts")
         if alerts:
             st.dataframe(pd.DataFrame([flatten_alert(item) for item in alerts]), hide_index=True)
+            alert_choices = {
+                f'{item["alert"]["rule_id"]} · {item["alert"]["title"]} · {item["alert"]["alert_id"]}':
+                item["alert"]["alert_id"]
+                for item in alerts
+            }
+            selected_alert_label = st.selectbox(
+                "Inspect related evidence timeline",
+                list(alert_choices),
+                key="alert_timeline_selection",
+            )
+            if selected_alert_label:
+                try:
+                    timeline = api_request(
+                        safe_url, token, "GET",
+                        f'/api/v1/alerts/{quote(alert_choices[selected_alert_label], safe="")}/timeline',
+                    )
+                    st.markdown("**Original evidence events linked to this alert**")
+                    if timeline:
+                        st.dataframe(pd.DataFrame([
+                            {
+                                "observed_at": item["observed_at"],
+                                "source": item["source"],
+                                "source_type": item["source_type"],
+                                "event_type": item["event_type"],
+                                "severity": item["severity"],
+                                "host": item.get("host"),
+                                "message": item["message"],
+                                "event_id": item["event_id"],
+                            }
+                            for item in timeline
+                        ]), hide_index=True)
+                    else:
+                        st.warning("The alert references evidence that is no longer present in the event store.")
+                except Exception as exc:
+                    show_api_error(exc)
+                if can_write and st.button(
+                    "Generate local AI advisory",
+                    key="generate_alert_ai_advisory",
+                    help="Sends bounded alert evidence to the configured loopback Ollama service.",
+                ):
+                    try:
+                        result = api_request(
+                            safe_url, token, "POST",
+                            f'/api/v1/alerts/{quote(alert_choices[selected_alert_label], safe="")}/ai-advisory',
+                        )
+                        st.caption(
+                            f"Optional local model: {result['model']} · "
+                            f"{result['evidence_event_count']} evidence events · advisory only"
+                        )
+                        st.markdown(result["advisory"])
+                    except Exception as exc:
+                        show_api_error(exc)
         else:
             st.info("No alerts have been generated.")
         with st.form("alert_status_form"):
@@ -334,6 +464,115 @@ def main() -> None:
             st.dataframe(pd.DataFrame([flatten_incident(item) for item in incidents]), hide_index=True)
         else:
             st.info("No incidents have been created.")
+        if incidents:
+            incident_choices = {
+                f'{item["title"]} · {item["incident_id"]}': item["incident_id"]
+                for item in incidents
+            }
+            selected_incident_label = st.selectbox(
+                "Inspect incident case activity",
+                list(incident_choices),
+                key="incident_activity_selection",
+            )
+            selected_incident_id = incident_choices[selected_incident_label]
+            try:
+                activity = api_request(
+                    safe_url, token, "GET",
+                    f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/activity',
+                )
+                st.markdown("**Append-only case activity and analyst notes**")
+                if activity:
+                    st.dataframe(pd.DataFrame([{
+                        "occurred_at": item["occurred_at"],
+                        "actor": item["actor"],
+                        "action": item["action"],
+                        "details": item["details"],
+                    } for item in activity]), hide_index=True)
+                else:
+                    st.info("No case activity has been recorded.")
+            except Exception as exc:
+                show_api_error(exc)
+            with st.form("incident_note_form"):
+                note_body = st.text_area("Add an analyst case note", max_chars=4000)
+                add_note = st.form_submit_button("Append case note", disabled=not can_write)
+            if add_note:
+                try:
+                    api_request(
+                        safe_url, token, "POST",
+                        f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/notes',
+                        {"body": note_body},
+                    )
+                    st.success("Case note appended to the audit timeline.")
+                    st.rerun()
+                except Exception as exc:
+                    show_api_error(exc)
+            try:
+                report = api_request(
+                    safe_url, token, "GET",
+                    f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/report',
+                )
+                st.download_button(
+                    "Download incident case report (JSON)",
+                    data=json.dumps(report, indent=2),
+                    file_name=f"incident-{selected_incident_id}.json",
+                    mime="application/json",
+                )
+            except Exception as exc:
+                show_api_error(exc)
+            if playbooks:
+                st.markdown("**Manual response playbooks**")
+                st.caption(
+                    "Templates are guidance only. Approval records do not execute actions; "
+                    "any intervention remains outside Mini SOC and follows site policy."
+                )
+                playbook_choices = {
+                    f'{item["title"]} · {item["playbook_id"]}': item
+                    for item in playbooks
+                }
+                selected_playbook_label = st.selectbox(
+                    "Playbook template", list(playbook_choices),
+                    key="incident_playbook_selection",
+                )
+                selected_playbook = playbook_choices[selected_playbook_label]
+                st.write(selected_playbook["summary"])
+                approval_steps = [
+                    item for item in selected_playbook["steps"]
+                    if item["approval_required"]
+                ]
+                if approval_steps:
+                    with st.form("playbook_approval_form"):
+                        approval_step_labels = {
+                            f'{item["title"]} · {item["step_id"]}': item
+                            for item in approval_steps
+                        }
+                        selected_step_label = st.selectbox(
+                            "Step requiring human approval",
+                            list(approval_step_labels),
+                        )
+                        decision = st.selectbox("Decision", ["approved", "rejected"])
+                        rationale = st.text_area("Approval rationale", max_chars=1000)
+                        record_approval = st.form_submit_button(
+                            "Record approval decision", disabled=not can_write
+                        )
+                    if record_approval:
+                        try:
+                            step = approval_step_labels[selected_step_label]
+                            result = api_request(
+                                safe_url, token, "POST",
+                                f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/playbook-approvals',
+                                {
+                                    "playbook_id": selected_playbook["playbook_id"],
+                                    "step_id": step["step_id"],
+                                    "decision": decision,
+                                    "rationale": rationale,
+                                },
+                            )
+                            st.success(
+                                f"Approval decision recorded ({result['details']['decision']}); "
+                                "no action was executed."
+                            )
+                        except Exception as exc:
+                            show_api_error(exc)
         with st.form("create_incident_form"):
             title = st.text_input("Incident title")
             description = st.text_area("Description")
@@ -384,6 +623,128 @@ def main() -> None:
             except Exception as exc:
                 show_api_error(exc)
 
+    with finding_tab:
+        st.subheader("Vulnerability and configuration findings")
+        st.caption(
+            "Imported assessment/baseline records only. Mini SOC does not actively scan assets "
+            "or change endpoint configuration."
+        )
+        if findings:
+            st.dataframe(pd.DataFrame([{
+                "finding_id": item["finding_id"],
+                "asset_id": item["asset_id"],
+                "category": item["category"],
+                "title": item["title"],
+                "severity": item["severity"],
+                "status": item["status"],
+                "source": item["source"],
+                "external_id": item.get("external_id"),
+                "assigned_to": item.get("assigned_to"),
+                "version": item["version"],
+            } for item in findings]), hide_index=True)
+        else:
+            st.info("No vulnerability or configuration findings have been imported.")
+
+        if assets:
+            asset_choices = {
+                f'{item["name"]} · {item["asset_id"]}': item["asset_id"]
+                for item in assets
+            }
+            with st.form("create_finding_form"):
+                st.markdown("**Import an asset-linked finding**")
+                selected_asset_label = st.selectbox("Affected asset", list(asset_choices))
+                category = st.selectbox("Finding category", ["vulnerability", "configuration"])
+                source = st.text_input("Source", value="operator-import")
+                external_id = st.text_input("External finding ID (optional)")
+                finding_title = st.text_input("Finding title")
+                finding_severity = st.selectbox(
+                    "Finding severity", ["info", "low", "medium", "high", "critical"],
+                    index=3,
+                )
+                finding_description = st.text_area("Description", max_chars=4000)
+                finding_remediation = st.text_area("Remediation guidance", max_chars=4000)
+                create_finding = st.form_submit_button(
+                    "Import finding", disabled=not can_write
+                )
+            if create_finding:
+                try:
+                    item = {
+                        "asset_id": asset_choices[selected_asset_label],
+                        "category": category,
+                        "source": source,
+                        "title": finding_title,
+                        "severity": finding_severity,
+                        "description": finding_description,
+                        "remediation": finding_remediation,
+                    }
+                    if external_id.strip():
+                        item["external_id"] = external_id.strip()
+                    result = api_request(
+                        safe_url, token, "POST", "/api/v1/findings/import",
+                        {"findings": [item]},
+                    )
+                    st.success(
+                        f"Finding import accepted: {result['accepted']} new, "
+                        f"{result['duplicates']} duplicate."
+                    )
+                except Exception as exc:
+                    show_api_error(exc)
+
+        if findings:
+            finding_choices = {
+                f'{item["title"]} · {item["finding_id"]}': item
+                for item in findings
+            }
+            with st.form("update_finding_form"):
+                selected_finding_label = st.selectbox(
+                    "Finding to update", list(finding_choices)
+                )
+                selected_finding = finding_choices[selected_finding_label]
+                new_finding_status = st.selectbox(
+                    "Remediation status",
+                    [
+                        "open", "triaged", "accepted",
+                        "remediation_in_progress", "remediated", "false_positive",
+                    ],
+                    index=[
+                        "open", "triaged", "accepted",
+                        "remediation_in_progress", "remediated", "false_positive",
+                    ].index(selected_finding["status"]),
+                )
+                finding_assignee = st.text_input(
+                    "Assigned owner (leave blank to keep unchanged)"
+                )
+                remediation_text = st.text_area(
+                    "Updated remediation guidance (leave blank to keep unchanged)",
+                    max_chars=4000,
+                )
+                update_finding_action = st.form_submit_button(
+                    "Update finding", disabled=not can_write
+                )
+            if update_finding_action:
+                try:
+                    payload = {
+                        "status": new_finding_status,
+                        "expected_version": selected_finding["version"],
+                    }
+                    if finding_assignee.strip():
+                        payload["assigned_to"] = finding_assignee.strip()
+                    if remediation_text.strip():
+                        payload["remediation"] = remediation_text.strip()
+                    updated = api_request(
+                        safe_url, token, "PATCH",
+                        f'/api/v1/findings/{quote(selected_finding["finding_id"], safe="")}',
+                        payload,
+                    )
+                    st.success(
+                        f"Finding updated to {updated['status']} "
+                        f"(version {updated['version']})."
+                    )
+                except Exception as exc:
+                    show_api_error(exc)
+        else:
+            st.info("Import a finding to enable remediation tracking.")
+
     with ot_tab:
         st.subheader("Passive industrial network visibility")
         st.caption(
@@ -391,24 +752,83 @@ def main() -> None:
             "inspect control payloads or issue commands to industrial equipment."
         )
         ot_assets = [item for item in assets if item.get("environment") == "ot"]
+        time_window = st.selectbox(
+            "OT flow observation window",
+            ["1h", "24h", "7d", "all"],
+            index=1,
+            format_func=lambda value: {
+                "1h": "Last hour", "24h": "Last 24 hours",
+                "7d": "Last 7 days", "all": "All returned records",
+            }[value],
+            key="ot_flow_time_window",
+        )
+        window_flows = filter_ot_flows_by_window(ot_flows, time_window)
+        st.caption(
+            f"Time filter applies to the latest {len(ot_flows)} flow records returned by the API; "
+            "it is not a full-database historical query."
+        )
         protocol_counts = {}
-        for item in ot_flows:
+        for item in window_flows:
             protocol = item.get("protocol", "unknown")
             protocol_counts[protocol] = protocol_counts.get(protocol, 0) + 1
         left, middle, right = st.columns(3)
-        left.metric("Observed OT flows", len(ot_flows))
+        left.metric("Observed OT flows in window", len(window_flows))
         middle.metric("Passively discovered OT assets", len(ot_assets))
         right.metric("Zone conduits", len(ot_topology))
         st.metric("PLC / SCADA / engineering logs", len(ot_logs))
+        st.markdown("**Collector and sensor health**")
+        stale_after_seconds = st.selectbox(
+            "Heartbeat stale threshold (display only)",
+            [60, 300, 900, 3600],
+            index=1,
+            format_func=lambda value: f"{value // 60} min" if value % 60 == 0 else f"{value} sec",
+            key="ot_heartbeat_stale_threshold",
+            help="A dashboard classification only; it does not change collector state or create an incident.",
+        )
+        health_rows = collector_health_rows(
+            collector_health, stale_after_seconds=stale_after_seconds
+        )
+        if health_rows:
+            st.dataframe(pd.DataFrame(health_rows), hide_index=True)
+            stale_active = sum(
+                row["status"] == "active"
+                and row["heartbeat_state"] in {"stale", "never", "unknown_timestamp"}
+                for row in health_rows
+            )
+            if stale_active:
+                st.warning(
+                    f"{stale_active} active collector(s) have stale, missing or invalid heartbeat "
+                    "timestamps. Verify sensor placement and upstream collection independently."
+                )
+        else:
+            st.info("No collectors are enrolled. Enroll sensors from the administrator workflow.")
+
         if protocol_counts:
             st.markdown("**Observed protocol distribution**")
-            st.dataframe(
-                pd.DataFrame([
-                    {"protocol": protocol, "observations": count}
-                    for protocol, count in sorted(protocol_counts.items())
-                ]),
-                hide_index=True,
+            protocol_frame = pd.DataFrame([
+                {"protocol": protocol, "observations": count}
+                for protocol, count in sorted(protocol_counts.items())
+            ]).set_index("protocol")
+            st.bar_chart(protocol_frame)
+            protocol_filter = st.selectbox(
+                "Filter OT flows by protocol",
+                ["all"] + sorted(protocol_counts),
+                key="ot_protocol_filter",
             )
+            zone_values = sorted({
+                zone
+                for item in window_flows
+                for zone in (item["flow"].get("source_zone"), item["flow"].get("destination_zone"))
+                if zone
+            })
+            zone_filter = st.selectbox(
+                "Filter OT flows by zone",
+                ["all"] + zone_values,
+                key="ot_zone_filter",
+            )
+        else:
+            protocol_filter = "all"
+            zone_filter = "all"
         if ot_topology:
             st.markdown("**Observed zone-to-zone communication**")
             st.dataframe(pd.DataFrame(ot_topology), hide_index=True)
@@ -433,8 +853,20 @@ def main() -> None:
         else:
             st.info("No PLC, SCADA or engineering-workstation log events have been ingested.")
 
-        if ot_flows:
+        if window_flows:
             st.markdown("**Recent passive OT flow evidence**")
+            visible_flows = [
+                item for item in window_flows
+                if (protocol_filter == "all" or item["protocol"] == protocol_filter)
+                and (
+                    zone_filter == "all"
+                    or zone_filter in {
+                        item["flow"].get("source_zone"),
+                        item["flow"].get("destination_zone"),
+                    }
+                )
+            ]
+            st.caption(f"Showing {len(visible_flows)} of {len(window_flows)} records in this time window.")
             st.dataframe(pd.DataFrame([
                 {
                     "observed_at": item["flow"]["observed_at"],
@@ -449,10 +881,10 @@ def main() -> None:
                     "packets": item["flow"]["packet_count"],
                     "bytes": item["flow"]["byte_count"],
                 }
-                for item in ot_flows
+                for item in visible_flows
             ]), hide_index=True)
         else:
-            st.info("No passive OT flow metadata has been ingested.")
+            st.info("No passive OT flow metadata was returned in the selected time window.")
         if ot_assets:
             st.markdown("**OT inventory enriched from passive observations**")
             st.dataframe(pd.DataFrame(ot_assets), hide_index=True)
@@ -463,6 +895,18 @@ def main() -> None:
         )
 
     with rule_tab:
+        st.subheader("Built-in detection catalog")
+        if detection_catalog:
+            st.dataframe(pd.DataFrame([{
+                "rule_id": item["rule_id"],
+                "title": item["title"],
+                "version": item["version"],
+                "severity": item["severity"],
+                "prerequisites": "; ".join(item["prerequisites"]),
+                "evidence": "; ".join(item["evidence_requirements"]),
+                "false positives": "; ".join(item["false_positive_guidance"]),
+                "ATT&CK": ", ".join(item.get("attack_techniques", [])) or "Not mapped",
+            } for item in detection_catalog]), hide_index=True)
         st.subheader("Sigma-style rule registry")
         if rules:
             st.dataframe(

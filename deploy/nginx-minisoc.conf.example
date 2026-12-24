@@ -1,0 +1,45 @@
+# Example Nginx HTTPS reverse-proxy server block for Mini SOC Center.
+# Review with the site/network owner before deployment. Replace certificate paths
+# and server_name; restrict ingress with the site firewall and, where required,
+# an explicit allowlist. Do not expose the Uvicorn port directly.
+#
+# The two *_zone directives belong in Nginx's http {} context. Put them in the
+# main nginx.conf http block or an included file that is loaded from http {}.
+limit_req_zone $binary_remote_addr zone=minisoc_api:10m rate=5r/s;
+limit_conn_zone $binary_remote_addr zone=minisoc_conn:10m;
+
+server {
+    listen 443 ssl;
+    server_name soc.example.invalid;
+
+    ssl_certificate /etc/ssl/certs/minisoc-fullchain.pem;
+    ssl_certificate_key /etc/ssl/private/minisoc-private-key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:MINISOC_TLS:10m;
+    ssl_session_timeout 10m;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    client_max_body_size 8m;
+    client_body_timeout 15s;
+    client_header_timeout 15s;
+    keepalive_timeout 15s;
+
+    limit_req zone=minisoc_api burst=20 nodelay;
+    limit_conn minisoc_conn 20;
+    limit_req_status 429;
+    limit_conn_status 429;
+
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Replace, do not append, untrusted client-supplied forwarding headers.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 3s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
+    }
+}

@@ -1,4 +1,5 @@
 """Authenticated API boundary for the Mini SOC operational workflows."""
+import os
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -6,6 +7,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, st
 from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
+from minisoc.ai_advisor import AIAdvisoryError, request_local_advisory
 from minisoc.auth import (
     ApiKeyAuthenticator,
     AuthenticationError,
@@ -16,11 +18,21 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
+from minisoc.findings import (
+    FindingCsvImport, FindingImportBatch, FindingSarifImport, FindingStatus, FindingUpdate,
+    parse_finding_csv, parse_finding_sarif,
+)
+from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
+from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
+from minisoc.request_limits import DEFAULT_MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
+from minisoc.security_headers import SecurityHeadersMiddleware
+from minisoc.rate_limits import RequestRateLimitMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
+from minisoc.playbooks import Playbook, get_playbook, list_playbooks
 from minisoc.ot_visibility import (
     OTFlowBatch, OTFlowRecord, OTIngestResult, OTTopologyEdge,
     identify_protocol, service_endpoint_ip,
@@ -42,6 +54,8 @@ from minisoc.workflows import (
     AuditRecord,
     Incident,
     IncidentCreate,
+    IncidentNoteCreate,
+    PlaybookApprovalCreate,
     IncidentStatus,
     IncidentUpdate,
 )
@@ -78,7 +92,29 @@ def create_app(
 ) -> FastAPI:
     """Build an API instance; secrets are injected or read from environment."""
     application = FastAPI(title="Mini SOC Center API", version="0.2.0")
-    application.state.store = event_store or EventStore()
+    try:
+        rate_limit_per_minute = int(os.getenv("MINISOC_RATE_LIMIT_PER_MINUTE", "0"))
+        burst_default = (
+            min(20, rate_limit_per_minute) if rate_limit_per_minute > 0 else 20
+        )
+        rate_limit_burst = int(
+            os.getenv("MINISOC_RATE_LIMIT_BURST", str(burst_default))
+        )
+    except ValueError as exc:
+        raise RuntimeError("Mini SOC rate-limit settings must be integers") from exc
+    if rate_limit_per_minute < 0 or rate_limit_burst < 1:
+        raise RuntimeError("Mini SOC rate-limit settings are outside valid bounds")
+    application.add_middleware(
+        RequestBodyLimitMiddleware, max_bytes=DEFAULT_MAX_REQUEST_BODY_BYTES
+    )
+    application.add_middleware(
+        RequestRateLimitMiddleware,
+        requests_per_minute=rate_limit_per_minute,
+        burst=rate_limit_burst,
+    )
+    application.add_middleware(SecurityHeadersMiddleware)
+    database_path = os.getenv("MINISOC_DB_PATH", "data/minisoc.db")
+    application.state.store = event_store or EventStore(database_path)
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
     application.state.collectors = CollectorRegistry(application.state.store.path)
 
@@ -191,6 +227,17 @@ def create_app(
             raise HTTPException(status_code=404, detail="asset not found")
         return asset
 
+    @application.get(
+        "/api/v1/detections/catalog", response_model=list[DetectionCatalogEntry]
+    )
+    def get_detection_catalog(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[DetectionCatalogEntry]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return list_detection_catalog()
+
     @application.post("/api/v1/detections/evaluate", response_model=list[Alert])
     def evaluate_detections(
         request: Request,
@@ -200,12 +247,16 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
         events = request.app.state.store.list_events(limit)
-        alerts = FailedAuthenticationBurstRule().evaluate(events)
+        alerts = (
+            FailedAuthenticationBurstRule().evaluate(events)
+            + FailedThenSuccessfulAuthenticationRule().evaluate(events)
+        )
         for alert in alerts:
             request.app.state.store.save_alert(alert)
         request.app.state.store.record_audit(
-            principal.subject, "detection.evaluated", "detection", "MINISOC-AUTH-001",
-            {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts))},
+            principal.subject, "detection.evaluated", "detection", "authentication-correlation",
+            {"events_reviewed": str(len(events)), "alerts_found": str(len(alerts)),
+             "rule_ids": "MINISOC-AUTH-001,MINISOC-AUTH-002"},
         )
         return alerts
 
@@ -347,6 +398,22 @@ def create_app(
         principal = _principal(request, x_soc_token)
         _require(principal, Role.VIEWER, Role.ANALYST)
         return request.app.state.store.list_alerts(limit, alert_status)
+
+    @application.get(
+        "/api/v1/alerts/{alert_id}/timeline", response_model=list[SecurityEvent]
+    )
+    def get_alert_timeline(
+        alert_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[SecurityEvent]:
+        """Return only the original evidence events linked to one alert."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        record = request.app.state.store.get_alert(alert_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="alert not found")
+        return request.app.state.store.get_events_by_ids(record.alert.event_ids)
 
     @application.patch("/api/v1/alerts/{alert_id}", response_model=AlertRecord)
     def update_alert_status(
@@ -503,6 +570,307 @@ def create_app(
             )
         return incident
 
+    @application.post("/api/v1/alerts/{alert_id}/ai-advisory")
+    def create_alert_ai_advisory(
+        alert_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Generate an optional local advisory; it never changes alerts or incidents."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        if os.getenv("MINISOC_AI_ENABLED", "0").casefold() not in {"1", "true", "yes"}:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI advisory is disabled; set MINISOC_AI_ENABLED=1 to enable it",
+            )
+        record = request.app.state.store.get_alert(alert_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="alert not found")
+        events = request.app.state.store.get_events_by_ids(record.alert.event_ids)
+        model = os.getenv("MINISOC_OLLAMA_MODEL", "minisoc-ai")
+        try:
+            timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
+            advisory = request_local_advisory(
+                record.alert, events,
+                base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
+                model=model,
+                timeout=timeout,
+            )
+        except (ValueError, AIAdvisoryError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI advisory is unavailable or its configuration is invalid",
+            ) from exc
+        request.app.state.store.record_audit(
+            principal.subject, "ai.advisory.generated", "alert", str(alert_id),
+            {"model": model[:100], "evidence_events": str(min(len(events), 20))},
+        )
+        return {
+            "alert_id": str(alert_id),
+            "model": model,
+            "advisory": advisory,
+            "evidence_event_count": min(len(events), 20),
+            "advisory_only": True,
+        }
+
+    @application.get("/api/v1/incidents/{incident_id}/activity", response_model=list[AuditRecord])
+    def get_incident_activity(
+        incident_id: UUID,
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[AuditRecord]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        return request.app.state.store.list_audit(
+            limit, entity_type="incident", entity_id=str(incident_id)
+        )
+
+    @application.post(
+        "/api/v1/incidents/{incident_id}/notes",
+        response_model=AuditRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_incident_note(
+        incident_id: UUID,
+        note: IncidentNoteCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AuditRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        return request.app.state.store.record_audit(
+            principal.subject, "incident.note_added", "incident", str(incident_id),
+            {"note": note.body},
+        )
+
+    @application.get("/api/v1/incidents/{incident_id}/report")
+    def export_incident_report(
+        incident_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        activity = request.app.state.store.list_audit(
+            500, entity_type="incident", entity_id=str(incident_id)
+        )
+        return {
+            "incident": incident,
+            "activity": activity,
+            "exported_at": datetime.now(UTC),
+            "evidence_note": "Original event evidence remains in the event store; this report contains references and case activity.",
+        }
+
+    @application.get("/api/v1/playbooks", response_model=list[Playbook])
+    def get_playbooks(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[Playbook]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return list_playbooks()
+
+    @application.get("/api/v1/playbooks/{playbook_id}", response_model=Playbook)
+    def get_playbook_template(
+        playbook_id: str,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Playbook:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        playbook = get_playbook(playbook_id)
+        if playbook is None:
+            raise HTTPException(status_code=404, detail="playbook not found")
+        return playbook
+
+    @application.post(
+        "/api/v1/incidents/{incident_id}/playbook-approvals",
+        response_model=AuditRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def record_playbook_approval(
+        incident_id: UUID,
+        approval: PlaybookApprovalCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AuditRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        playbook = get_playbook(approval.playbook_id)
+        if playbook is None:
+            raise HTTPException(status_code=404, detail="playbook not found")
+        step = next((item for item in playbook.steps if item.step_id == approval.step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail="playbook step not found")
+        if not step.approval_required:
+            raise HTTPException(
+                status_code=422, detail="this playbook step does not require an approval record"
+            )
+        return request.app.state.store.record_audit(
+            principal.subject, "incident.playbook_approval_recorded", "incident",
+            str(incident_id),
+            {
+                "playbook_id": approval.playbook_id,
+                "step_id": approval.step_id,
+                "decision": approval.decision.value,
+                "rationale": approval.rationale,
+                "execution": "not_performed",
+            },
+        )
+
+    @application.post("/api/v1/findings/import", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings(
+        batch: FindingImportBatch,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"finding import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        try:
+            for item in batch.findings:
+                finding = item.to_finding()
+                inserted = request.app.state.store.add_finding(finding, principal.subject)
+                accepted += int(inserted)
+                duplicates += int(not inserted)
+                finding_ids.append(str(finding.finding_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.post("/api/v1/findings/import-csv", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings_csv(
+        payload: FindingCsvImport,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            batch = FindingImportBatch(findings=parse_finding_csv(payload.csv_text))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"CSV import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        for item in batch.findings:
+            finding = item.to_finding()
+            inserted = request.app.state.store.add_finding(finding, principal.subject)
+            accepted += int(inserted)
+            duplicates += int(not inserted)
+            finding_ids.append(str(finding.finding_id))
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.post("/api/v1/findings/import-sarif", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings_sarif(
+        payload: FindingSarifImport,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Import SARIF findings with an explicit artifact-URI to asset-ID mapping."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            parsed = parse_finding_sarif(payload.sarif_json, payload.asset_mapping)
+            batch = FindingImportBatch(findings=parsed)
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail="SARIF import failed validation") from exc
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"SARIF import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        for item in batch.findings:
+            finding = item.to_finding()
+            inserted = request.app.state.store.add_finding(finding, principal.subject)
+            accepted += int(inserted)
+            duplicates += int(not inserted)
+            finding_ids.append(str(finding.finding_id))
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.get("/api/v1/findings")
+    def get_findings(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        finding_status: FindingStatus | None = Query(default=None, alias="status"),
+        asset_id: UUID | None = None,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[dict[str, object]]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return [
+            item.model_dump(mode="json")
+            for item in request.app.state.store.list_findings(limit, finding_status, asset_id)
+        ]
+
+    @application.patch("/api/v1/findings/{finding_id}")
+    def update_finding(
+        finding_id: UUID,
+        update: FindingUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        finding = request.app.state.store.update_finding(
+            finding_id, update, principal.subject
+        )
+        if finding is None:
+            if request.app.state.store.get_finding(finding_id) is None:
+                raise HTTPException(status_code=404, detail="finding not found")
+            raise HTTPException(status_code=409, detail="finding version conflict; reload before updating")
+        return finding.model_dump(mode="json")
+
     @application.get("/metrics", response_class=Response)
     def get_metrics(
         request: Request,
@@ -584,6 +952,28 @@ def create_app(
             {"name": enrollment.collector.name, "site": enrollment.collector.site or ""},
         )
         return enrollment
+
+    @application.get("/api/v1/collectors/health")
+    def collector_health(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[dict[str, object]]:
+        """Expose collector health metadata without credential material."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return [
+            {
+                "collector_id": str(item.collector_id),
+                "subject": item.subject,
+                "name": item.name,
+                "site": item.site,
+                "status": item.status,
+                "created_at": item.created_at,
+                "last_seen_at": item.last_seen_at,
+                "has_heartbeat": item.last_seen_at is not None,
+            }
+            for item in request.app.state.collectors.list_collectors(1000)
+        ]
 
     @application.get("/api/v1/collectors")
     def list_collectors(

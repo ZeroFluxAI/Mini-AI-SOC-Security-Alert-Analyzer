@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to Mini SOC Center are documented here. This project uses
+semantic versioning; unreleased work is tracked separately from published releases.
+
+## [Unreleased]
+
+Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
+
+### Added
+- Single-node systemd service and protected environment templates with deployment, verification and rollback guidance.
+- API response security headers and weekly Dependabot dependency update checks.
+- Industrial dashboard enhancements for collector heartbeat health, protocol distribution and filtered passive OT flow review.
+- Asset-linked vulnerability/configuration finding imports (bounded JSON/CSV), deterministic deduplication and versioned remediation tracking with audit records.
+- Incident case notes, append-only activity timeline and JSON report export, with analyst authorization and audit-chain recording.
+- Manual incident playbooks for identity, endpoint and OT triage, including explicit approval-decision audit records and no automated execution.
+- Optional analyst-triggered local Ollama advisory endpoint, disabled by default, loopback-only, evidence-bounded and advisory-only.
+- SARIF 2.1.0 scanner-report file import with explicit artifact-URI-to-asset mapping and bounded severity normalization.
+- Industrial dashboard heartbeat freshness classification and 1-hour/24-hour/7-day/all-returned OT flow windows.
+- Python-traced peak allocation measurement in the synthetic detection/storage benchmark.
+- Loopback HTTP protocol-stub integration tests for local Ollama request/response bounds.
+- Illustrative Nginx TLS reverse-proxy template with edge request and connection limits.
+- Clean-wheel CI smoke test now installs dependencies, starts the API, and verifies health, authentication and asset reads.
+- Local-first FastAPI SOC service with versioned event ingestion and SQLite persistence.
+- IT/OT asset inventory, alert and incident workflows, role-based API-key access,
+  collector enrollment/rotation/revocation, and hash-chained audit records.
+- Syslog and normalized Windows/Linux telemetry ingestion.
+- Bounded Sigma-style rule evaluation and versioned built-in detection catalog.
+- Deterministic authentication correlation and evidence-linked alert timelines.
+- Passive OT flow metadata visibility for supported industrial protocol families.
+- Zeek conn.log and Suricata EVE adapters, durable SQLite spool, acknowledgement-gated
+  replay, and controlled software-lab validation.
+- API request-body and framing protections, optional in-process rate limiting,
+  verified SQLite backup/restore, and read-only deployment preflight.
+- Analyst console, deployment guidance, security review, and operational runbooks.
+
+### Validation
+- Ten-phase roadmap and pre-1.0 metadata are in place.
+- GitHub Actions run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
+- GitHub Actions run 51595972958 (run 824) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation and synthetic detection/storage benchmark passed.
+- GitHub Actions run 51596385311 (run 830) passed 222 tests on each of Python 3.11, 3.12 and 3.13 on the branch head after dashboard time-window integration and representative OT UI regression coverage.
+- GitHub Actions run 51597422398 (run 844) passed 222 tests on each of Python 3.11, 3.12 and 3.13; added ephemeral Nginx syntax/HTTPS proxy/body-limit validation and `systemd-analyze verify` for the service unit.
+- GitHub Actions PR run 51598003682 (run 859) passed 222 tests on each of Python 3.11, 3.12 and 3.13 on the reviewed branch head, including Nginx HTTPS proxy/body-limit validation and systemd unit static verification.
+- This is automated software validation only; live local Ollama, physical OT, target-hardware and clean-host operational acceptance remain separate gates.
+- Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
+  reported zero unexplained loss.
+
+### Known limitations
+- No live Zeek/Suricata daemon on a passive TAP/SPAN feed or physical PLC/SCADA
+  acceptance has been performed.
+- Target-hardware sustained capacity, physical sensor failure/recovery and
+  production retention have not been certified. No owner-approved retention policy exists, so automatic event/audit pruning is intentionally absent.
+- SQLite is a single-node/single-site profile; no clustered or multi-tenant profile.
+- TLS is not terminated by the application; remote access requires a hardened
+  HTTPS reverse proxy and network controls.
+- Optional rate limiting is in-process and not distributed across workers.
+- Sigma support is a documented subset, not full official Sigma compatibility.
+- No active OT scanning, PLC writes, packet injection or automated containment.

@@ -57,7 +57,7 @@ Bind to loopback for local operation:
 uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 ```
 
-The SQLite database is created at `data/minisoc.db`. Protect that directory with operating-system permissions.
+The SQLite database defaults to `data/minisoc.db`. Set `MINISOC_DB_PATH` in the service environment to select an explicit path; protect that directory with operating-system permissions. The API reads this setting at startup.
 
 ## 4. Start the analyst console
 
@@ -73,11 +73,22 @@ Enter the API URL and an analyst or viewer key. Viewer keys can read records but
 
 - Linux: set `MINISOC_API_URL` and `MINISOC_API_TOKEN`, then run `python agents/linux_journald_forwarder.py`.
 - Windows: set the same environment variables and run `agents/windows_eventlog_forwarder.ps1` from a PowerShell session allowed to read the Security event log.
-- OT network sensor export: set the same environment variables and run `python agents/ot_sensor_forwarder.py --format zeek --input /path/to/conn.log` or use `--format suricata --input /path/to/eve.json`. Optional `--source-zone`, `--destination-zone`, `--source-segment` and `--destination-segment` labels attach approved topology context to each record.
+- OT one-shot export: `python agents/ot_sensor_forwarder.py --format zeek --input /path/to/conn.log` or `--format suricata --input /path/to/eve.json`.
+- OT durable export: `python agents/ot_reliable_forwarder.py --format zeek --input /path/to/conn.log --spool /var/lib/minisoc/ot-spool.sqlite3`; use `--format suricata` for Suricata EVE JSONL.
 
-Use a collector-role key with a unique subject for each host or sensor. Remote collector URLs must use HTTPS. These are one-shot forwarders; managed service installation and durable offline retry queues are not included. Collector heartbeats are available through the authenticated API. Zeek/Suricata adapters have fixture tests only; the Windows script and real sensor integrations have not been lab-executed in this code-only phase. See [passive OT visibility](OT-VISIBILITY.md).
+Use a collector-role key with a unique subject for each host or sensor. Remote collector URLs must use HTTPS. The durable forwarder commits records to a local SQLite spool before sending and removes them only after accepted/duplicate acknowledgement. Re-run it after collector recovery to replay pending records. Protect the spool directory and monitor disk space. It is a local outbox, not a replicated queue or managed service.
 
-## 6. Backup and restore
+## 6. Controlled OT validation
+
+Run the repeatable software-lab harness:
+
+```bash
+python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
+```
+
+It reports accepted/recovered/replayed counts, unexplained loss and in-process batch latency. The benchmark is useful for regression comparisons on the same host and software version; it is not a production capacity claim. Live sensor daemon output and physical PLC/SCADA integration must be validated in an approved isolated lab before operational deployment.
+
+## 7. Backup and restore
 
 Create a verified snapshot:
 
@@ -91,12 +102,16 @@ Restore to a new path without overwriting an existing database:
 python -m minisoc.backup --restore-from backups/minisoc-<timestamp>.sqlite3 --database data/restored.db
 ```
 
-The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Schedule backups and test restores using your operating-system tools.
+The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Follow the [backup, encryption and restore runbook](BACKUP-RESTORE-RUNBOOK.md) for scheduling guidance, off-host encryption, restore drills and safe database-path cutover.
 
-## Deployment limitations
+## 8. API request boundary
+
+The API rejects HTTP request bodies larger than 8 MiB, including streamed/chunked requests. This is a defensive application-level ceiling, not a replacement for reverse-proxy request-size limits, connection limits or rate limiting. Remote access still requires HTTPS termination at a hardened reverse proxy and network restrictions.
+
+## Optional systemd service template\n\nA loopback-only, least-privilege example unit and placeholder environment file are provided in `deploy/minisoc.service` and `deploy/minisoc.env.example`. Review the target host's systemd version and follow the [deployment operations runbook](DEPLOYMENT-OPERATIONS.md) before installing. The sample environment file contains no usable credential.\n\n## Deployment limitations
 
 - SQLite is intended for one local process and one site, not clustered or multi-node operation.
-- The API does not provide built-in TLS. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy and network controls for any approved remote deployment.
-- Application-level encryption at rest, automated key rotation, retention enforcement, tenant isolation and durable collector queues are not implemented.
+- The API does not provide built-in TLS. Its optional in-process rate limiter is disabled by default and is not distributed across workers. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy with request-size, connection and rate limits plus network controls for any approved remote deployment.
+- Application-level encryption at rest, automated key rotation, retention enforcement, tenant isolation and replicated collector queues are not implemented.
 - No active OT scanning, PLC writes, configuration changes or automated containment actions are provided.
 - Validate forwarder permissions, data quality, alert thresholds, backup recovery and capacity in a controlled lab before connecting operational systems.

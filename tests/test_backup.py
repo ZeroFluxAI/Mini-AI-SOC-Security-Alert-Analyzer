@@ -48,3 +48,31 @@ def test_verified_restore_creates_new_database_without_overwriting(tmp_path):
 
     with pytest.raises(FileExistsError, match="already contains data"):
         restore_verified_backup(backup, destination)
+
+
+def test_api_uses_configured_database_path_for_restore_cutover(tmp_path, monkeypatch):
+    from minisoc.api import create_app
+
+    database = tmp_path / "restored" / "minisoc.db"
+    monkeypatch.setenv("MINISOC_DB_PATH", str(database))
+    app = create_app(api_tokens={})
+    assert app.state.store.path == str(database)
+    assert database.is_file()
+
+
+def test_verified_backup_and_restore_files_are_private_on_posix(tmp_path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX file mode semantics are not available")
+
+    database = tmp_path / "source.db"
+    store = EventStore(database)
+    store.record_audit("admin-1", "backup.permissions", "test", "private", {})
+    backup = create_verified_backup(database, tmp_path / "backups")
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+
+    restored = restore_verified_backup(backup, tmp_path / "restored" / "restored.db")
+    assert stat.S_IMODE(restored.stat().st_mode) == 0o600
+    assert EventStore(restored).verify_audit_chain().valid is True

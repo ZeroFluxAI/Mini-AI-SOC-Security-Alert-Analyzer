@@ -1,39 +1,65 @@
-# Phase 2 and Phase 3 Code-Level Security Review
+# Phase 2–9 Code-Level Security Review
 
-**Review scope:** repository code and automated tests on the Phase 3 branch, including the Phase 2 baseline. No live industrial environment, Windows endpoint or OT network was accessed. This review is not a production security certification.
+**Review scope:** repository code and automated tests for the Phase 2–9 implementation.
+This is a code-level review, not an independent penetration test, production security
+certification or physical OT assessment.
 
 ## Controls reviewed
 
 | Area | Code-level result |
 |---|---|
 | API authentication | Protected routes require configured API keys; missing configuration fails closed. Keys are compared using constant-time comparison. |
-| Authorization | Viewer, analyst, collector and admin roles are enforced per route. Collector keys cannot read the global event or asset inventory and are bound to a source subject for ingestion. |
-| Event ingestion | Pydantic rejects extra fields and invalid timestamps; raw JSON is bounded to 64 KiB, message length is bounded and NUL bytes are rejected. The API overwrites client-supplied received_at timestamps. |
-| Asset inventory | API-generated IDs/timestamps/versions; IP parsing; OT metadata fields; optimistic version checks; audited updates. |
-| Host and syslog adapters | Bounded normalized payloads, collector source binding, safe text parsing and replay deduplication for host event IDs. |
-| Passive OT flow pipeline | Bounded 250-record batches, authenticated collector identity, stable flow IDs, transactional evidence/alert/audit persistence, duplicate suppression and no packet/control payload fields. |
-| OT sensor adapters | Zeek conn.log and Suricata EVE flow fixtures; bounded JSONL forwarder; HTTPS required for remote API endpoints; no packet capture or active discovery. |
-| PLC/SCADA/engineering logs | Strict role/event-code schema, stable event IDs, collector identity binding, transactional evidence/alert/audit persistence and read-only viewer access. |
-| Sigma rules | Safe YAML loader, duplicate-key rejection, bounded rule documents/conditions, explicit condition parser, no dynamic eval or regex execution, bounded supported modifiers. |
+| Authorization | Viewer, analyst, collector and admin roles are enforced per route. Collector keys are source-bound and restricted to authorized ingestion/heartbeat operations. |
+| Event ingestion | Validated event models, bounded raw payloads and messages, timestamp handling and replay controls. |
+| Asset inventory | API-generated identifiers/timestamps/versions, IP parsing, OT metadata, optimistic version checks and audited updates. |
+| Host and syslog adapters | Bounded normalized payloads, collector source binding and replay deduplication. |
+| Passive OT flow pipeline | Bounded batches, authenticated collector identity, stable flow IDs, idempotent persistence and no packet/control payload fields. |
+| OT sensor adapters | Zeek conn.log and Suricata EVE format adapters; remote API endpoints require HTTPS. Adapters are fixture/software-harness validated, not live-daemon validated. |
+| PLC/SCADA/engineering logs | Strict event schemas, stable event IDs, collector identity binding and read-only review visibility. |
+| Sigma rules | Safe YAML loader, duplicate-key rejection, bounded rule documents/conditions and explicit condition parsing; supported scope is a documented subset. |
 | Incident/alert workflows | Optimistic concurrency, evidence-reference checks and transactional audit entries. |
-| Audit | SHA-256 hash chain and administrator verification endpoint. Tampering with stored payloads or chain links is detected by the verifier. |
-| Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, online backup and non-destructive verified restore. |
-| Console/forwarders | API key sent in a header, redirects disabled, response size cap, remote HTTPS requirement; forwarders use argument-list subprocess execution and no shell. |
-| CI | Ruff and API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
+| Audit | SHA-256 hash chain and administrator verification endpoint. This is tamper-evident, not tamper-proof against a privileged database operator. |
+| Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, online backup and verified non-destructive restore. |
+| Console/forwarders | API key sent in a header, redirects disabled, response size cap and remote HTTPS requirement. |
+| API request boundary | ASGI middleware rejects declared or streamed request bodies above 8 MiB and invalid/ambiguous request framing. |
+| Browser response hardening | API responses add no-store, nosniff, frame-denial, restrictive CSP, referrer, permissions and same-origin resource policy headers. |
+| Dependency maintenance | Dependabot checks Python dependencies and GitHub Actions weekly; updates still require review and CI. |
+| Reverse-proxy deployment example | Nginx template includes TLS 1.2/1.3, request-body, request-rate and connection limits, loopback upstream and replacement of client-supplied forwarded-IP headers. CI runs `nginx -t`, a temporary-certificate HTTPS proxy smoke test and a 413 body-limit check; production certificates, firewall/allowlists and target-host validation remain open. |
+| Rate limiting | Optional bounded in-process token bucket can be enabled with MINISOC_RATE_LIMIT_PER_MINUTE and MINISOC_RATE_LIMIT_BURST. It is disabled by default and is not distributed across workers. |
+| CI | Ruff and automated API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
 
-## Residual risks and production gates
+## Residual risks and release boundaries
 
-1. **Network security:** the API does not terminate TLS. Keep it on loopback or place it behind a hardened HTTPS reverse proxy with firewall restrictions.
-2. **Request abuse:** application-level rate limiting and an ASGI request-body cap are not implemented. Enforce request-size and rate limits at the reverse proxy before any remote exposure.
-3. **Secrets:** administrator, analyst and viewer keys remain process-environment credentials; managed collector tokens are digest-stored and can be rotated/revoked. Protect all returned secrets in an OS secret store; there is no SSO or human-user lifecycle.
-4. **Storage confidentiality:** SQLite data and backups are not encrypted by the application. Use encrypted host/backup storage and restrictive file permissions.
-5. **Audit anchoring:** the hash chain is tamper-evident, not tamper-proof against an administrator able to rewrite the database and recompute hashes. Export/anchor hashes independently for stronger assurance.
-6. **Recovery operations:** the backup and restore commands are tested at code level, but automated scheduling, retention, encryption and operational restore drills remain open.
-7. **Collector operations:** the one-shot Linux, Windows and OT JSONL forwarders are not managed services. Durable retry queues, service installation and live sensor integration remain open.
-8. **Identity scope:** API keys provide role-based access for a single-site deployment; there is no SSO, human-user lifecycle UI or per-site/tenant isolation.
-9. **Detection coverage:** the Sigma evaluator supports a documented subset, not the complete official Sigma specification. Validate custom rules against representative local telemetry before operational use.
-10. **Industrial safety:** no PLC writes, active OT probing, packet injection, automated containment or control actions are implemented. Zeek/Suricata adapters are fixture-tested only; vendor-specific PLC/SCADA parsing, live sensor integration and representative capacity/failure-mode tests require a controlled lab. Port-based protocol recognition is a visibility hint, not deep packet inspection.
+1. **Network security:** the API does not terminate TLS. Keep it on loopback or use
+   a hardened HTTPS reverse proxy with firewall restrictions. The Nginx example is a
+   starting point only; validate certificates, Nginx syntax, ingress allowlists and
+   proxy limits on the target host before remote exposure.
+2. **Request abuse:** the application body cap and optional in-process limiter do
+   not replace proxy/API-gateway request-size, connection, concurrency and rate
+   controls. Configure those controls before remote exposure.
+3. **Secrets and identity:** API keys are environment credentials. There is no SSO,
+   MFA or human-user lifecycle system. Protect and rotate credentials operationally.
+4. **Storage confidentiality:** SQLite data and backups are not encrypted by the
+   application. Use encrypted host and backup storage with restrictive permissions.
+5. **Audit anchoring:** a privileged operator able to rewrite the database may
+   recompute the hash chain. Export/anchor hashes independently for stronger assurance.
+6. **Recovery operations:** backup/restore commands are tested at code level;
+   managed scheduling, alerting, encryption automation and operational restore drills
+   remain operator responsibilities or future work.
+7. **Collector operations:** forwarders are not managed endpoint services. Durable
+   OT spool/replay is local and is not a replicated queue.
+8. **Identity scope:** API keys provide role-based access for a single-site deployment;
+   there is no SSO or per-site/tenant isolation.
+9. **Detection coverage:** the Sigma evaluator is a documented subset. Validate
+   custom rules against representative local telemetry.
+10. **Industrial safety:** no PLC writes, active OT probing, packet injection,
+    automated containment or control actions are implemented. Live Zeek/Suricata
+    integration, representative controller validation, physical failure/recovery
+    drills and target-hardware capacity tests remain open isolated-lab gates.
 
 ## Review outcome
 
-No critical code-level defect was identified in the reviewed code-only scope after the automated regression suite passed. The Phase 3 flow and device-log pipeline has automated fixture, authorization, deduplication, topology, alert, batch-bound and backup/restore coverage; it has not been validated against a live industrial network. The residual risks above are explicit release gates for any network-exposed or production industrial deployment. Live environment testing remains separate.
+Automated code-level regression coverage is available, and the latest branch-head
+CI run passed. This review does not claim independent security certification or
+production readiness. The residual risks above must be considered before any
+network-exposed or operational industrial deployment.

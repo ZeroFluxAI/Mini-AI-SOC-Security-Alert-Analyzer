@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
 from datetime import UTC, datetime
@@ -19,18 +20,34 @@ def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     destination = destination_dir / f"minisoc-{timestamp}.sqlite3"
 
-    source = EventStore(source_path)
-    source.backup_to(destination)
-    with sqlite3.connect(destination) as connection:
-        integrity = connection.execute("PRAGMA integrity_check").fetchone()
-    if not integrity or integrity[0] != "ok":
-        raise RuntimeError("SQLite backup integrity check failed")
+    descriptor = os.open(
+        destination, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600
+    )
+    os.close(descriptor)
+    try:
+        try:
+            destination.chmod(0o600)
+        except OSError:
+            pass
+        source = EventStore(source_path)
+        source.backup_to(destination)
+        with sqlite3.connect(destination) as connection:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or integrity[0] != "ok":
+            raise RuntimeError("SQLite backup integrity check failed")
 
-    restored = EventStore(destination)
-    audit = restored.verify_audit_chain()
-    if not audit.valid:
-        raise RuntimeError("backup audit hash chain verification failed")
-    return destination
+        restored = EventStore(destination)
+        audit = restored.verify_audit_chain()
+        if not audit.valid:
+            raise RuntimeError("backup audit hash chain verification failed")
+        try:
+            destination.chmod(0o600)
+        except OSError:
+            pass
+        return destination
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
 
 
 def restore_verified_backup(backup_path: str | Path, destination: str | Path) -> Path:
@@ -51,15 +68,37 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
     if not source.verify_audit_chain().valid:
         raise RuntimeError("source backup audit hash chain verification failed")
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    source.backup_to(target_path)
-    with sqlite3.connect(target_path) as connection:
-        restored_integrity = connection.execute("PRAGMA integrity_check").fetchone()
-    if not restored_integrity or restored_integrity[0] != "ok":
-        raise RuntimeError("restored SQLite integrity check failed")
-    restored = EventStore(target_path)
-    if not restored.verify_audit_chain().valid:
-        raise RuntimeError("restored audit hash chain verification failed")
-    return target_path
+    created_target = not target_path.exists()
+    if created_target:
+        descriptor = os.open(
+            target_path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600
+        )
+        os.close(descriptor)
+    else:
+        descriptor = os.open(target_path, os.O_RDWR)
+        os.close(descriptor)
+    try:
+        try:
+            target_path.chmod(0o600)
+        except OSError:
+            pass
+        source.backup_to(target_path)
+        with sqlite3.connect(target_path) as connection:
+            restored_integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if not restored_integrity or restored_integrity[0] != "ok":
+            raise RuntimeError("restored SQLite integrity check failed")
+        restored = EventStore(target_path)
+        if not restored.verify_audit_chain().valid:
+            raise RuntimeError("restored audit hash chain verification failed")
+        try:
+            target_path.chmod(0o600)
+        except OSError:
+            pass
+        return target_path
+    except Exception:
+        if created_target:
+            target_path.unlink(missing_ok=True)
+        raise
 
 
 def main() -> int:
