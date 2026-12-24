@@ -70,6 +70,15 @@ def test_local_ai_receives_tool_output_and_report_includes_advisory(tmp_path, mo
 
 def test_industrial_ai_does_not_send_evidence_without_explicit_consent(tmp_path, monkeypatch):
     monkeypatch.setattr(runner.shutil, "which", lambda _binary: None)
+    monkeypatch.setattr(runner, "request_tiered_advisories", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Remote evidence transfer requires explicit operator opt-in")))
     monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
     report = runner.run_profile("host-audit", str(tmp_path), ai_tier="industrial")
     assert "explicit operator opt-in" in report["ai_analysis"]["error"]
+
+
+def test_output_reader_caps_memory_and_marks_truncation():
+    import io
+    stream = io.BytesIO(b"x" * (runner.MAX_OUTPUT_BYTES + 10))
+    output = runner._read_bounded(stream)
+    assert len(output.encode("utf-8")) < runner.MAX_OUTPUT_BYTES + 100
+    assert output.endswith("[output truncated]")
