@@ -102,3 +102,76 @@ def test_endpoint_audit_runs_fixed_host_queries_without_target(tmp_path, monkeyp
     assert all(command[0] == "/usr/bin/osqueryi" for command in commands)
     assert all(len(command) == 3 for command in commands)
     assert all(command[1] == "--json" for command in commands)
+
+
+
+def test_output_directory_rejects_symlink(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "linked"
+    link.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        runner._prepare_output_directory(str(link))
+
+
+def test_output_file_rejects_symlink_redirection(tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me")
+    link = tmp_path / "tool.stdout.txt"
+    link.symlink_to(outside)
+    with pytest.raises(OSError):
+        runner._write_private_file(link, "overwrite attempt")
+    assert outside.read_text() == "keep me"
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX file mode assertion")
+def test_investigation_outputs_are_owner_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.shutil, "which", lambda _binary: None)
+    runner.run_profile("host-audit", str(tmp_path / "results"))
+    output = tmp_path / "results"
+    assert output.stat().st_mode & 0o777 == 0o700
+    assert (output / "minisoc-tool-results.json").stat().st_mode & 0o777 == 0o600
+    assert (output / "minisoc-tool-report.md").stat().st_mode & 0o777 == 0o600
+
+
+def test_tool_launch_error_is_recorded_and_other_tools_continue(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.shutil, "which", lambda binary: f"/usr/bin/{binary}")
+    calls = []
+
+    def fake_execute(command, timeout, cwd):
+        calls.append(command[0])
+        if command[0].endswith("lynis"):
+            raise FileNotFoundError("tool disappeared after discovery")
+        return "completed", 0, "ok", ""
+
+    monkeypatch.setattr(runner, "_execute_command", fake_execute)
+    report = runner.run_profile("host-audit", str(tmp_path))
+    assert len(calls) == 3
+    assert report["results"][0]["status"] == "launch_error"
+    assert report["summary"]["errors"] == 1
+    assert report["summary"]["completed"] == 2
+
+
+def test_subprocess_does_not_inherit_mini_soc_secrets(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    monkeypatch.setenv("MINISOC_API_TOKEN", "must-not-reach-child")
+    command = [
+        sys.executable,
+        "-c",
+        "import os; print(os.getenv('MINISOC_API_TOKEN', 'not-present'))",
+    ]
+    status, code, stdout, _stderr = runner._execute_command(command, 5, tmp_path)
+    assert status == "completed"
+    assert code == 0
+    assert stdout.strip() == "not-present"
+
+
+def test_subprocess_timeout_is_bounded_and_reported(tmp_path):
+    import sys
+
+    command = [sys.executable, "-c", "import time; time.sleep(10)"]
+    status, code, _stdout, _stderr = runner._execute_command(command, 1, tmp_path)
+    assert status == "timeout"
+    assert code is None
