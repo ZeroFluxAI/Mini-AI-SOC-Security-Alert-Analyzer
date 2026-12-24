@@ -48,7 +48,7 @@
 **Exit evidence:** mocked and local-model integration tests, prompt-injection regression cases, timeout/oversize/offline tests, privacy documentation and UI tests proving analyst approval is required.
 
 ## Phase 6 — Incident response and case management
-**Status:** Partial foundation exists; full workflow completion remains open.
+**Status:** Incident lifecycle, assignment, evidence references, append-only notes/activity and JSON case export are implemented; playbook templates and approval workflow remain open.
 - Complete incident case lifecycle, assignment, severity, notes, evidence attachments/references and activity timeline.
 - Add playbook/checklist templates with human approval gates and explicit action audit.
 - Add exportable case reports and evidence integrity/provenance.
