@@ -63,14 +63,14 @@ def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     destination = destination_dir / f"minisoc-{timestamp}.sqlite3"
 
-    flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(destination, flags, 0o600)
     try:
-        if os.name == "posix":
-            os.fchmod(descriptor, 0o600)
-    finally:
-        os.close(descriptor)
-    try:
+        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(destination, flags, 0o600)
+        try:
+            if os.name == "posix":
+                os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
         source = EventStore(source_path)
         source.backup_to(destination)
         with sqlite3.connect(destination) as connection:
