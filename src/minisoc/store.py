@@ -2,7 +2,9 @@
 import hashlib
 import hmac
 import json
+import os
 import sqlite3
+import stat
 from datetime import UTC, datetime
 from contextlib import closing
 from pathlib import Path
@@ -35,7 +37,19 @@ class EventStore:
             self.path = f"file:minisoc-{uuid4().hex}?mode=memory&cache=shared"
             self._keeper = sqlite3.connect(self.path, uri=True, timeout=10)
         else:
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            database_path = Path(self.path)
+            database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if os.name == "posix":
+                # SOC telemetry and credentials are sensitive. Secure the database
+                # before SQLite opens it, and reject symlink/non-regular targets.
+                flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+                descriptor = os.open(database_path, flags, 0o600)
+                try:
+                    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                        raise ValueError("Mini SOC database path must be a regular file")
+                    os.fchmod(descriptor, 0o600)
+                finally:
+                    os.close(descriptor)
         with closing(self._connect()) as conn, conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS events (
                 event_id TEXT PRIMARY KEY,
