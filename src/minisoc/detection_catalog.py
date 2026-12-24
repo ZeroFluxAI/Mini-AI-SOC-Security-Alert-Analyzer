@@ -34,9 +34,9 @@ _BUILT_INS = (
         rule_id="MINISOC-AUTH-002",
         title="Successful authentication after repeated failures",
         severity="high",
-        description="Correlates repeated failures followed by a success on the same host within a bounded window.",
-        prerequisites=["Normalized authentication failure and success events", "Consistent host identity across events"],
-        evidence_requirements=["At least three failed event IDs followed by one success event ID", "Ordered timestamps"],
+        description="Correlates repeated failures followed by a success for the same normalized account and host within a bounded window.",
+        prerequisites=["Normalized authentication failure and success events", "Consistent host identity", "Explicit normalized user_identity on every correlated event"],
+        evidence_requirements=["At least three failed event IDs followed by one success event ID", "Matching normalized account identity", "Ordered timestamps"],
         false_positive_guidance=[
             "Review user lockout recovery, password manager retries and help-desk resets.",
             "Verify source and account context; the sequence alone does not establish compromise.",
