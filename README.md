@@ -54,6 +54,7 @@ Python 3.11+:
 ```bash
 python -m venv .venv
 python -m pip install -e ".[dev,dashboard,agents]"
+python -m minisoc.preflight
 pytest
 ruff check src tests agents tools
 python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
