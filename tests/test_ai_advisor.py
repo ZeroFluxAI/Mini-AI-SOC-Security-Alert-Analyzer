@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 
 from minisoc.ai_advisor import (
-    AIAdvisoryError,
     build_advisory_prompt,
     request_local_advisory,
     validate_ollama_base_url,
