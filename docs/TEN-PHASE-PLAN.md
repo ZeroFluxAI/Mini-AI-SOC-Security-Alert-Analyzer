@@ -39,7 +39,7 @@
 **Exit evidence:** rule-by-rule positive and negative corpus, explainable evidence links, bounded runtime/memory behavior and documented benchmark results. Target-hardware sustained throughput and retention measurements remain required before capacity claims.
 
 ## Phase 5 — Optional local AI analyst
-**Status:** Initial API/console integration implemented; automated CI and live local-model acceptance pending.
+**Status:** Initial API/console integration implemented; automated CI passed on Python 3.11–3.13; live local-model acceptance remains pending.
 - Optional local Ollama integration for evidence-grounded alert explanation, investigation summaries and analyst query assistance.
 - AI must be disabled by default, loopback-only by default, bounded by time/token/context limits, and clearly labelled advisory.
 - AI must not create/close incidents, change rules, execute commands, perform containment or override deterministic detections.
