@@ -18,7 +18,7 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\b(user(?:name)?|account)\s*[:=]\s*[^\s,'\";]+"), r"\1=[REDACTED]"),
     (re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE), "[REDACTED-EMAIL]"),
     (re.compile(r"(?i)(https?://)[^/@\s:]+:[^/@\s]+@"), r"\1[REDACTED]@"),
-    (re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b|(?i)\b(?:fc|fd)[0-9a-f]{0,2}:[0-9a-f:]+|fe80:[0-9a-f:]+|::1\b"), "[REDACTED-PRIVATE-IP]"),
+    (re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b|\b(?:fc|fd)[0-9a-f]{0,2}:[0-9a-f:]+|fe80:[0-9a-f:]+|::1\b", re.IGNORECASE), "[REDACTED-PRIVATE-IP]"),
 )
 
 
