@@ -13,15 +13,18 @@ from minisoc.store import EventStore
 
 
 ADMIN = "a" * 32
+ANALYST = "n" * 32
 VIEWER = "v" * 32
 COLLECTOR = "c" * 32
 TOKENS = {
     ADMIN: "admin:ot-admin",
+    ANALYST: "analyst:ot-analyst",
     VIEWER: "viewer:ot-viewer",
     COLLECTOR: "collector:passive-sensor-01",
 }
 HEADERS = {
     "admin": {"X-SOC-Token": ADMIN},
+    "analyst": {"X-SOC-Token": ANALYST},
     "viewer": {"X-SOC-Token": VIEWER},
     "collector": {"X-SOC-Token": COLLECTOR},
 }
