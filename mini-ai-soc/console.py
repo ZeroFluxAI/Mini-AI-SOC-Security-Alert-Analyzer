@@ -387,6 +387,61 @@ def main() -> None:
             st.dataframe(pd.DataFrame([flatten_incident(item) for item in incidents]), hide_index=True)
         else:
             st.info("No incidents have been created.")
+        if incidents:
+            incident_choices = {
+                f'{item["title"]} · {item["incident_id"]}': item["incident_id"]
+                for item in incidents
+            }
+            selected_incident_label = st.selectbox(
+                "Inspect incident case activity",
+                list(incident_choices),
+                key="incident_activity_selection",
+            )
+            selected_incident_id = incident_choices[selected_incident_label]
+            try:
+                activity = api_request(
+                    safe_url, token, "GET",
+                    f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/activity',
+                )
+                st.markdown("**Append-only case activity and analyst notes**")
+                if activity:
+                    st.dataframe(pd.DataFrame([{
+                        "occurred_at": item["occurred_at"],
+                        "actor": item["actor"],
+                        "action": item["action"],
+                        "details": item["details"],
+                    } for item in activity]), hide_index=True)
+                else:
+                    st.info("No case activity has been recorded.")
+            except Exception as exc:
+                show_api_error(exc)
+            with st.form("incident_note_form"):
+                note_body = st.text_area("Add an analyst case note", max_chars=4000)
+                add_note = st.form_submit_button("Append case note", disabled=not can_write)
+            if add_note:
+                try:
+                    api_request(
+                        safe_url, token, "POST",
+                        f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/notes',
+                        {"body": note_body},
+                    )
+                    st.success("Case note appended to the audit timeline.")
+                    st.rerun()
+                except Exception as exc:
+                    show_api_error(exc)
+            try:
+                report = api_request(
+                    safe_url, token, "GET",
+                    f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/report',
+                )
+                st.download_button(
+                    "Download incident case report (JSON)",
+                    data=json.dumps(report, indent=2),
+                    file_name=f"incident-{selected_incident_id}.json",
+                    mime="application/json",
+                )
+            except Exception as exc:
+                show_api_error(exc)
         with st.form("create_incident_form"):
             title = st.text_input("Incident title")
             description = st.text_area("Description")
