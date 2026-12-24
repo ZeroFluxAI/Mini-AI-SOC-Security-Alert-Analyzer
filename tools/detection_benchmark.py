@@ -7,6 +7,7 @@ import platform
 import sqlite3
 import tempfile
 import time
+import tracemalloc
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
@@ -64,6 +65,20 @@ def run_benchmark(event_count: int = 2000) -> dict[str, object]:
         raise ValueError("event_count must be between 10 and 20000")
 
     events = build_events(event_count)
+    trace_started = not tracemalloc.is_tracing()
+    if trace_started:
+        tracemalloc.start()
+    try:
+        return _run_storage_benchmark(events, event_count, trace_started)
+    finally:
+        if trace_started:
+            tracemalloc.stop()
+
+
+def _run_storage_benchmark(
+    events: list[SecurityEvent], event_count: int, measure_memory: bool
+) -> dict[str, object]:
+    """Run the storage/detection workload; report Python-traced peak if available."""
     with tempfile.TemporaryDirectory(prefix="minisoc-benchmark-") as directory:
         root = Path(directory)
         database = root / "minisoc-benchmark.sqlite3"
@@ -91,6 +106,9 @@ def run_benchmark(event_count: int = 2000) -> dict[str, object]:
 
         database_bytes = _database_bytes(database)
         backup_bytes = backup.stat().st_size
+        peak_traced_memory_bytes = (
+            tracemalloc.get_traced_memory()[1] if measure_memory else None
+        )
         expected_events = len(events)
         if inserted != expected_events or snapshot["events"] != expected_events:
             raise AssertionError("event ingestion count mismatch")
@@ -116,6 +134,11 @@ def run_benchmark(event_count: int = 2000) -> dict[str, object]:
             "backup_seconds": round(backup_seconds, 4),
             "backup_integrity": integrity,
             "backup_event_count": backup_event_count,
+            "peak_traced_memory_bytes": peak_traced_memory_bytes,
+            "memory_measurement_scope": (
+                "Python tracemalloc peak; excludes native allocations and process RSS"
+                if measure_memory else "not measured because tracing was already active"
+            ),
             "retention_policy": "not exercised; no event deletion performed",
         }
 
