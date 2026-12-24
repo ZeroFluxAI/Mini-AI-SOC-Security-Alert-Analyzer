@@ -18,7 +18,10 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
-from minisoc.findings import (\n    FindingCsvImport, FindingImportBatch, FindingStatus, FindingUpdate, parse_finding_csv,\n)\nfrom minisoc.correlation import FailedThenSuccessfulAuthenticationRule
+from minisoc.findings import (
+    FindingCsvImport, FindingImportBatch, FindingStatus, FindingUpdate, parse_finding_csv,
+)
+from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
