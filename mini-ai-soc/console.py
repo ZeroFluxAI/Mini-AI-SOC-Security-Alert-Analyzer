@@ -772,7 +772,7 @@ def main() -> None:
             protocol = item.get("protocol", "unknown")
             protocol_counts[protocol] = protocol_counts.get(protocol, 0) + 1
         left, middle, right = st.columns(3)
-        left.metric("Observed OT flows", len(ot_flows))
+        left.metric("Observed OT flows in window", len(window_flows))
         middle.metric("Passively discovered OT assets", len(ot_assets))
         right.metric("Zone conduits", len(ot_topology))
         st.metric("PLC / SCADA / engineering logs", len(ot_logs))
