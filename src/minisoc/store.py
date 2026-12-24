@@ -444,11 +444,11 @@ class EventStore:
                 next_version = existing["version"] + 1
                 cursor = conn.execute(
                     """UPDATE alerts
-                       SET payload=?, updated_at=?, updated_by='detection-engine',
+                       SET severity=?, payload=?, updated_at=?, updated_by='detection-engine',
                            version=?
                        WHERE alert_id=? AND version=?""",
                     (
-                        revised_payload, now_text, next_version,
+                        revised.severity.value, revised_payload, now_text, next_version,
                         existing["alert_id"], existing["version"],
                     ),
                 )
