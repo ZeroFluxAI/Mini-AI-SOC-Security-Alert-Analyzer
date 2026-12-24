@@ -22,7 +22,7 @@ certification or physical OT assessment.
 | Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, streaming audit-chain verification, private file permissions, online backup and verified atomic no-clobber restore. |
 | Local database confidentiality | File-backed SQLite databases are created owner-only (`0600`) on POSIX; symlink and non-regular database paths are rejected before SQLite opens them. Existing database permissions are tightened at startup. |
 | Backup/restore path integrity | Backup/restore validates Mini SOC schema before migration-capable access; restore rejects existing destinations and symlinks, verifies a private temporary snapshot, then publishes with an atomic no-clobber link. |
-| OT spool integrity | Durable forwarder spool is owner-only on POSIX, rejects symlink/non-regular targets, validates acknowledgement shape/counts, and reports per-call deletion counts. |
+| OT spool integrity | Durable forwarder spool and its parent directory are owner-only on POSIX, reject symlink/non-regular targets, validate acknowledgement shape/counts, and report per-call deletion counts. |
 | Finding import consistency | JSON, CSV and SARIF batches validate asset references and persist all findings plus audit records in one SQLite transaction. SARIF parser rejects excessive JSON nesting. |
 | Analyst report rendering | Markdown incident exports HTML-escape and Markdown-escape untrusted alert/evidence values, cap individual field lengths and render at most 1,000 evidence rows. |
 | Local AI data boundary | Both maintained and legacy Ollama clients disable environment proxies and reject HTTP redirects; responses and timeouts are bounded. Evidence is not forwarded to redirected hosts. |
@@ -33,11 +33,11 @@ certification or physical OT assessment.
 | Reverse-proxy deployment example | Nginx template includes TLS 1.2/1.3, request-body, request-rate and connection limits, loopback upstream and replacement of client-supplied forwarded-IP headers. CI runs `nginx -t`, a temporary-certificate HTTPS proxy smoke test and a 413 body-limit check; production certificates, firewall/allowlists and target-host validation remain open. |
 | Rate limiting | Optional bounded in-process token bucket can be enabled with MINISOC_RATE_LIMIT_PER_MINUTE and MINISOC_RATE_LIMIT_BURST. It is disabled by default and is not distributed across workers. |
 | CI | Ruff and automated API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
-| Automated security analysis | CI runs `pip-audit` against installed maintained/legacy runtime dependencies and Bandit against Python source; a scheduled/pull-request CodeQL `security-extended` workflow analyzes Python. Findings are reviewed from the actual run results, not assumed absent. |
+| Tool execution boundary | Fixed allowlisted commands run without a shell, with bounded output/time, process-group termination on timeout, child environments stripped of Mini SOC/API/AI secrets, and owner-only output files that reject symlink redirection. |\n| Automated security analysis | CI runs `pip-audit` against PyPI-resolvable installed dependencies and Bandit against Python source; the Pillow VCS-pinned upstream overflow fix is excluded from pip-audit's PyPI lookup and separately regression-tested in an isolated subprocess. A scheduled/pull-request CodeQL `security-extended` workflow analyzes Python. Findings are reviewed from actual run results, not assumed absent. |
 
 ## Residual risks and release boundaries
 
-The repository-level audit work is being performed on `audit/security-hardening-20261224`. The current CodeQL, dependency-audit and test runs must finish successfully before their results are recorded here. GitHub-hosted scanning endpoints could not be queried through the connected GitHub interface during this review; repository security-alert counts are therefore not asserted.
+This follow-up review is being performed on `audit/reliability-hardening-20261224`, based on the Kali tool-orchestration branch. Automated validation is in progress; no pass status or zero-vulnerability claim is made until the latest branch-head CI and security jobs complete. GitHub code-scanning alert details were not available through the connected interface, so repository alert counts are not asserted.
 
 1. **Network security:** the API does not terminate TLS. Keep it on loopback or use
    a hardened HTTPS reverse proxy with firewall restrictions. The Nginx example is a
