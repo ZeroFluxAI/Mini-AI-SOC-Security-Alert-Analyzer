@@ -1,9 +1,12 @@
 """Safe, allowlisted local security-tool orchestration for Mini SOC."""
 from __future__ import annotations
-import argparse, json, os, shutil, subprocess, sys, tempfile
+import argparse, html, json, os, shutil, subprocess, sys, tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from minisoc.ai_gateway import request_tiered_advisories
+from minisoc.detection import Alert
+from minisoc.models import SecurityEvent, Severity
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 DEFAULT_TIMEOUT = 180
@@ -57,13 +60,28 @@ def render_report(report: dict[str, Any]) -> str:
     ]
     for result in report["results"]:
         lines.extend([f"### {result['tool']}", f"- Status: {result['status']}", f"- Exit code: {result['exit_code']}", ""])
+    ai = report.get("ai_analysis")
+    if ai:
+        lines.extend(["## AI advisory (non-authoritative)", ""])
+        if ai.get("error"):
+            lines.append("AI analysis unavailable: " + html.escape(str(ai["error"])))
+        else:
+            for key, label in (("local_advisory", "Local model"), ("remote_advisory", "Enterprise API")):
+                value = ai.get(key)
+                if value:
+                    safe_value = html.escape(str(value))
+                    lines.append("### " + label)
+                    lines.extend("> " + line for line in safe_value.splitlines())
+                    lines.append("")
     lines.extend(["## Analyst validation", "", "Tool exit status is not a security verdict. Review raw output, verify asset ownership and scope, and validate each finding before response.", "", "## Safety limitations", ""])
     lines.extend(f"- {item}" for item in report["limitations"])
     return "\n".join(lines) + "\n"
 
-def run_profile(profile: str, output_dir: str, target: str | None = None, timeout: int = DEFAULT_TIMEOUT) -> dict[str, Any]:
+def run_profile(profile: str, output_dir: str, target: str | None = None, timeout: int = DEFAULT_TIMEOUT, ai_tier: str = 'small', allow_remote_evidence: bool = False) -> dict[str, Any]:
     if profile not in PROFILES:
         raise ValueError(f"unsupported profile: {profile}")
+    if ai_tier not in {"small", "local", "industrial"}:
+        raise ValueError("AI tier must be small, local, or industrial")
     if not 1 <= timeout <= MAX_TIMEOUT:
         raise ValueError(f"timeout must be between 1 and {MAX_TIMEOUT} seconds")
     if profile == "host-audit" and target:
@@ -101,6 +119,29 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         "summary": {"configured_tools": len(results), "completed": sum(r["status"] == "completed" for r in results), "not_installed": sum(r["status"] == "not_installed" for r in results), "errors": sum(r["status"] in {"tool_error", "timeout"} for r in results)},
         "limitations": ["Tool output is evidence, not a verified vulnerability finding.", "No active network scans, exploitation, remediation, or OT control operations are run.", "Analyst validation and authorized scope confirmation are required."],
     }
+    if ai_tier != "small":
+        try:
+            evidence = []
+            for item in results[:20]:
+                evidence.append(SecurityEvent(
+                    source="minisoc-tool-runner", source_type="security_tool",
+                    event_type="security.tool_output",
+                    severity=Severity.HIGH if item["status"] in {"tool_error", "timeout"} else Severity.INFO,
+                    message=(item["stdout"] + "\n" + item["stderr"])[:500],
+                    raw={}, tags=[item["tool"], item["status"]],
+                ))
+            advisory_alert = Alert(
+                rule_id="MINISOC-TOOL-REVIEW", title="Security tool output review",
+                severity=Severity.MEDIUM,
+                description="Review bounded output from the selected defensive tool profile. This advisory does not validate findings or authorize response.",
+                event_ids=[event.event_id for event in evidence],
+            )
+            report["ai_analysis"] = request_tiered_advisories(
+                advisory_alert, evidence, scale=ai_tier,
+                remote_evidence_opt_in=allow_remote_evidence,
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            report["ai_analysis"] = {"mode": ai_tier, "error": str(exc)}
     (destination / "minisoc-tool-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (destination / "minisoc-tool-report.md").write_text(render_report(report), encoding="utf-8")
     return report
@@ -112,13 +153,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target")
     parser.add_argument("--output-dir", default="./minisoc-investigation")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
+    parser.add_argument("--ai-tier", choices=["small", "local", "industrial"], default="small")
+    parser.add_argument("--allow-remote-evidence", action="store_true", help="explicitly permit sending minimized tool evidence to the configured enterprise AI API")
     args = parser.parse_args(argv)
     if args.list:
         for name, tools in PROFILES.items():
             print(name + ": " + ", ".join(f"{x['name']}={'available' if shutil.which(x['binary']) else 'missing'}" for x in tools))
         return 0
     if not args.profile: parser.error("--profile is required unless --list is used")
-    try: report = run_profile(args.profile, args.output_dir, args.target, args.timeout)
+    try: report = run_profile(args.profile, args.output_dir, args.target, args.timeout, args.ai_tier, args.allow_remote_evidence)
     except (OSError, ValueError) as exc:
         print(f"Mini SOC: {exc}", file=sys.stderr); return 2
     print(json.dumps(report["summary"], indent=2))
