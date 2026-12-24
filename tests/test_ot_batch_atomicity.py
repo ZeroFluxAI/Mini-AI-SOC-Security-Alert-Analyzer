@@ -6,7 +6,6 @@ import pytest
 from minisoc.ot_visibility import (
     OTFlowObservation,
     OTFlowRecord,
-    OTProtocol,
     identify_protocol,
 )
 from minisoc.store import EventStore
