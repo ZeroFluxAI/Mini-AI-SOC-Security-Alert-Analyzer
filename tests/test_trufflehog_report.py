@@ -1,6 +1,13 @@
+import importlib.util
 import json
+from pathlib import Path
 
-from tools.trufflehog_report import summarize_findings
+_MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "trufflehog_report.py"
+_SPEC = importlib.util.spec_from_file_location("trufflehog_report", _MODULE_PATH)
+assert _SPEC is not None and _SPEC.loader is not None
+_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_MODULE)
+summarize_findings = _MODULE.summarize_findings
 
 
 def _finding(commit, file_path, line, *, verified=False):
