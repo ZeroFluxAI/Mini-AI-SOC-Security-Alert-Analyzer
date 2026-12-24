@@ -111,7 +111,7 @@ The API rejects HTTP request bodies larger than 8 MiB, including streamed/chunke
 ## Deployment limitations
 
 - SQLite is intended for one local process and one site, not clustered or multi-node operation.
-- The API does not provide built-in TLS or application-level rate limiting. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy with request-size, connection and rate limits plus network controls for any approved remote deployment.
+- The API does not provide built-in TLS. Its optional in-process rate limiter is disabled by default and is not distributed across workers. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy with request-size, connection and rate limits plus network controls for any approved remote deployment.
 - Application-level encryption at rest, automated key rotation, retention enforcement, tenant isolation and replicated collector queues are not implemented.
 - No active OT scanning, PLC writes, configuration changes or automated containment actions are provided.
 - Validate forwarder permissions, data quality, alert thresholds, backup recovery and capacity in a controlled lab before connecting operational systems.
