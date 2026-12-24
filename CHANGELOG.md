@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to Mini SOC Center are documented here. This project uses
+semantic versioning; unreleased work is tracked separately from published releases.
+
+## [1.0.0] - Unreleased
+
+First planned stable public release.
+
+### Added
+- Local-first FastAPI SOC service with versioned event ingestion and SQLite persistence.
+- IT/OT asset inventory, alert and incident workflows, role-based API-key access,
+  collector enrollment/rotation/revocation, and hash-chained audit records.
+- Syslog and normalized Windows/Linux telemetry ingestion.
+- Bounded Sigma-style rule evaluation and versioned built-in detection catalog.
+- Deterministic authentication correlation and evidence-linked alert timelines.
+- Passive OT flow metadata visibility for supported industrial protocol families.
+- Zeek conn.log and Suricata EVE adapters, durable SQLite spool, acknowledgement-gated
+  replay, and controlled software-lab validation.
+- API request-body and framing protections, optional in-process rate limiting,
+  verified SQLite backup/restore, and read-only deployment preflight.
+- Analyst console, deployment guidance, security review, and operational runbooks.
+
+### Validation
+- GitHub Actions run 51511804792 completed successfully on Python 3.11, 3.12 and 3.13.
+- The latest recorded full test matrix before the documentation-only head update
+  passed 181 tests per Python version, with Ruff passing.
+- Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
+  reported zero unexplained loss.
+
+### Known limitations
+- No live Zeek/Suricata daemon on a passive TAP/SPAN feed or physical PLC/SCADA
+  acceptance has been performed.
+- Target-hardware sustained capacity, physical sensor failure/recovery and
+  production retention have not been certified.
+- SQLite is a single-node/single-site profile; no clustered or multi-tenant profile.
+- TLS is not terminated by the application; remote access requires a hardened
+  HTTPS reverse proxy and network controls.
+- Optional rate limiting is in-process and not distributed across workers.
+- Sigma support is a documented subset, not full official Sigma compatibility.
+- No active OT scanning, PLC writes, packet injection or automated containment.
+
+[1.0.0]: https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/releases/tag/v1.0.0
