@@ -122,22 +122,41 @@ def request_tiered_advisories(
         return {"mode": "deterministic_only", "local_advisory": None, "remote_advisory": None}
     if scale not in {"local", "industrial"}:
         raise ValueError("scale must be small, local, or industrial")
-    local = request_local_advisory(alert, events, base_url=local_base_url, model=local_model)
+    remote_config: tuple[str, str, str, set[str]] | None = None
+    if scale == "industrial":
+        # Fail closed before invoking either model when remote processing is not
+        # enabled, consent is absent, or the destination is not fully configured.
+        enabled = os.environ.get("MINISOC_REMOTE_AI_ENABLED", "").casefold() == "true"
+        if not enabled:
+            raise AIAdvisoryError(
+                "Industrial remote AI is disabled; set MINISOC_REMOTE_AI_ENABLED=true explicitly"
+            )
+        if not remote_evidence_opt_in:
+            raise AIAdvisoryError("Remote evidence transfer requires explicit operator opt-in")
+        endpoint = remote_endpoint or os.environ.get("MINISOC_REMOTE_AI_URL")
+        key = remote_api_key or os.environ.get("MINISOC_REMOTE_AI_API_KEY")
+        model = remote_model or os.environ.get("MINISOC_REMOTE_AI_MODEL")
+        hosts = remote_allowed_hosts or _allowed_hosts(
+            os.environ.get("MINISOC_REMOTE_AI_ALLOWED_HOSTS", "")
+        )
+        if not endpoint or not key or not model or not hosts:
+            raise AIAdvisoryError("Industrial remote AI configuration is incomplete")
+        remote_config = (endpoint, key, model, hosts)
+
+    local = request_local_advisory(
+        alert, events, base_url=local_base_url, model=local_model
+    )
     if scale == "local":
         return {"mode": "local_ai", "local_advisory": local, "remote_advisory": None}
-    enabled = os.environ.get("MINISOC_REMOTE_AI_ENABLED", "").casefold() == "true"
-    if not enabled:
-        raise AIAdvisoryError("Industrial remote AI is disabled; set MINISOC_REMOTE_AI_ENABLED=true explicitly")
-    if not remote_evidence_opt_in:
-        raise AIAdvisoryError("Remote evidence transfer requires explicit operator opt-in")
-    endpoint = remote_endpoint or os.environ.get("MINISOC_REMOTE_AI_URL")
-    key = remote_api_key or os.environ.get("MINISOC_REMOTE_AI_API_KEY")
-    model = remote_model or os.environ.get("MINISOC_REMOTE_AI_MODEL")
-    hosts = remote_allowed_hosts or _allowed_hosts(os.environ.get("MINISOC_REMOTE_AI_ALLOWED_HOSTS", ""))
-    if not endpoint or not key or not model or not hosts:
-        raise AIAdvisoryError("Industrial remote AI configuration is incomplete")
+
+    assert remote_config is not None
+    endpoint, key, model, hosts = remote_config
     remote = request_remote_advisory(
         alert, events, endpoint=endpoint, allowed_hosts=hosts,
         api_key=key, model=model,
     )
-    return {"mode": "local_and_remote_ai", "local_advisory": local, "remote_advisory": remote}
+    return {
+        "mode": "local_and_remote_ai",
+        "local_advisory": local,
+        "remote_advisory": remote,
+    }
