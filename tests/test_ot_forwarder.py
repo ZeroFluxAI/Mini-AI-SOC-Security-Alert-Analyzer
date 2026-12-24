@@ -60,14 +60,16 @@ def test_ot_forwarder_rejects_malformed_sensor_record_with_line_number(tmp_path)
 
 def test_ot_forwarder_posts_bounded_batches_without_following_redirects():
     class Response:
+        def __init__(self, batch_size):
+            self.batch_size = batch_size
+
         @staticmethod
         def raise_for_status():
             return None
 
-        @staticmethod
-        def json():
+        def json(self):
             return {
-                "accepted": 2, "duplicates": 1,
+                "accepted": self.batch_size, "duplicates": 0,
                 "discovered_assets": 1, "alerts_created": 1,
             }
 
@@ -84,7 +86,7 @@ def test_ot_forwarder_posts_bounded_batches_without_following_redirects():
 
         def post(self, url, **kwargs):
             self.calls.append((url, kwargs))
-            return Response()
+            return Response(len(kwargs["json"]["observations"]))
 
     observations = [{"flow_id": str(index)} for index in range(5)]
     session = Session()
@@ -94,7 +96,7 @@ def test_ot_forwarder_posts_bounded_batches_without_following_redirects():
         )
     assert session.trust_env is False
     assert summary == {
-        "accepted": 6, "duplicates": 3,
+        "accepted": 5, "duplicates": 0,
         "discovered_assets": 3, "alerts_created": 3,
     }
     assert len(session.calls) == 3
