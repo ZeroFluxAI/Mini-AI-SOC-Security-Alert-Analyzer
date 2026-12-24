@@ -175,3 +175,26 @@ def test_subprocess_timeout_is_bounded_and_reported(tmp_path):
     status, code, _stdout, _stderr = runner._execute_command(command, 1, tmp_path)
     assert status == "timeout"
     assert code is None
+
+
+
+def test_markdown_report_escapes_untrusted_target_and_ai_html():
+    report = {
+        "generated_at": "2026-12-24T00:00:00+00:00",
+        "profile": "offline-pcap",
+        "execution_mode": "allowlisted_read_only",
+        "target": "capture-`<script>alert(1)</script>.pcap",
+        "summary": {
+            "configured_tools": 0, "completed": 0,
+            "not_installed": 0, "errors": 0,
+        },
+        "results": [],
+        "ai_analysis": {
+            "local_advisory": "</code></pre><script>alert(2)</script> ```",
+        },
+        "limitations": [],
+    }
+    rendered = runner.render_report(report)
+    assert "<script>" not in rendered
+    assert "&lt;script&gt;" in rendered
+    assert "&#96;&#96;&#96;" in rendered
