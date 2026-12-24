@@ -1,4 +1,5 @@
 """Authenticated API boundary for the Mini SOC operational workflows."""
+import os
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -21,6 +22,7 @@ from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_cata
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
 from minisoc.request_limits import DEFAULT_MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
+from minisoc.rate_limits import RequestRateLimitMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
@@ -81,8 +83,25 @@ def create_app(
 ) -> FastAPI:
     """Build an API instance; secrets are injected or read from environment."""
     application = FastAPI(title="Mini SOC Center API", version="0.2.0")
+    try:
+        rate_limit_per_minute = int(os.getenv("MINISOC_RATE_LIMIT_PER_MINUTE", "0"))
+        burst_default = (
+            min(20, rate_limit_per_minute) if rate_limit_per_minute > 0 else 20
+        )
+        rate_limit_burst = int(
+            os.getenv("MINISOC_RATE_LIMIT_BURST", str(burst_default))
+        )
+    except ValueError as exc:
+        raise RuntimeError("Mini SOC rate-limit settings must be integers") from exc
+    if rate_limit_per_minute < 0 or rate_limit_burst < 1:
+        raise RuntimeError("Mini SOC rate-limit settings are outside valid bounds")
     application.add_middleware(
         RequestBodyLimitMiddleware, max_bytes=DEFAULT_MAX_REQUEST_BODY_BYTES
+    )
+    application.add_middleware(
+        RequestRateLimitMiddleware,
+        requests_per_minute=rate_limit_per_minute,
+        burst=rate_limit_burst,
     )
     application.state.store = event_store or EventStore()
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
