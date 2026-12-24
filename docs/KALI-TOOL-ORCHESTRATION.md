@@ -37,6 +37,18 @@ Tool output is saved as bounded stdout/stderr files plus JSON and Markdown repor
 - Offline PCAP analysis is preferred for OT. Never run active scans against production OT or safety-critical equipment.
 
 ## AI deployment tiers
-1. Small deployments use deterministic detections, correlation, Sigma rules and report generation without AI or external services.
-2. Larger local deployments may use the existing loopback-only Ollama advisor after deterministic processing. AI is advisory and cannot execute tools or change detections.
-3. Industrial/multi-site deployments may later add a managed AI gateway combining local inference with an authenticated enterprise API. This requires tenant isolation, minimized evidence, explicit egress allowlists, audit logs, retention controls and operator approval. The external API tier is not implemented here; customer telemetry is not sent to third parties.
+1. Small deployments use deterministic detections, correlation, Sigma rules and report generation without AI or external services. This is the default.
+2. Larger local deployments can select `-AITier local`; the runner sends bounded tool output to the existing loopback-only Ollama advisor.
+3. Industrial deployments can select `-AITier industrial -AllowRemoteEvidence`. This runs local Ollama first and then an optional OpenAI-compatible enterprise chat-completions API. The remote endpoint must use HTTPS and its exact hostname must be configured in the allowlist.
+
+Configure the industrial API on the Kali host using protected environment variables (never commit them):
+
+    MINISOC_REMOTE_AI_ENABLED=true
+    MINISOC_REMOTE_AI_URL=https://api.example.com/v1/chat/completions
+    MINISOC_REMOTE_AI_ALLOWED_HOSTS=api.example.com
+    MINISOC_REMOTE_AI_API_KEY=your-secret
+    MINISOC_REMOTE_AI_MODEL=your-approved-model
+
+The runner sends only bounded, normalized tool-output excerpts; raw event payloads and credentials are not included. Remote transfer requires both the environment enable switch and the explicit PowerShell `-AllowRemoteEvidence` switch. Requests disable ambient proxies, reject redirects, enforce HTTPS hostname allowlisting, timeouts and response limits. AI output remains advisory and cannot execute tools or change detections.
+
+This first integration is an operator-triggered AI review of tool output, not an autonomous browsing agent. It does not let a model invent shell commands, browse arbitrary websites, run unapproved tools or perform remediation. A governed threat-intelligence browsing connector and approval-gated AI tool selection remain separate future work.
