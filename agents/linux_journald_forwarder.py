@@ -117,17 +117,23 @@ def forward(records: list[dict], endpoint: str, token: str) -> tuple[int, int]:
     headers = {"X-SOC-Token": token, "Accept": "application/json"}
     accepted = 0
     duplicates = 0
-    for record in records:
-        payload = journal_record_to_payload(record)
-        response = requests.post(
-            url, json=payload, headers=headers, timeout=(3, 10), allow_redirects=False
-        )
-        response.raise_for_status()
-        result = response.json()
-        if result.get("inserted"):
-            accepted += 1
-        else:
-            duplicates += 1
+    # Do not send collector credentials or host telemetry through ambient proxies.
+    with requests.Session() as session:
+        session.trust_env = False
+        for record in records:
+            payload = journal_record_to_payload(record)
+            response = session.post(
+                url, json=payload, headers=headers,
+                timeout=(3, 10), allow_redirects=False,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, dict) or type(result.get("inserted")) is not bool:
+                raise RuntimeError("collector acknowledgement is malformed")
+            if result["inserted"]:
+                accepted += 1
+            else:
+                duplicates += 1
     return accepted, duplicates
 
 
