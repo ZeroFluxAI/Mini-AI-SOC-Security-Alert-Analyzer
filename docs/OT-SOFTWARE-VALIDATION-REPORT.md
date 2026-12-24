@@ -106,3 +106,19 @@ The same verified commit includes bounded OT spool capacity (100,000 pending rec
 The added ASGI request-framing tests passed in all three versions. The middleware rejects duplicate Content-Length fields, requests combining Content-Length with Transfer-Encoding, and non-decimal Content-Length values before route parsing. Existing declared-size and streamed-body limits also passed. The controlled OT software-lab harness continued to report zero unexplained loss for both generated sensor formats in all three matrix jobs.
 
 This validates application middleware behavior in CI; it does not replace request-smuggling defenses and request-size limits at the reverse proxy and ASGI server.
+
+
+## Optional API rate-limiter verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51509939383 (run 497)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51509939383)  
+**Verified commit:** `91077723fe737432ce8dcce6d5d8146fec541d14`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 175 passed |
+| 3.12 | Passed | 175 passed |
+| 3.13 | Passed | 175 passed |
+
+The optional in-process token-bucket rate limiter is disabled by default and can be enabled with `MINISOC_RATE_LIMIT_PER_MINUTE` and `MINISOC_RATE_LIMIT_BURST`. Regression tests verify token exhaustion and refill, HTTP 429 with Retry-After, per-peer separation, disregard of untrusted X-Forwarded-For, bounded in-memory client state, non-HTTP ASGI passthrough, environment configuration and the disabled-by-default behavior.
+
+This limiter is a single-process guardrail. It is not distributed across multiple workers and does not replace a trusted reverse proxy or API gateway for remote deployments. The full test matrix also reran the controlled OT software-lab harness: both generated sensor-format workloads reported zero unexplained loss in all three Python environments.
