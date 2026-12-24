@@ -168,3 +168,17 @@ def test_backup_directory_is_owner_only_on_posix(tmp_path):
     output = tmp_path / "private-backups"
     create_verified_backup(source, output)
     assert stat.S_IMODE(output.stat().st_mode) == 0o700
+
+
+
+def test_restore_rejects_symlink_backup_source(tmp_path):
+    source = tmp_path / "real-restore-source.db"
+    EventStore(source).close()
+    backup = create_verified_backup(source, tmp_path / "real-restore-backups")
+    link = tmp_path / "backup-source-link.db"
+    try:
+        link.symlink_to(backup)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable")
+    with pytest.raises(ValueError, match="restore source must not be a symlink"):
+        restore_verified_backup(link, tmp_path / "restored-from-link.db")
