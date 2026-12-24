@@ -128,3 +128,46 @@ def test_restore_rejects_arbitrary_sqlite_file_without_modifying_it(tmp_path):
         restore_verified_backup(unrelated, tmp_path / "should-not-exist.db")
     with sqlite3.connect(unrelated) as connection:
         assert connection.execute("SELECT value FROM unrelated").fetchone()[0] == "preserve-me"
+
+
+
+def test_backup_rejects_symlink_source_database(tmp_path):
+    import os
+
+    source = tmp_path / "real.db"
+    EventStore(source).close()
+    link = tmp_path / "source-link.db"
+    try:
+        link.symlink_to(source)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable")
+    with pytest.raises(ValueError, match="source must not be a symlink"):
+        create_verified_backup(link, tmp_path / "backups")
+
+
+def test_backup_rejects_symlink_output_directory(tmp_path):
+    source = tmp_path / "source-directory-link.db"
+    EventStore(source).close()
+    real_directory = tmp_path / "real-backup-directory"
+    real_directory.mkdir()
+    link_directory = tmp_path / "backup-directory-link"
+    try:
+        link_directory.symlink_to(real_directory, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable")
+    with pytest.raises(ValueError, match="output directory must not be a symlink"):
+        create_verified_backup(source, link_directory)
+    assert list(real_directory.iterdir()) == []
+
+
+def test_backup_directory_is_owner_only_on_posix(tmp_path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX file mode semantics are not available")
+    source = tmp_path / "source-directory-permissions.db"
+    EventStore(source).close()
+    output = tmp_path / "private-backups"
+    create_verified_backup(source, output)
+    assert stat.S_IMODE(output.stat().st_mode) == 0o700
