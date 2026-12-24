@@ -38,7 +38,7 @@ from minisoc.ot_logs import (
 )
 from minisoc.playbooks import Playbook, get_playbook, list_playbooks
 from minisoc.ot_visibility import (
-    OTFlowBatch, OTFlowRecord, OTIngestResult, OTTopologyEdge,
+    OTFlowBatch, OTFlowRecord, OTIngestResult, OTTopologyEdge, OTProtocol,
     identify_protocol, service_endpoint_ip,
 )
 from minisoc.sigma import (
