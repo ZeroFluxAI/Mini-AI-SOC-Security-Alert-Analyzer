@@ -108,7 +108,7 @@ The CLI checks SQLite integrity and the audit hash chain. Backups are not encryp
 
 The API rejects HTTP request bodies larger than 8 MiB, including streamed/chunked requests. This is a defensive application-level ceiling, not a replacement for reverse-proxy request-size limits, connection limits or rate limiting. Remote access still requires HTTPS termination at a hardened reverse proxy and network restrictions.
 
-## Deployment limitations
+## Optional systemd service template\n\nA loopback-only, least-privilege example unit and placeholder environment file are provided in `deploy/minisoc.service` and `deploy/minisoc.env.example`. Review the target host's systemd version and follow the [deployment operations runbook](DEPLOYMENT-OPERATIONS.md) before installing. The sample environment file contains no usable credential.\n\n## Deployment limitations
 
 - SQLite is intended for one local process and one site, not clustered or multi-node operation.
 - The API does not provide built-in TLS. Its optional in-process rate limiter is disabled by default and is not distributed across workers. Do not expose plain HTTP beyond loopback; use a properly configured HTTPS reverse proxy with request-size, connection and rate limits plus network controls for any approved remote deployment.
