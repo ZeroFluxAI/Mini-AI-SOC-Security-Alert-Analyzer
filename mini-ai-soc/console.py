@@ -150,6 +150,7 @@ def main() -> None:
         assets = api_request(safe_url, token, "GET", "/api/v1/assets?limit=500")
         alerts = api_request(safe_url, token, "GET", "/api/v1/alerts?limit=500")
         incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
+        findings = api_request(safe_url, token, "GET", "/api/v1/findings?limit=500")
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
         detection_catalog = api_request(safe_url, token, "GET", "/api/v1/detections/catalog")
         playbooks = api_request(safe_url, token, "GET", "/api/v1/playbooks")
@@ -173,8 +174,8 @@ def main() -> None:
     if not can_write:
         st.info("Viewer role: data is read-only. Analyst or admin role is required for changes.")
 
-    overview, event_tab, asset_tab, alert_tab, incident_tab, rule_tab, ot_tab = st.tabs(
-        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Detection rules", "OT visibility"]
+    overview, event_tab, asset_tab, alert_tab, incident_tab, finding_tab, rule_tab, ot_tab = st.tabs(
+        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Findings", "Detection rules", "OT visibility"]
     )
 
     with overview:
@@ -546,6 +547,128 @@ def main() -> None:
                 )
             except Exception as exc:
                 show_api_error(exc)
+
+    with finding_tab:
+        st.subheader("Vulnerability and configuration findings")
+        st.caption(
+            "Imported assessment/baseline records only. Mini SOC does not actively scan assets "
+            "or change endpoint configuration."
+        )
+        if findings:
+            st.dataframe(pd.DataFrame([{
+                "finding_id": item["finding_id"],
+                "asset_id": item["asset_id"],
+                "category": item["category"],
+                "title": item["title"],
+                "severity": item["severity"],
+                "status": item["status"],
+                "source": item["source"],
+                "external_id": item.get("external_id"),
+                "assigned_to": item.get("assigned_to"),
+                "version": item["version"],
+            } for item in findings]), hide_index=True)
+        else:
+            st.info("No vulnerability or configuration findings have been imported.")
+
+        if assets:
+            asset_choices = {
+                f'{item["name"]} · {item["asset_id"]}': item["asset_id"]
+                for item in assets
+            }
+            with st.form("create_finding_form"):
+                st.markdown("**Import an asset-linked finding**")
+                selected_asset_label = st.selectbox("Affected asset", list(asset_choices))
+                category = st.selectbox("Finding category", ["vulnerability", "configuration"])
+                source = st.text_input("Source", value="operator-import")
+                external_id = st.text_input("External finding ID (optional)")
+                finding_title = st.text_input("Finding title")
+                finding_severity = st.selectbox(
+                    "Finding severity", ["info", "low", "medium", "high", "critical"],
+                    index=3,
+                )
+                finding_description = st.text_area("Description", max_chars=4000)
+                finding_remediation = st.text_area("Remediation guidance", max_chars=4000)
+                create_finding = st.form_submit_button(
+                    "Import finding", disabled=not can_write
+                )
+            if create_finding:
+                try:
+                    item = {
+                        "asset_id": asset_choices[selected_asset_label],
+                        "category": category,
+                        "source": source,
+                        "title": finding_title,
+                        "severity": finding_severity,
+                        "description": finding_description,
+                        "remediation": finding_remediation,
+                    }
+                    if external_id.strip():
+                        item["external_id"] = external_id.strip()
+                    result = api_request(
+                        safe_url, token, "POST", "/api/v1/findings/import",
+                        {"findings": [item]},
+                    )
+                    st.success(
+                        f"Finding import accepted: {result['accepted']} new, "
+                        f"{result['duplicates']} duplicate."
+                    )
+                except Exception as exc:
+                    show_api_error(exc)
+
+        if findings:
+            finding_choices = {
+                f'{item["title"]} · {item["finding_id"]}': item
+                for item in findings
+            }
+            with st.form("update_finding_form"):
+                selected_finding_label = st.selectbox(
+                    "Finding to update", list(finding_choices)
+                )
+                selected_finding = finding_choices[selected_finding_label]
+                new_finding_status = st.selectbox(
+                    "Remediation status",
+                    [
+                        "open", "triaged", "accepted",
+                        "remediation_in_progress", "remediated", "false_positive",
+                    ],
+                    index=[
+                        "open", "triaged", "accepted",
+                        "remediation_in_progress", "remediated", "false_positive",
+                    ].index(selected_finding["status"]),
+                )
+                finding_assignee = st.text_input(
+                    "Assigned owner (leave blank to keep unchanged)"
+                )
+                remediation_text = st.text_area(
+                    "Updated remediation guidance (leave blank to keep unchanged)",
+                    max_chars=4000,
+                )
+                update_finding_action = st.form_submit_button(
+                    "Update finding", disabled=not can_write
+                )
+            if update_finding_action:
+                try:
+                    payload = {
+                        "status": new_finding_status,
+                        "expected_version": selected_finding["version"],
+                    }
+                    if finding_assignee.strip():
+                        payload["assigned_to"] = finding_assignee.strip()
+                    if remediation_text.strip():
+                        payload["remediation"] = remediation_text.strip()
+                    updated = api_request(
+                        safe_url, token, "PATCH",
+                        f'/api/v1/findings/{quote(selected_finding["finding_id"], safe="")}',
+                        payload,
+                    )
+                    st.success(
+                        f"Finding updated to {updated['status']} "
+                        f"(version {updated['version']})."
+                    )
+                except Exception as exc:
+                    show_api_error(exc)
+        else:
+            st.info("Import a finding to enable remediation tracking.")
 
     with ot_tab:
         st.subheader("Passive industrial network visibility")
