@@ -84,7 +84,7 @@
 **Exit evidence:** threat-model review, security regression suite, restore and upgrade drills, approved retention policy, deployment hardening evidence and documented residual risks. Independent penetration testing is a separate assurance activity and must not be claimed unless performed.
 
 ## Phase 10 — Deployment and operations
-**Status:** Not complete.
+**Status:** Initial systemd service/environment templates and deployment/operations runbook added; clean-host install, upgrade and rollback acceptance remains open.
 - Provide repeatable single-node installation, offline-capable packaging where feasible, service configuration and least-privilege runbooks.
 - Provide health checks, backup/restore, upgrades/rollback, log rotation and operator troubleshooting.
 - Produce a clean installation smoke test and a reproducible demonstration using synthetic data.
