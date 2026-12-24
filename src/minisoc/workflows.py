@@ -124,6 +124,30 @@ class IncidentNoteCreate(BaseModel):
         return value
 
 
+class PlaybookDecision(StrEnum):
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class PlaybookApprovalCreate(BaseModel):
+    """Record an analyst decision; this does not execute the playbook step."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    playbook_id: str = Field(min_length=3, max_length=80)
+    step_id: str = Field(min_length=3, max_length=80)
+    decision: PlaybookDecision
+    rationale: str = Field(min_length=3, max_length=1000)
+
+    @field_validator("playbook_id", "step_id", "rationale")
+    @classmethod
+    def normalize_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("value must not be blank")
+        return value
+
+
 class AuditIntegrity(BaseModel):
     valid: bool
     entries: int
