@@ -304,3 +304,16 @@ def test_sarif_import_api_is_analyst_only_asset_linked_and_idempotent():
         )
         assert unknown.status_code == 422
     store.close()
+
+
+def test_sarif_parser_rejects_excessive_json_nesting():
+    import pytest
+
+    from minisoc.findings import parse_finding_sarif
+
+    nested = "[" * 2000 + "0" + "]" * 2000
+    with pytest.raises(ValueError, match="bounded JSON"):
+        parse_finding_sarif(
+            nested,
+            {"asset://app-server": "77777777-7777-4777-8777-777777777777"},
+        )
