@@ -88,3 +88,45 @@ def test_collector_key_cannot_access_admin_audit():
         assert client.get(
             "/api/v1/audit", headers={"X-SOC-Token": key}
         ).status_code == 403
+
+
+def test_collector_health_endpoint_exposes_status_without_credentials():
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    admin = "a" * 32
+    viewer = "v" * 32
+    store = EventStore(":memory:")
+    with TestClient(create_app(
+        store, {admin: "admin:collector-admin", viewer: "viewer:collector-viewer"}
+    )) as client:
+        enrollment = client.post(
+            "/api/v1/collectors",
+            headers={"X-SOC-Token": admin},
+            json={"name": "OT passive sensor", "site": "Plant-A"},
+        )
+        assert enrollment.status_code == 201
+        collector_token = enrollment.json()["token"]
+
+        health = client.get("/api/v1/collectors/health", headers={"X-SOC-Token": viewer})
+        assert health.status_code == 200
+        assert health.json()[0]["name"] == "OT passive sensor"
+        assert health.json()[0]["has_heartbeat"] is False
+        assert "token" not in health.json()[0]
+        assert client.get(
+            "/api/v1/collectors", headers={"X-SOC-Token": viewer}
+        ).status_code == 403
+
+        heartbeat = client.post(
+            "/api/v1/collectors/heartbeat",
+            headers={"X-SOC-Token": collector_token},
+        )
+        assert heartbeat.status_code == 200
+        updated = client.get(
+            "/api/v1/collectors/health", headers={"X-SOC-Token": viewer}
+        )
+        assert updated.json()[0]["has_heartbeat"] is True
+        assert updated.json()[0]["last_seen_at"] is not None
+    store.close()
