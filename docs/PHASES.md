@@ -38,7 +38,8 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [x] Protocol-aware OT visibility for Modbus TCP, EtherNet/IP, CIP, S7comm, OPC UA, DNP3, BACnet/IP and IEC 104.
 - [x] Passive OT service-endpoint inventory enrichment with explicit unverified classification/criticality tags.
 - [x] Zone/conduit aggregation and evidence-linked cross-zone review alerts.
-- [x] Zeek conn.log and Suricata EVE adapters and bounded JSONL forwarder.
+- [x] Zeek conn.log and Suricata EVE adapters and bounded JSONL forwarder; non-flow Suricata EVE records are ignored by the OT flow path.
+- [x] Host-native discovery for Kali, Parrot, BlackArch and compatible Debian/Arch systems, plus offline PCAP replay using already-installed Zeek/Suricata binaries.
 - [x] Normalized PLC, SCADA and engineering-workstation log ingestion with evidence-linked review rules.
 - [x] Read-only OT visibility tab in the API-backed analyst console.
 - [x] Durable SQLite outbox for OT forwarder; acknowledgement-gated deletion and outage replay.
@@ -49,7 +50,7 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [ ] Representative physical PLC/SCADA endpoint validation.
 - [ ] Deployment-specific hardware/network capacity and failover benchmark.
 
-The Phase 3 software scope is implemented: passive adapters, durable outbox/replay, authenticated ingestion, failure/recovery simulation and CI workload validation. The remaining unchecked items are physical acceptance gates, so Phase 3 must not be described as fully field-validated or production-ready. Use the [OT physical-lab acceptance plan](OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md) to execute and record those tests safely; its results table remains explicitly Not run until an approved lab execution is evidenced. They require actual sensor daemons, approved lab networking and representative controllers; generated sensor-format records cannot substitute for those physical tests.
+The Phase 3 software scope is implemented: passive adapters, durable outbox/replay, authenticated ingestion, failure/recovery simulation, CI workload validation and optional offline PCAP replay through host-installed sensor binaries. The remaining unchecked items are physical acceptance gates, so Phase 3 must not be described as fully field-validated or production-ready. Use the [Linux-native tool guide](LINUX-PLATFORM-SUPPORT.md) for supported host discovery and offline PCAP replay. Use the [OT physical-lab acceptance plan](OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md) to execute and record those tests safely; its results table remains explicitly Not run until an approved lab execution is evidenced. They require actual sensor daemons, approved lab networking and representative controllers; generated sensor-format records cannot substitute for those physical tests.
 
 Safety invariant: passive metadata only. No active OT probing, packet injection, PLC writes, configuration changes, firewall modifications or automated production intervention.
 
