@@ -78,6 +78,7 @@ Initial implementation:
 - [x] Add optional bounded in-process token-bucket rate limiting keyed by the ASGI peer address, with configurable per-minute rate and burst; do not trust forwarded client-IP headers.
 - [x] Document reverse-proxy rate/concurrency enforcement for remote access; the in-process limiter is single-process and is not a substitute for proxy controls.
 - [x] Add a configurable `MINISOC_DB_PATH` so a verified restored database can be selected at service startup.
+- [x] Create verified SQLite snapshot/restore files with owner-only POSIX permissions and test the permission behavior.
 - [x] Document backup scheduling guidance, external encryption, restore verification and safe database-path cutover in the [backup/restore runbook](BACKUP-RESTORE-RUNBOOK.md).
 - [ ] Implement managed backup scheduling/alerting and retention enforcement after operational policy approval; the runbook's cron example is operator-configured, not automatically installed.
 - [ ] Define an evidence-aware event-retention policy, including alert/incident references, holds, auditability and recovery; do not implement deletion before policy approval.
