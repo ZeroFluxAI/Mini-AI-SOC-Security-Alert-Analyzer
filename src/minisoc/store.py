@@ -530,19 +530,27 @@ class EventStore:
         )
         with self._lock, closing(self._connect()) as conn, conn:
             references = (
-                ("events", "event_id", [str(item) for item in data.event_ids], "event"),
-                ("alerts", "alert_id", [str(item) for item in data.alert_ids], "alert"),
-                ("assets", "asset_id", list(data.asset_ids), "asset"),
+                (
+                    "event", "event_id",
+                    [str(item) for item in data.event_ids],
+                    "SELECT event_id FROM events WHERE event_id IN (SELECT value FROM json_each(?))",
+                ),
+                (
+                    "alert", "alert_id",
+                    [str(item) for item in data.alert_ids],
+                    "SELECT alert_id FROM alerts WHERE alert_id IN (SELECT value FROM json_each(?))",
+                ),
+                (
+                    "asset", "asset_id",
+                    list(data.asset_ids),
+                    "SELECT asset_id FROM assets WHERE asset_id IN (SELECT value FROM json_each(?))",
+                ),
             )
-            for table, column, identifiers, label in references:
+            for label, column, identifiers, query in references:
                 if not identifiers:
                     continue
                 unique_ids = set(identifiers)
-                placeholders = ",".join("?" for _ in unique_ids)
-                rows = conn.execute(
-                    f"SELECT {column} FROM {table} WHERE {column} IN ({placeholders})",
-                    tuple(unique_ids),
-                ).fetchall()
+                rows = conn.execute(query, (json.dumps(sorted(unique_ids)),)).fetchall()
                 found = {row[column] for row in rows}
                 if found != unique_ids:
                     raise ValueError(f"incident references an unknown {label} ID")
@@ -623,11 +631,10 @@ class EventStore:
         if len(findings) > 100:
             raise ValueError("finding batch is limited to 100 records")
         asset_ids = {str(item.asset_id) for item in findings}
-        placeholders = ",".join("?" for _ in asset_ids)
         with self._lock, closing(self._connect()) as conn, conn:
             rows = conn.execute(
-                f"SELECT asset_id FROM assets WHERE asset_id IN ({placeholders})",
-                tuple(sorted(asset_ids)),
+                "SELECT asset_id FROM assets WHERE asset_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(sorted(asset_ids)),),
             ).fetchall()
             known_assets = {row["asset_id"] for row in rows}
             missing_assets = asset_ids - known_assets
@@ -1061,11 +1068,10 @@ class EventStore:
             return []
         if len(unique_ids) > 1000:
             raise ValueError("at most 1000 event IDs may be requested")
-        placeholders = ",".join("?" for _ in unique_ids)
         with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(
-                f"SELECT payload FROM events WHERE event_id IN ({placeholders})",
-                tuple(unique_ids),
+                "SELECT payload FROM events WHERE event_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(unique_ids),),
             ).fetchall()
         events = [SecurityEvent.model_validate(json.loads(row["payload"])) for row in rows]
         return sorted(events, key=lambda item: (item.observed_at, str(item.event_id)))

@@ -72,21 +72,21 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y nginx
             openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout "$RUNNER_TEMP/minisoc-proxy.key" -out "$RUNNER_TEMP/minisoc-proxy.crt" -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
-            sed -e "s|soc.example.invalid|localhost|" -e "s|/etc/ssl/certs/minisoc-fullchain.pem|$RUNNER_TEMP/minisoc-proxy.crt|" -e "s|/etc/ssl/private/minisoc-private-key.pem|$RUNNER_TEMP/minisoc-proxy.key|" deploy/nginx-minisoc.conf.example > "$RUNNER_TEMP/minisoc-nginx.conf"
+            sed -e "s|soc.example.invalid|localhost|" -e "s|listen 443 ssl;|listen 127.0.0.1:18443 ssl;|" -e "s|/etc/ssl/certs/minisoc-fullchain.pem|$RUNNER_TEMP/minisoc-proxy.crt|" -e "s|/etc/ssl/private/minisoc-private-key.pem|$RUNNER_TEMP/minisoc-proxy.key|" deploy/nginx-minisoc.conf.example > "$RUNNER_TEMP/minisoc-nginx.conf"
             sudo install -m 0644 "$RUNNER_TEMP/minisoc-nginx.conf" /etc/nginx/sites-available/minisoc
             sudo rm -f /etc/nginx/sites-enabled/default
             sudo ln -sfn /etc/nginx/sites-available/minisoc /etc/nginx/sites-enabled/minisoc
             sudo nginx -t
             if pgrep -x nginx >/dev/null; then sudo nginx -s reload; else sudo nginx; fi
             for attempt in $(seq 1 15); do
-              if curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --fail --silent https://127.0.0.1/health > /dev/null; then
+              if curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --fail --silent https://127.0.0.1:18443/health > /dev/null; then
                 break
               fi
               sleep 1
             done
-            curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --fail --silent https://127.0.0.1/api/v1/me -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert json.load(sys.stdin)[\"role\"] == \"admin\""
+            curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --fail --silent https://127.0.0.1:18443/api/v1/me -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert json.load(sys.stdin)[\"role\"] == \"admin\""
             dd if=/dev/zero of="$RUNNER_TEMP/minisoc-oversize.bin" bs=1M count=9 status=none
-            proxy_status=$(curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --silent --output /dev/null --write-out "%{http_code}" -H "X-SOC-Token: $smoke_token" -X POST --data-binary @"$RUNNER_TEMP/minisoc-oversize.bin" https://127.0.0.1/api/v1/events)
+            proxy_status=$(curl --cacert "$RUNNER_TEMP/minisoc-proxy.crt" --silent --output /dev/null --write-out "%{http_code}" -H "X-SOC-Token: $smoke_token" -X POST --data-binary @"$RUNNER_TEMP/minisoc-oversize.bin" https://127.0.0.1:18443/api/v1/events)
             test "$proxy_status" = "413"
             sudo nginx -s stop
           fi
