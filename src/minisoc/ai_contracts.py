@@ -7,8 +7,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from minisoc.ai_advisor import AIAdvisoryError
 from minisoc.models import SecurityEvent
+
+
+class AdvisoryValidationError(ValueError):
+    """Raised when model output fails schema or evidence-grounding checks."""
 
 
 class AdvisoryClaim(BaseModel):
@@ -51,7 +54,7 @@ def validate_advisory_output(raw_output: str, events: list[SecurityEvent]) -> Ad
     try:
         result = AdvisoryOutput.model_validate_json(raw_output)
     except Exception as exc:
-        raise AIAdvisoryError(
+        raise AdvisoryValidationError(
             "AI output failed the required structured advisory schema"
         ) from exc
 
