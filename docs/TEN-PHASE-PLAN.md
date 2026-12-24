@@ -31,7 +31,7 @@
 **Safety invariant:** passive visibility only. No active OT probing, packet injection, PLC writes, control changes or automated containment.
 
 ## Phase 4 — Advanced detection and threat intelligence
-**Status:** Initial detection/correlation software scope complete; target-hardware validation open.
+**Status:** Complete for the documented software scope; target-hardware capacity and retention certification remain external deployment gates.
 - Versioned detection catalogue, evidence requirements, false-positive guidance and ATT&CK mapping where supported.
 - Deterministic bounded correlation, alert timelines and regression coverage across IT/OT event families.
 - Reproducible detection/storage benchmark tooling, including Python-traced peak allocation measurement alongside runtime and storage observations.
@@ -39,7 +39,7 @@
 **Exit evidence:** rule-by-rule positive and negative corpus, explainable evidence links, bounded runtime/memory behavior and documented benchmark results. Target-hardware sustained throughput and retention measurements remain required before capacity claims.
 
 ## Phase 5 — Optional local AI analyst
-**Status:** API/console integration and loopback HTTP protocol-stub integration tests implemented; automated CI passed on Python 3.11–3.13; live local-model acceptance remains pending.
+**Status:** API/console integration and loopback HTTP protocol-stub integration tests are CI-validated; live local-model acceptance remains pending.
 - Optional local Ollama integration for evidence-grounded alert explanation, investigation summaries and analyst query assistance.
 - AI must be disabled by default, loopback-only by default, bounded by time/token/context limits, and clearly labelled advisory.
 - AI must not create/close incidents, change rules, execute commands, perform containment or override deterministic detections.
@@ -58,7 +58,7 @@
 **Exit evidence:** role/permission matrix, lifecycle transition tests, concurrent-update tests, evidence traceability and complete audit records.
 
 ## Phase 7 — Vulnerability and configuration management
-**Status:** Imported-finding and remediation-tracking scope now includes bounded SARIF 2.1.0 file import with explicit asset mapping; external scanner API connectors and continuous configuration-baseline collection remain open.
+**Status:** Complete for the documented authenticated file-import/remediation scope, including JSON, CSV and bounded SARIF 2.1.0 with explicit asset mapping. Live scanner API connectors and continuous configuration-baseline collection are future extensions, not claimed capabilities.
 - Add asset-linked software/configuration findings from safe imported sources and operator-supplied data.
 - Track severity, affected asset, source, observed time, remediation owner, status and verification evidence.
 - Support authenticated imports and bounded CSV/JSON/SARIF 2.1.0 validation; avoid active OT scanning.
@@ -67,7 +67,7 @@
 **Exit evidence:** parser validation, duplicate/replay handling, asset linkage, authorization/audit tests and remediation state tests. No claim of comprehensive vulnerability scanning unless separately implemented and validated.
 
 ## Phase 8 — Industrial dashboard
-**Status:** Industrial dashboard includes display-only stale/never-seen/invalid heartbeat classification, analyst-selected thresholds and bounded 1-hour/24-hour/7-day/all-record flow windows; durable staleness alerting, saved filters and topology visualization remain open.
+**Status:** Complete for the documented single-node dashboard scope: collector freshness classification, analyst-selected thresholds, bounded 1-hour/24-hour/7-day/all-returned flow windows, protocol/zone filtering, OT inventory/logs and zone communication are implemented and integration-tested. Durable alert generation, saved filters and graph visualization are future enhancements.
 - Build a coherent IT/OT overview with asset/zone topology, sensor health, protocol observations, alert trends and incident status.
 - Add useful filters, time windows, evidence drill-down and export with bounded queries. Current time windows filter only the latest 500 API-returned flows, not the full database history.
 - Make stale data and collection gaps visible; do not label periodic refresh as real-time. The current heartbeat threshold is a visual aid only, not a configured site SLA or incident trigger.
@@ -86,7 +86,7 @@
 **Exit evidence:** threat-model review, security regression suite, restore and upgrade drills, approved retention policy, deployment hardening evidence and documented residual risks. Independent penetration testing is a separate assurance activity and must not be claimed unless performed.
 
 ## Phase 10 — Deployment and operations
-**Status:** Least-privilege systemd and environment templates, Nginx proxy example, and deployment/operations runbook are present; CI clean-wheel installation smoke tests pass, while clean-host service, upgrade and rollback acceptance remains open.
+**Status:** Least-privilege systemd/environment templates, Nginx proxy example and deployment runbook are present. CI clean-wheel installation, API startup, health, authentication and read-only asset smoke tests pass; real target-host systemd, upgrade and rollback acceptance remains open.
 - Provide repeatable single-node installation, offline-capable packaging where feasible, service configuration and least-privilege runbooks.
 - Provide health checks, backup/restore, upgrades/rollback, log rotation and operator troubleshooting.
 - Produce a clean installation smoke test and a reproducible demonstration using synthetic data.
