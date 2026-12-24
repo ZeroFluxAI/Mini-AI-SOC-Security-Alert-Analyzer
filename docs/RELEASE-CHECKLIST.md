@@ -7,7 +7,7 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm the release commit is the reviewed PR head and the intended changes
       have been merged into the repository's release branch.
 - [ ] Confirm the release tag points to the exact reviewed commit.
-- [x] Align package metadata and runtime package version to 1.0.0.
+- [ ] Assign the final package/runtime version only after phase closure and release approval. Current development metadata is 0.5.0.dev0.
 - [x] Add the initial changelog and document known limitations.
 - [ ] Choose and approve an open-source license; add the corresponding LICENSE
       file and verify third-party dependency/license obligations. Do not publish
@@ -17,13 +17,12 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm README links, install commands and documented environment variables.
 
 ## Automated validation
-- [x] Latest branch-head CI run 51511804792 passed.
-- [x] Latest full test matrix before the documentation-only head update: 181 tests
-      passed on each of Python 3.11, 3.12 and 3.13; Ruff passed.
+- [x] Recorded branch-head CI run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
+- [ ] Re-run CI after the current documentation corrections and on the exact reviewed release candidate.
 - [ ] Run the complete CI workflow on the final release-tag commit.
 - [ ] Build source and wheel distributions and install the wheel into a clean
       Python 3.11+ environment.
-- [ ] Smoke-test the installed package: import minisoc, verify version 1.0.0,
+- [ ] Smoke-test the installed package: import minisoc, verify the approved release version,
       run python -m minisoc.preflight, start the API on loopback, and exercise
       health plus authenticated read-only API access.
 - [ ] Confirm optional dashboard and agent extras install and their documented
@@ -49,10 +48,13 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Publish release notes from CHANGELOG.md, including limitations.
 - [ ] Verify the public release page and installation instructions.
 
-## Deferred to post-v1 releases
-- Managed backup scheduling and alerting.
-- Policy-approved retention enforcement.
-- Reverse-proxy/TLS integration tests and target-host deployment automation.
-- Live Zeek/Suricata and physical PLC/SCADA lab acceptance.
-- Sustained capacity and sensor failure/recovery certification on target hardware.
-- PostgreSQL/multi-site architecture, SSO/MFA and distributed rate limiting.
+## Not eligible for silent deferral
+The following are still open acceptance gates for the agreed ten-phase v1.0 plan, not items to mark complete by documentation alone:
+- Live Zeek/Suricata passive feed, representative PLC/SCADA endpoint validation, sensor outage/recovery and event-loss drills in an approved isolated OT lab.
+- Sustained throughput/latency and storage-retention measurements on the intended deployment hardware.
+- Live local Ollama acceptance, including offline/timeout behavior and prompt-injection regression checks.
+- Clean-host install, service start/stop, backup/restore, upgrade/rollback, proxy/TLS and operational monitoring drills.
+- Owner-approved retention policy and enforcement design; do not invent retention periods or prune evidence/audit rows without approval.
+- Final source-content secret/provenance/licence review and explicit licence/copyright approval.
+
+Potential post-v1 roadmap items (only if the product owner explicitly scopes them out) include PostgreSQL/multi-site architecture, SSO/MFA and distributed rate limiting.
