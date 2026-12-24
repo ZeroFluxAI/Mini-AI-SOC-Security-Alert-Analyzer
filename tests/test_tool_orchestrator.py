@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, subprocess
+import json
 import pytest
 from minisoc import tool_orchestrator as runner
 
@@ -10,13 +10,14 @@ def test_unknown_profile_is_rejected(tmp_path):
 def test_host_profile_uses_fixed_commands_and_writes_report(tmp_path, monkeypatch):
     calls=[]
     monkeypatch.setattr(runner.shutil, "which", lambda binary: f"/usr/bin/{binary}")
-    def fake_run(command, **kwargs):
-        calls.append((command, kwargs))
-        return subprocess.CompletedProcess(command, 0, "safe output", "")
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    def fake_execute(command, timeout, cwd):
+        calls.append((command, timeout, cwd))
+        return "completed", 0, "safe output", ""
+    monkeypatch.setattr(runner, "_execute_command", fake_execute)
     report=runner.run_profile("host-audit", str(tmp_path))
     assert report["summary"]["completed"] == 3
-    assert all(kwargs["shell"] is False for _,kwargs in calls)
+    assert all(isinstance(command, list) for command,_,_ in calls)
+    assert all(cwd == tmp_path.resolve() for _,_,cwd in calls)
     assert (tmp_path/"minisoc-tool-results.json").is_file()
     assert (tmp_path/"minisoc-tool-report.md").is_file()
     assert json.loads((tmp_path/"minisoc-tool-results.json").read_text())["profile"] == "host-audit"
@@ -50,8 +51,8 @@ def test_timeout_is_bounded(tmp_path):
 def test_local_ai_receives_tool_output_and_report_includes_advisory(tmp_path, monkeypatch):
     monkeypatch.setattr(runner.shutil, "which", lambda binary: f"/usr/bin/{binary}")
     monkeypatch.setattr(
-        runner.subprocess, "run",
-        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "", ""),
+        runner, "_execute_command",
+        lambda command, timeout, cwd: ("completed", 0, "", ""),
     )
     seen = {}
     def fake_advisory(alert, events, **kwargs):
@@ -79,6 +80,6 @@ def test_industrial_ai_does_not_send_evidence_without_explicit_consent(tmp_path,
 def test_output_reader_caps_memory_and_marks_truncation():
     import io
     stream = io.BytesIO(b"x" * (runner.MAX_OUTPUT_BYTES + 10))
-    output = runner._read_bounded(stream)
+    output = runner._drain_bounded(stream)
     assert len(output.encode("utf-8")) < runner.MAX_OUTPUT_BYTES + 100
     assert output.endswith("[output truncated]")
