@@ -130,7 +130,7 @@ def test_restore_rejects_arbitrary_sqlite_file_without_modifying_it(tmp_path):
         assert connection.execute("SELECT value FROM unrelated").fetchone()[0] == "preserve-me"
 
 
-
+def test_backup_rejects_symlink_source_database(tmp_path):
     source = tmp_path / "real.db"
     EventStore(source).close()
     link = tmp_path / "source-link.db"
@@ -158,6 +158,7 @@ def test_backup_rejects_symlink_output_directory(tmp_path):
 
 
 def test_backup_directory_is_owner_only_on_posix(tmp_path):
+    import os
     import stat
 
     if os.name != "posix":
