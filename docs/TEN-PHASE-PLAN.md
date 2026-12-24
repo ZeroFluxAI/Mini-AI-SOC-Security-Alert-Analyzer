@@ -75,7 +75,7 @@
 **Exit evidence:** dashboard integration tests, role-based UI tests, empty/error/stale-data handling and representative IT/OT demo datasets.
 
 ## Phase 9 — Enterprise security and reliability
-**Status:** Initial API hardening and dependency-maintenance controls implemented; CI passed 210 tests on Python 3.11–3.13. TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
+**Status:** Initial API hardening and dependency-maintenance controls implemented; latest CI passed 212 tests on Python 3.11–3.13. TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
 - Reassess identity, authorization boundaries, secret rotation, session/security controls and audit integrity.
 - Complete proxy/TLS deployment guidance and validation, backup/restore drills, retention policy approval and enforcement.
 - Add operational health/metrics, resource bounds, failure recovery, dependency/security scanning and upgrade/rollback tests.
@@ -84,7 +84,7 @@
 **Exit evidence:** threat-model review, security regression suite, restore and upgrade drills, approved retention policy, deployment hardening evidence and documented residual risks. Independent penetration testing is a separate assurance activity and must not be claimed unless performed.
 
 ## Phase 10 — Deployment and operations
-**Status:** Initial systemd service/environment templates and deployment/operations runbook added; clean-host install, upgrade and rollback acceptance remains open.
+**Status:** Initial systemd service/environment templates and deployment/operations runbook added; CI passed 212 tests on Python 3.11–3.13. Clean-host install, upgrade and rollback acceptance remains open.
 - Provide repeatable single-node installation, offline-capable packaging where feasible, service configuration and least-privilege runbooks.
 - Provide health checks, backup/restore, upgrades/rollback, log rotation and operator troubleshooting.
 - Produce a clean installation smoke test and a reproducible demonstration using synthetic data.
