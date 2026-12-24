@@ -25,6 +25,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - name: Install Pillow native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libjpeg-dev zlib1g-dev
       - name: Install
         run: python -m pip install -e ".[dev,dashboard,agents]"
       - name: Build and smoke-test installable distributions
@@ -103,6 +107,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+      - name: Install Pillow native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libjpeg-dev zlib1g-dev
       - name: Install maintained and legacy runtime dependencies
         run: python -m pip install -e ".[dev,dashboard,agents]"
       - name: Install security audit tools
