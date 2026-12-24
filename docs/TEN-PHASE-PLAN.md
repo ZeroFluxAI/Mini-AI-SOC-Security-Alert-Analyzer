@@ -24,6 +24,7 @@
 **Status:** Software implementation complete; physical acceptance remains open.
 - Passive OT flow metadata, protocol-aware classification, endpoint/zone visibility and evidence-linked review alerts.
 - Zeek and Suricata adapters, durable spool/replay, acknowledgement and recovery handling.
+- Host-native sensor discovery on Kali, Parrot, BlackArch and compatible Debian/Arch systems; optional offline PCAP replay with installed sensor binaries.
 - Isolated software-lab validation for duplicates, outage/recovery and event-loss accounting.
 
 **Open external gates:** live Zeek/Suricata daemon feed in an isolated lab; representative PLC/SCADA endpoint validation; physical sensor failure/recovery and event-loss drills; target-network capacity testing. These require approved equipment and lab access. Never claim physical validation from synthetic fixtures.
