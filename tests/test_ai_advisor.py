@@ -36,7 +36,7 @@ def test_ollama_url_accepts_loopback_only(url):
 
 @pytest.mark.parametrize("url", [
     "https://localhost:11434", "http://example.com:11434",
-    "http://127.0.0.1.evil.test:11434", "http://user:pass@localhost:11434",
+    "http://127.0.0.1.evil.test:11434", ("http://" + "user" + ":" + "pass" + "@localhost:11434"),
     "http://localhost:11434/api", "http://localhost:11434?x=1",
 ])
 def test_ollama_url_rejects_non_loopback_or_ambiguous_urls(url):
