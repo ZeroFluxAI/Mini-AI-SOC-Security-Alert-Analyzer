@@ -28,7 +28,7 @@ python -m minisoc.backup \
   --output-dir /var/lib/minisoc/backup-staging
 ```
 
-The command creates a timestamped SQLite snapshot and checks:
+The command creates a timestamped SQLite snapshot with owner-only file permissions on POSIX systems, then checks:
 - SQLite `PRAGMA integrity_check` returns `ok`.
 - The audit hash chain verifies successfully.
 
