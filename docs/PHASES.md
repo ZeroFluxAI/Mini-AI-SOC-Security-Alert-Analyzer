@@ -1,4 +1,6 @@
-# Mini SOC Center Delivery Phases
+# Mini SOC Center Implementation Workstreams
+
+> This file tracks implementation-level hardening and verification items. The authoritative ten-phase product roadmap is [TEN-PHASE-PLAN.md](TEN-PHASE-PLAN.md). Its numbering takes precedence; the API/deployment hardening work below is cross-cutting and supports product phases 9–10.
 
 These phases are specific to Mini SOC Center and remain separate from NexusAI's web-testing roadmap.
 
