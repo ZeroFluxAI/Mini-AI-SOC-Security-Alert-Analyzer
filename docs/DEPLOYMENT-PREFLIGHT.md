@@ -2,7 +2,7 @@
 
 ## Scope
 
-Use this checklist before starting a local single-node Mini SOC instance and before any approved remote exposure. It is an operator procedure, not an automated production-readiness certification. A passing local preflight does not validate a reverse proxy, production network, physical OT sensor or target hardware.
+Use the automated read-only checks with `python -m minisoc.preflight`, then complete this checklist before starting a local single-node Mini SOC instance or any approved remote exposure. The command does not modify the database and is not an automated production-readiness certification. A passing local preflight does not validate a reverse proxy, production network, physical OT sensor or target hardware.
 
 ## A. Pre-start checks
 
