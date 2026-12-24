@@ -13,6 +13,8 @@ COLLECTOR = "c" * 40
 
 def test_api_returns_507_when_sqlite_page_budget_is_exhausted(tmp_path):
     store = EventStore(tmp_path / "quota.db")
+    tokens = {COLLECTOR: "collector:quota-test"}
+    app = create_app(store, tokens)
     connection = store._connect()
     try:
         page_size = connection.execute("PRAGMA page_size").fetchone()[0]
@@ -20,9 +22,8 @@ def test_api_returns_507_when_sqlite_page_budget_is_exhausted(tmp_path):
     finally:
         connection.close()
 
-    # Freeze the permitted database size at its current initialized size.
+    # Freeze the permitted database size after all service tables are initialized.
     store.max_database_bytes = page_size * page_count
-    tokens = {COLLECTOR: "collector:quota-test"}
     event = {
         "event_id": str(uuid4()),
         "observed_at": datetime.now(UTC).isoformat(),
@@ -33,7 +34,7 @@ def test_api_returns_507_when_sqlite_page_budget_is_exhausted(tmp_path):
         "raw": {"padding": "x" * 60_000},
     }
 
-    with TestClient(create_app(store, tokens)) as client:
+    with TestClient(app) as client:
         response = client.post(
             "/api/v1/events",
             json=event,
