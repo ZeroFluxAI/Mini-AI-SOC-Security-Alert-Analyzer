@@ -163,6 +163,19 @@ def parse_finding_csv(csv_text: str) -> list[FindingCreate]:
     return findings
 
 
+def _validate_json_nesting_depth(value: object, max_depth: int = 100) -> None:
+    """Reject deeply nested JSON containers without recursive traversal."""
+    pending = [(value, 0)]
+    while pending:
+        current, depth = pending.pop()
+        if depth > max_depth:
+            raise ValueError("SARIF document exceeds bounded JSON nesting depth")
+        if isinstance(current, dict):
+            pending.extend((item, depth + 1) for item in current.values())
+        elif isinstance(current, list):
+            pending.extend((item, depth + 1) for item in current)
+
+
 def parse_finding_sarif(
     sarif_json: str, asset_mapping: dict[str, UUID]
 ) -> list[FindingCreate]:
@@ -179,6 +192,7 @@ def parse_finding_sarif(
         document = json.loads(sarif_json)
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("SARIF document is not valid bounded JSON") from exc
+    _validate_json_nesting_depth(document)
     if not isinstance(document, dict) or document.get("version") != "2.1.0":
         raise ValueError("SARIF version must be 2.1.0")
     runs = document.get("runs")
