@@ -42,7 +42,7 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
 - Deterministic rules are authoritative; optional AI text is advisory and must be analyst-validated.
 - Protected API routes fail closed when no API keys are configured.
-- The API rejects request bodies larger than 8 MiB; remote deployments still require proxy-level rate/concurrency controls and TLS.
+- The API rejects request bodies larger than 8 MiB and ambiguous Content-Length / Transfer-Encoding framing; remote deployments still require proxy-level rate/concurrency controls and TLS.
 - The API does not provide TLS. Keep it bound to loopback or place it behind a correctly configured TLS reverse proxy and network firewall.
 - SQLite is for local single-node use. Shared/multi-site deployments require a separately tested PostgreSQL profile.
 - Do not upload customer logs, secrets, API keys or environment files to source control.
