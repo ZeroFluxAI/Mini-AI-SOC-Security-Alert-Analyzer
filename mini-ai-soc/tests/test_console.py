@@ -665,3 +665,82 @@ def test_ot_flow_time_window_rejects_unknown_window_and_naive_clock():
         CONSOLE.filter_ot_flows_by_window([], "30d")
     with pytest.raises(ValueError, match="timezone-aware"):
         CONSOLE.filter_ot_flows_by_window([], "1h", now=datetime(2026, 12, 24))
+
+
+def test_console_renders_representative_ot_inventory_and_stale_sensor_warning():
+    import json
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    now = datetime.now(timezone.utc)
+    flows = [
+        {
+            "flow": {
+                "observed_at": (now - timedelta(minutes=30)).isoformat(),
+                "source_ip": "10.20.1.10", "source_port": 45000,
+                "destination_ip": "10.30.1.10", "destination_port": 502,
+                "source_zone": "IT-OT-DMZ", "destination_zone": "OT-CELL-1",
+                "packet_count": 4, "byte_count": 420,
+            },
+            "sensor_id": "ot-sensor-01", "protocol": "modbus-tcp",
+        },
+        {
+            "flow": {
+                "observed_at": (now - timedelta(days=2)).isoformat(),
+                "source_ip": "10.20.1.11", "source_port": 45001,
+                "destination_ip": "10.30.1.11", "destination_port": 502,
+                "source_zone": "IT-OT-DMZ", "destination_zone": "OT-CELL-1",
+                "packet_count": 2, "byte_count": 210,
+            },
+            "sensor_id": "ot-sensor-01", "protocol": "modbus-tcp",
+        },
+    ]
+
+    def request_mock(method, url, **kwargs):
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "ot-viewer", "role": "viewer"}
+        elif url.endswith("/api/v1/ot/flows?limit=500"):
+            body = flows
+        elif url.endswith("/api/v1/collectors/health"):
+            body = [{
+                "name": "ot-sensor-01", "site": "isolated-lab",
+                "status": "active", "last_seen_at": "2020-01-01T00:00:00Z",
+                "has_heartbeat": True,
+            }]
+        elif url.endswith("/api/v1/ot/topology?limit=1000"):
+            body = [{
+                "source_zone": "IT-OT-DMZ", "destination_zone": "OT-CELL-1",
+                "protocol": "modbus-tcp", "observations": 2, "total_bytes": 630,
+            }]
+        elif url.endswith("/api/v1/assets?limit=500"):
+            body = [{
+                "asset_id": "asset-plc-01", "name": "PLC-01",
+                "environment": "ot", "criticality": "unassessed",
+            }]
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("v" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+
+    assert not app.exception
+    assert any("1 active collector(s)" in item.value for item in app.warning)
+    assert any("latest 2 flow records" in item.value for item in app.caption)
