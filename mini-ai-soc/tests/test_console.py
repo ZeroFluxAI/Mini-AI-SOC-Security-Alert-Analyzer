@@ -632,3 +632,36 @@ def test_collector_health_rows_rejects_naive_clock_and_unbounded_threshold():
         CONSOLE.collector_health_rows([], stale_after_seconds=0)
     with pytest.raises(ValueError, match="timezone-aware"):
         CONSOLE.collector_health_rows([], now=datetime(2026, 12, 24))
+
+
+def test_ot_flow_time_window_filters_by_timezone_aware_observation_time():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    records = [
+        {"flow": {"observed_at": "2026-12-24T11:30:00Z"}, "flow_id": "recent"},
+        {"flow": {"observed_at": "2026-12-23T12:00:00+00:00"}, "flow_id": "day"},
+        {"flow": {"observed_at": "2026-12-20T12:00:00Z"}, "flow_id": "week"},
+        {"flow": {"observed_at": "2026-12-01T12:00:00Z"}, "flow_id": "old"},
+        {"flow": {"observed_at": "invalid"}, "flow_id": "invalid"},
+    ]
+
+    assert [item["flow_id"] for item in CONSOLE.filter_ot_flows_by_window(
+        records, "1h", now=now
+    )] == ["recent"]
+    assert [item["flow_id"] for item in CONSOLE.filter_ot_flows_by_window(
+        records, "24h", now=now
+    )] == ["recent", "day"]
+    assert [item["flow_id"] for item in CONSOLE.filter_ot_flows_by_window(
+        records, "7d", now=now
+    )] == ["recent", "day", "week"]
+    assert CONSOLE.filter_ot_flows_by_window(records, "all", now=now) == records
+
+
+def test_ot_flow_time_window_rejects_unknown_window_and_naive_clock():
+    from datetime import datetime
+
+    with pytest.raises(ValueError, match="one of"):
+        CONSOLE.filter_ot_flows_by_window([], "30d")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        CONSOLE.filter_ot_flows_by_window([], "1h", now=datetime(2026, 12, 24))
