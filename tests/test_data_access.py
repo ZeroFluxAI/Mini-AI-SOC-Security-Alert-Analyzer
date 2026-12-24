@@ -31,7 +31,7 @@ def _seed_store():
         host="finance-db.internal",
         message="login failed for analyst@example.invalid",
         raw={"command_line": "tool --password=do-not-disclose"},
-        tags=["authentication"],
+        tags=["authentication", "sensitive-user=alice@example.invalid"],
     )
     store.add(event)
     alert = Alert(
@@ -58,6 +58,8 @@ def test_viewer_event_list_and_timeline_do_not_expose_raw_evidence():
         assert "raw" not in summary
         assert "message" not in summary
         assert "host" not in summary
+        assert "tags" not in summary
+        assert "sensitive-user" not in events.text
         assert "finance-db.internal" not in events.text
         assert "do-not-disclose" not in events.text
 
