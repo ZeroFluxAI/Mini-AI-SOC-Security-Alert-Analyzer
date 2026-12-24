@@ -24,6 +24,8 @@ Keys are loaded when the process starts. Rotation or revocation requires changin
 
 The API does not terminate TLS. Bind to 127.0.0.1 for local use. For remote collectors, use a hardened TLS reverse proxy with certificate validation, firewall allowlists, request-size limits and secure secret distribution. Do not expose the raw Uvicorn listener directly to the internet.
 
+The ASGI request-body middleware enforces an 8 MiB cap on declared and streamed request bodies. It rejects invalid or duplicate Content-Length headers and requests that combine Content-Length with Transfer-Encoding, avoiding ambiguous framing before route parsing. This application-level check complements, but does not replace, equivalent reverse-proxy and ASGI-server request-smuggling protections.
+
 ## Audit and storage
 
 Incident and alert status changes are version-checked and audited. Asset creation/updates, detection evaluations, syslog and host telemetry ingestion, Sigma rule imports/state changes and evaluations also produce audit records. Audit entries are linked with a SHA-256 hash chain and administrators can verify it at /api/v1/audit/integrity. This is tamper-evident, not tamper-proof: a database administrator with write access could rewrite the database and recompute the chain. Production use should export/anchor audit hashes to an independently controlled system.
