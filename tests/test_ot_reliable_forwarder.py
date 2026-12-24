@@ -25,7 +25,7 @@ def test_spool_persists_before_send_and_recovers_after_sensor_collector_outage(t
 
     # Simulate an unavailable collector: no acknowledgement is received.
     spool = reliable.OTSpool(path)
-    with patch.object(reliable.requests, "post", side_effect=requests.ConnectionError("offline")):
+    with patch.object(reliable.requests.Session, "post", side_effect=requests.ConnectionError("offline")):
         with pytest.raises(requests.ConnectionError):
             reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 2)
     assert spool.count() == 2
@@ -42,7 +42,7 @@ def test_spool_persists_before_send_and_recovers_after_sensor_collector_outage(t
             return {"accepted": 1, "duplicates": 1}
 
     spool = reliable.OTSpool(path)
-    with patch.object(reliable.requests, "post", return_value=Response()) as post:
+    with patch.object(reliable.requests.Session, "post", return_value=Response()) as post:
         result = reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 2)
     assert result == {"accepted": 1, "duplicates": 1, "batches": 1}
     assert spool.count() == 0
@@ -65,7 +65,7 @@ def test_spool_deduplicates_repeated_source_file_and_rejects_bad_ack(tmp_path):
         def json():
             return {"accepted": 1, "duplicates": 0}
 
-    with patch.object(reliable.requests, "post", return_value=BadResponse()):
+    with patch.object(reliable.requests.Session, "post", return_value=BadResponse()):
         with pytest.raises(RuntimeError, match="acknowledgement"):
             reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 2)
     assert spool.count() == 2
@@ -110,7 +110,7 @@ def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
             assert response.status_code == 202
             raise requests.ConnectionError("simulated response loss after API commit")
 
-        with patch.object(reliable.requests, "post", side_effect=accept_then_drop_ack):
+        with patch.object(reliable.requests.Session, "post", side_effect=accept_then_drop_ack):
             with pytest.raises(requests.ConnectionError):
                 reliable.flush_spool(spool, "http://127.0.0.1:8765", collector_key, 1)
         assert spool.count() == 1
@@ -120,7 +120,7 @@ def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
                 "/api/v1/ot/flows", json=kwargs["json"], headers=kwargs["headers"]
             )
 
-        with patch.object(reliable.requests, "post", side_effect=replay):
+        with patch.object(reliable.requests.Session, "post", side_effect=replay):
             result = reliable.flush_spool(spool, "http://127.0.0.1:8765", collector_key, 1)
         assert result["accepted"] == 0
         assert result["duplicates"] == 1
@@ -245,7 +245,7 @@ def test_spool_rejects_negative_acknowledgement_counts(tmp_path):
         def json():
             return {"accepted": -1, "duplicates": 2}
 
-    with patch.object(reliable.requests, "post", return_value=NegativeResponse()):
+    with patch.object(reliable.requests.Session, "post", return_value=NegativeResponse()):
         with pytest.raises(RuntimeError, match="non-negative integers"):
             reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 1)
     assert spool.count() == 1
