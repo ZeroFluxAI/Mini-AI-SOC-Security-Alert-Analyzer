@@ -26,7 +26,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install
-        run: python -m pip install -e ".[dev,dashboard]"
+        run: python -m pip install -e ".[dev,dashboard,agents]"
       - name: Build and smoke-test installable distributions
         run: |
           python -m pip install build
@@ -34,6 +34,7 @@ jobs:
           python -m venv .venv-release
           .venv-release/bin/python -m pip install --no-deps dist/*.whl
           .venv-release/bin/python -c "import minisoc; assert minisoc.__version__ == '1.0.0'; print(minisoc.__version__)"
+          MINISOC_API_TOKENS="release-smoke-test-key-000000000000=admin:release-smoke" MINISOC_DB_PATH="/tmp/minisoc-release-smoke.db" .venv-release/bin/python -m minisoc.preflight
       - name: Lint maintained API, tests, agents and lab harness
         run: ruff check src tests agents tools mini-ai-soc/console.py mini-ai-soc/tests/test_console.py
       - name: Test API and CSV analysis pipelines
