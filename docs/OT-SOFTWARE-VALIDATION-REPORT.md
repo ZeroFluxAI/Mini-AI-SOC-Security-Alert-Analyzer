@@ -162,3 +162,11 @@ The controlled OT software-lab harness also completed in all three matrix jobs w
 **Verified branch head:** `e972a70f7f8b0d794cb86ac09f874d85b3e69e8e`
 
 All three Python matrix jobs completed successfully again: Ruff passed and 181 tests passed on Python 3.11, 3.12 and 3.13. Both generated OT sensor-format software-lab workloads reported zero unexplained loss. This run also includes the read-only preflight module and its tests. The branch-head README command documentation is included in this run.
+
+
+## Documentation-head CI confirmation — 2026-12-24
+
+**CI:** [GitHub Actions run 51511607248 (run 565)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51511607248)  
+**Verified commit:** `966ddb446ed40a34d3e5c3dcb1868d43db691f0f`
+
+The full matrix passed again after the latest documentation updates: Ruff passed and 181 tests passed on Python 3.11, 3.12 and 3.13. Both generated OT sensor-format software-lab workloads reported zero unexplained loss in every matrix job.
