@@ -24,6 +24,7 @@ class HostTelemetryPayload(BaseModel):
     severity: Severity = Severity.INFO
     message: str = Field(default="", max_length=16_384)
     asset_id: str | None = Field(default=None, max_length=256)
+    user_identity: str | None = Field(default=None, max_length=256)
     raw: dict = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list, max_length=64)
 
@@ -34,6 +35,16 @@ class HostTelemetryPayload(BaseModel):
         if not value:
             raise ValueError("host and event_code must not be blank")
         return value
+
+    @field_validator("user_identity")
+    @classmethod
+    def normalize_user_identity(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("user_identity must not be blank")
+        return normalized
 
     @field_validator("message")
     @classmethod
@@ -103,6 +114,7 @@ class HostTelemetryAdapter:
                     "host": payload.host,
                     "event_code": payload.event_code,
                     "event_type": event_type,
+                    "user_identity": payload.user_identity,
                     "observed_at": (
                         payload.observed_at.isoformat() if payload.observed_at else None
                     ),
@@ -124,6 +136,7 @@ class HostTelemetryAdapter:
             severity=severity,
             asset_id=payload.asset_id,
             host=payload.host,
+            user_identity=payload.user_identity,
             message=payload.message,
             raw=raw,
             tags=list(dict.fromkeys([payload.platform, *payload.tags])),
