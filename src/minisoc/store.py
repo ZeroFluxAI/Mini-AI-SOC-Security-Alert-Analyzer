@@ -544,35 +544,60 @@ class EventStore:
         return revised
 
     def add_finding(self, finding: Finding, actor: str) -> bool:
-        """Insert an asset-linked finding once; imported identities are deterministic."""
+        """Insert one asset-linked finding once and append its audit record atomically."""
+        return self.add_findings_batch([finding], actor)[0]
+
+    def add_findings_batch(self, findings: list[Finding], actor: str) -> list[bool]:
+        """Atomically import a bounded finding batch and audit every inserted item."""
+        if not findings:
+            raise ValueError("finding batch must not be empty")
+        if len(findings) > 100:
+            raise ValueError("finding batch is limited to 100 records")
+        asset_ids = {str(item.asset_id) for item in findings}
+        placeholders = ",".join("?" for _ in asset_ids)
         with self._lock, closing(self._connect()) as conn, conn:
-            asset = conn.execute(
-                "SELECT asset_id FROM assets WHERE asset_id = ?", (str(finding.asset_id),)
-            ).fetchone()
-            if asset is None:
-                raise ValueError("finding references an unknown asset ID")
-            cursor = conn.execute(
-                """INSERT OR IGNORE INTO findings
-                   (finding_id, asset_id, category, status, severity, updated_at, version, payload)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    str(finding.finding_id), str(finding.asset_id), finding.category.value,
-                    finding.status.value, finding.severity.value, finding.updated_at.isoformat(),
-                    finding.version,
-                    json.dumps(finding.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
-                ),
-            )
-            if cursor.rowcount != 1:
-                return False
-            self._insert_audit(conn, AuditRecord(
-                actor=actor, action="finding.imported", entity_type="finding",
-                entity_id=str(finding.finding_id),
-                details={
-                    "asset_id": str(finding.asset_id), "category": finding.category.value,
-                    "source": finding.source, "severity": finding.severity.value,
-                },
-            ))
-        return True
+            rows = conn.execute(
+                f"SELECT asset_id FROM assets WHERE asset_id IN ({placeholders})",
+                tuple(sorted(asset_ids)),
+            ).fetchall()
+            known_assets = {row["asset_id"] for row in rows}
+            missing_assets = asset_ids - known_assets
+            if missing_assets:
+                raise ValueError(
+                    "finding references unknown asset ID(s): "
+                    + ", ".join(sorted(missing_assets))
+                )
+
+            inserted_items: list[bool] = []
+            for finding in findings:
+                cursor = conn.execute(
+                    """INSERT OR IGNORE INTO findings
+                       (finding_id, asset_id, category, status, severity, updated_at, version, payload)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(finding.finding_id), str(finding.asset_id), finding.category.value,
+                        finding.status.value, finding.severity.value, finding.updated_at.isoformat(),
+                        finding.version,
+                        json.dumps(
+                            finding.model_dump(mode="json"),
+                            separators=(",", ":"), sort_keys=True,
+                        ),
+                    ),
+                )
+                inserted = cursor.rowcount == 1
+                inserted_items.append(inserted)
+                if inserted:
+                    self._insert_audit(conn, AuditRecord(
+                        actor=actor, action="finding.imported", entity_type="finding",
+                        entity_id=str(finding.finding_id),
+                        details={
+                            "asset_id": str(finding.asset_id),
+                            "category": finding.category.value,
+                            "source": finding.source,
+                            "severity": finding.severity.value,
+                        },
+                    ))
+        return inserted_items
 
     def get_finding(self, finding_id: UUID) -> Finding | None:
         with self._lock, closing(self._connect()) as conn:
