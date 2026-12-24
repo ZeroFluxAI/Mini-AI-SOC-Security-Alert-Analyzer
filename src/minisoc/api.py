@@ -373,17 +373,20 @@ def create_app(
     ) -> OTLogIngestResult:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.COLLECTOR)
-        accepted = duplicates = alerts_created = 0
-        for observation in batch.observations:
-            record = OTDeviceLogRecord(
-                observation=observation, sensor_id=principal.subject,
+        records = [
+            OTDeviceLogRecord(
+                observation=observation,
+                sensor_id=principal.subject,
             )
-            inserted, alert_created = request.app.state.store.ingest_ot_device_log(record)
-            if inserted:
-                accepted += 1
-                alerts_created += int(alert_created)
-            else:
-                duplicates += 1
+            for observation in batch.observations
+        ]
+        try:
+            outcomes = request.app.state.store.ingest_ot_device_logs_batch(records)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        accepted = sum(inserted for inserted, _ in outcomes)
+        duplicates = len(outcomes) - accepted
+        alerts_created = sum(alert_created for inserted, alert_created in outcomes if inserted)
         return OTLogIngestResult(
             accepted=accepted, duplicates=duplicates, alerts_created=alerts_created,
         )
