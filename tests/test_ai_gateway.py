@@ -79,7 +79,10 @@ def test_local_tier_uses_only_local_ollama(monkeypatch):
 
 def test_industrial_tier_requires_explicit_remote_enable_and_consent(monkeypatch):
     alert, events = sample()
-    monkeypatch.setattr("minisoc.ai_gateway.request_local_advisory", lambda *a, **k: "local")
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_local_advisory",
+        lambda *a, **k: pytest.fail("local AI must not run before industrial consent"),
+    )
     monkeypatch.delenv("MINISOC_REMOTE_AI_ENABLED", raising=False)
     with pytest.raises(AIAdvisoryError, match="disabled"):
         request_tiered_advisories(alert, events, scale="industrial")
@@ -140,3 +143,17 @@ def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
     prompt = captured["payload"]["messages"][1]["content"]
     assert "not forwarded" not in prompt
     assert "untrusted data" in prompt
+
+
+
+def test_industrial_tier_validates_remote_configuration_before_local_ai(monkeypatch):
+    alert, events = sample()
+    monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_local_advisory",
+        lambda *a, **k: pytest.fail("local AI must not run with incomplete remote config"),
+    )
+    with pytest.raises(AIAdvisoryError, match="configuration is incomplete"):
+        request_tiered_advisories(
+            alert, events, scale="industrial", remote_evidence_opt_in=True
+        )
