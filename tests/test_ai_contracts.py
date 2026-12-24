@@ -86,14 +86,17 @@ def test_advisory_rejects_unrecognized_fields_and_non_json_output():
 
 def test_sensitive_text_redaction_covers_common_credentials_and_direct_identifiers():
     sample = (
-        "password=topsecret Authorization: Bearer abcdefghijklmnop "
-        "analyst@example.com 10.12.3.4"
+        "password=topsecret session_token=supersecrettoken "
+        "Authorization: Bearer abcdefghijklmnop "
+        "analyst@example.com 10.12.3.4 fd00::1"
     )
     redacted = redact_sensitive_text(sample)
     assert "topsecret" not in redacted
+    assert "supersecrettoken" not in redacted
     assert "abcdefghijklmnop" not in redacted
     assert "analyst@example.com" not in redacted
     assert "10.12.3.4" not in redacted
+    assert "fd00::1" not in redacted
 
 
 
