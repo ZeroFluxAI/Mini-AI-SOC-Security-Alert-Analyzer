@@ -43,20 +43,26 @@ jobs:
           export MINISOC_DB_PATH="${RUNNER_TEMP}/minisoc-release-smoke.db"
           rm -f "$MINISOC_DB_PATH"
           .venv-release/bin/python -m minisoc.preflight
-          .venv-release/bin/uvicorn minisoc.api:app --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/minisoc-api.log" 2>&1 &
+          .venv-release/bin/uvicorn minisoc.api:app --host 127.0.0.1 --port 18765 > "$RUNNER_TEMP/minisoc-api.log" 2>&1 &
           api_pid=$!
           cleanup() { kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; }
           trap cleanup EXIT
+          health_ok=false
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8765/health > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:18765/health > "$RUNNER_TEMP/minisoc-health.json"; then
+              health_ok=true
               break
             fi
             sleep 1
           done
-          curl --fail --silent http://127.0.0.1:8765/health | python -c "import json,sys; assert json.load(sys.stdin)['authentication_configured'] is True"
+          if [ "$health_ok" != true ]; then
+            cat "$RUNNER_TEMP/minisoc-api.log"
+            exit 1
+          fi
+          python -c "import json,sys; assert json.load(open(sys.argv[1]))['authentication_configured'] is True" "$RUNNER_TEMP/minisoc-health.json"
           smoke_token="${MINISOC_API_TOKENS%%=*}"
-          curl --fail --silent http://127.0.0.1:8765/api/v1/me -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert json.load(sys.stdin)['role'] == 'admin'"
-          curl --fail --silent http://127.0.0.1:8765/api/v1/assets -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert isinstance(json.load(sys.stdin), list)"
+          curl --fail --silent http://127.0.0.1:18765/api/v1/me -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert json.load(sys.stdin)['role'] == 'admin'"
+          curl --fail --silent http://127.0.0.1:18765/api/v1/assets -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert isinstance(json.load(sys.stdin), list)"
           if [ "${{ matrix.python-version }}" = "3.13" ]; then
             # Verify the systemd unit statically on a clean Ubuntu runner.
             sudo getent group minisoc >/dev/null || sudo groupadd --system minisoc
@@ -72,7 +78,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y nginx
             openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout "$RUNNER_TEMP/minisoc-proxy.key" -out "$RUNNER_TEMP/minisoc-proxy.crt" -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
-            sed -e "s|soc.example.invalid|localhost|" -e "s|listen 443 ssl;|listen 127.0.0.1:18443 ssl;|" -e "s|/etc/ssl/certs/minisoc-fullchain.pem|$RUNNER_TEMP/minisoc-proxy.crt|" -e "s|/etc/ssl/private/minisoc-private-key.pem|$RUNNER_TEMP/minisoc-proxy.key|" deploy/nginx-minisoc.conf.example > "$RUNNER_TEMP/minisoc-nginx.conf"
+            sed -e "s|soc.example.invalid|localhost|" -e "s|listen 443 ssl;|listen 127.0.0.1:18443 ssl;|" -e "s|127.0.0.1:8765|127.0.0.1:18765|" -e "s|/etc/ssl/certs/minisoc-fullchain.pem|$RUNNER_TEMP/minisoc-proxy.crt|" -e "s|/etc/ssl/private/minisoc-private-key.pem|$RUNNER_TEMP/minisoc-proxy.key|" deploy/nginx-minisoc.conf.example > "$RUNNER_TEMP/minisoc-nginx.conf"
             sudo install -m 0644 "$RUNNER_TEMP/minisoc-nginx.conf" /etc/nginx/sites-available/minisoc
             sudo rm -f /etc/nginx/sites-enabled/default
             sudo ln -sfn /etc/nginx/sites-available/minisoc /etc/nginx/sites-enabled/minisoc
