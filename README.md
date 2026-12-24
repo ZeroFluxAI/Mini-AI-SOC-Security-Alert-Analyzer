@@ -37,7 +37,7 @@ This is flow-metadata visibility, not deep packet inspection. It does not identi
 ### Phase 4 — Detection engineering and correlation
 Phase 4 software implementation is complete for the current scope: the versioned catalog now covers authentication and existing passive OT detections; authentication correlation uses a bounded sliding window; and the authenticated API and analyst console expose evidence-linked alert timelines. Regression tests cover IT/OT event families, authorization, timeline retrieval and a 20,000-event unmatched workload. Deployment-specific capacity benchmarking remains a release gate. See [phase definitions](docs/PHASES.md).
 
-### Existing CSV analyst prototype
+### Phase 5 — Optional local AI analyst\n- Analyst-triggered, authenticated advisory endpoint backed by a loopback-only Ollama service.\n- Disabled by default; bounded to 20 normalized evidence events and excludes raw event payloads.\n- AI output is not persisted and cannot alter alerts, incidents, rules or OT systems.\n- Live local-model validation remains pending. See the [local AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).\n\n### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
 ## Safety and deployment boundary
@@ -71,7 +71,7 @@ uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 
 ## Delivery status
 
-The ten-phase roadmap is the product delivery plan. Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 includes an 8 MiB streamed API request-body cap, HTTP framing validation, an optional in-process rate limiter, configurable database path, private verified backup/restore files and a read-only deployment preflight; managed scheduling, approved retention enforcement, reverse-proxy validation and target-host sign-off remain open.
+The ten-phase roadmap is the product delivery plan. Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 local AI advisory integration is implemented but awaits CI and live local-model validation. Cross-cutting API hardening includes an 8 MiB streamed API request-body cap, HTTP framing validation, an optional in-process rate limiter, configurable database path, private verified backup/restore files and a read-only deployment preflight; managed scheduling, approved retention enforcement, reverse-proxy validation and target-host sign-off remain open.
 
 The v1.0.0 release checklist records the remaining publication gates. Work remains on feature branches; `main` is not modified or merged by this work.
 
