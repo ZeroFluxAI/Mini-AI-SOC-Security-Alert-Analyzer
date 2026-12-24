@@ -7,6 +7,8 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from minisoc.ai_contracts import AdvisoryValidationError, validate_advisory_output
+from minisoc.data_sanitizer import redact_sensitive_text
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
 
@@ -62,18 +64,20 @@ def build_advisory_prompt(alert: Alert, events: list[SecurityEvent]) -> str:
             "source_type": event.source_type,
             "event_type": event.event_type,
             "severity": event.severity.value,
-            "host": event.host,
-            "message": event.message[:MAX_EVIDENCE_MESSAGE_CHARS],
+            "host": redact_sensitive_text(event.host, max_chars=255) if event.host else None,
+            "message": redact_sensitive_text(
+                event.message, max_chars=MAX_EVIDENCE_MESSAGE_CHARS
+            ),
         }
         for event in events[:MAX_EVIDENCE_EVENTS]
     ]
     context = {
         "alert": {
             "rule_id": alert.rule_id,
-            "title": alert.title,
+            "title": redact_sensitive_text(alert.title, max_chars=300),
             "severity": alert.severity.value,
-            "description": alert.description[:1000],
-            "host": alert.host,
+            "description": redact_sensitive_text(alert.description, max_chars=1000),
+            "host": redact_sensitive_text(alert.host, max_chars=255) if alert.host else None,
         },
         "evidence": evidence,
     }
@@ -86,8 +90,14 @@ def build_advisory_prompt(alert: Alert, events: list[SecurityEvent]) -> str:
         "The deterministic alert is authoritative; your output is advisory only.\n"
         "UNTRUSTED_EVIDENCE_JSON_BEGIN\n" + serialized +
         "\nUNTRUSTED_EVIDENCE_JSON_END\n"
-        "Return concise sections: Observed evidence; Possible interpretation; Confidence and "
-        "uncertainty; Benign explanations; Safe analyst validation steps; Data gaps."
+        "Return ONLY a JSON object with schema_version=1 and these exact fields: summary, "
+        "claims, indicators, uncertainty, benign_alternatives, safe_validation_steps, data_gaps. "
+        "Each claim must contain kind (observation, interpretation, or recommendation), "
+        "statement, evidence_event_ids (one or more IDs copied exactly from the evidence), and "
+        "confidence (0..1). Each indicator must contain kind, value, and evidence_event_id; "
+        "the value must appear verbatim in that event's message or host. Use empty arrays when "
+        "there is no supported claim or indicator. Do not emit ATT&CK technique IDs. "
+        "Do not use Markdown fences or extra fields."
     )
 
 
@@ -134,4 +144,8 @@ def request_local_advisory(
     advisory = result.get("response") if isinstance(result, dict) else None
     if not isinstance(advisory, str) or not advisory.strip():
         raise AIAdvisoryError("Local Ollama returned no advisory text")
-    return advisory.strip()[:MAX_RESPONSE_BYTES]
+    try:
+        validated = validate_advisory_output(advisory, events)
+    except AdvisoryValidationError as exc:
+        raise AIAdvisoryError(str(exc)) from exc
+    return validated.model_dump_json()
