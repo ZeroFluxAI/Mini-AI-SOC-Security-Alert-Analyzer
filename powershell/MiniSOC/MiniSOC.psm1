@@ -34,7 +34,7 @@ function Invoke-MiniSOCKali {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('host-audit','filesystem-audit','offline-pcap')]
+        [ValidateSet('host-audit','filesystem-audit','endpoint-audit','malware-scan','offline-pcap')]
         [string]$Profile,
         [ValidateSet('SSH','WSL')][string]$Transport = 'SSH',
         [string]$ComputerName,
