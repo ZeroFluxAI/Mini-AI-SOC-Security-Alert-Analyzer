@@ -913,6 +913,28 @@ def create_app(
         )
         return enrollment
 
+    @application.get("/api/v1/collectors/health")
+    def collector_health(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[dict[str, object]]:
+        """Expose collector health metadata without credential material."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return [
+            {
+                "collector_id": str(item.collector_id),
+                "subject": item.subject,
+                "name": item.name,
+                "site": item.site,
+                "status": item.status,
+                "created_at": item.created_at,
+                "last_seen_at": item.last_seen_at,
+                "has_heartbeat": item.last_seen_at is not None,
+            }
+            for item in request.app.state.collectors.list_collectors(1000)
+        ]
+
     @application.get("/api/v1/collectors")
     def list_collectors(
         request: Request,
