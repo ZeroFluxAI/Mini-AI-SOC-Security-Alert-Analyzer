@@ -78,6 +78,13 @@ Phase 4 software implementation is complete for the current scope: the versioned
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
+### Kali tool orchestration (new feature branch)
+- A PowerShell module can open a Kali session over SSH or WSL, list available tools and run named defensive profiles.
+- Initial profiles cover read-only host posture (Lynis, ss, journalctl), Trivy filesystem scanning, and offline PCAP analysis (Zeek, Suricata, TShark).
+- Tool execution uses fixed argument templates, no shell invocation, evidence-root path checks, timeouts and bounded output artifacts. Tools are not silently installed.
+- Small deployments remain deterministic and AI-free; larger local deployments can use the existing loopback-only Ollama advisor. An industrial API-plus-local AI gateway is a future capability and is not yet implemented.
+- See [Kali tool orchestration guide](docs/KALI-TOOL-ORCHESTRATION.md). This is an in-progress feature and has not yet passed its CI/runtime validation gates.
+
 ## Safety and deployment boundary
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
 - Deterministic rules are authoritative; optional AI text is advisory and must be analyst-validated.
