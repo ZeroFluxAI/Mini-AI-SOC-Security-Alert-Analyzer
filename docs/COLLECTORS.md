@@ -25,7 +25,7 @@ The authenticated host adapter accepts normalized JSON from a trusted upstream a
 - Required fields: platform (windows or linux), host, event_code
 - Optional fields: event_type, observed_at, severity, message, asset_id, raw and tags
 
-The initial event-code mapping includes Windows 4624/4625/1102/4720 and common Linux authentication/process/privilege event codes. An explicit event_type may be supplied by the trusted upstream adapter. The collector source identity still comes from its API key subject.
+The initial event-code mapping includes Windows 4624/4625/1102/4720 and common Linux authentication/process/privilege event codes. An explicit event_type may be supplied by the trusted upstream adapter. The collector source identity still comes from its API key subject. The normalized `user_identity` field may carry the target account from a Windows event or the account parsed from a Linux authentication message; correlation requires a matching normalized identity and does not infer accounts when the field is absent.
 
 If the upstream payload omits event_id, the adapter derives a stable identifier from the collector identity and event content so repeated delivery of the same source record is idempotent. Include a stable upstream record identifier in raw metadata to distinguish otherwise identical events.
 
@@ -42,7 +42,7 @@ This is a normalized HTTP ingestion contract, not an installed Windows Event Log
 - Linux journald: install the optional client dependency from the repository root with python -m pip install -e ".[agents]", then run agents/linux_journald_forwarder.py on a systemd host with MINISOC_API_URL and MINISOC_API_TOKEN configured. It reads a bounded recent journal window and forwards normalized host records.
 - Windows Security log: run agents/windows_eventlog_forwarder.ps1 from a PowerShell session whose account can read the Security log. It forwards a bounded lookback of selected authentication/audit event IDs.
 
-Both examples use HTTPS for non-loopback endpoints and deterministic event IDs for replay deduplication. They are one-shot examples, not installed services. The PowerShell script has not been executed in a Windows lab in this code-only phase; validate permissions, event field mapping and scheduling in a controlled environment before use.
+Both examples use HTTPS for non-loopback endpoints and deterministic event IDs for replay deduplication. They are one-shot examples, not installed services. Linux fixture tests cover authentication account extraction. CI runs on Windows and validates the XML-to-account normalizer plus PowerShell script syntax; it does not read a real Windows Security log or validate service-account permissions, so test permissions, event mappings and scheduling in a controlled Windows environment before use.
 
 ## Not yet implemented
 
