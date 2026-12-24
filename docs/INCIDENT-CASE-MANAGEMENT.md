@@ -22,6 +22,6 @@ Notes are stored as append-only audit records associated with the incident ID. E
 
 The audit hash chain is tamper-evident, not tamper-proof against an operator who can rewrite the database. Protect database access and backups, and independently anchor exported audit hashes where stronger assurance is required.
 
-## Operational limits
+## Manual playbooks and approvals\n\nThe API exposes three read-only playbook templates: account-compromise triage, endpoint-malware triage and industrial OT anomaly review. Steps are guidance, not commands. Steps that may involve an organizational control change are marked as approval-required. Analysts can record an approved/rejected decision through `POST /api/v1/incidents/{incident_id}/playbook-approvals`; the record captures the playbook, step, decision and rationale in the audit chain. Recording approval does not execute the step or contact another system.\n\n## Operational limits
 
 The current case workflow does not include built-in playbook execution, automated approvals, ticketing-system synchronization, evidence-file attachment storage or automated response. Analysts must validate evidence in the original event timeline and follow their organization's approved response procedures. No action is automatically sent to endpoints or OT equipment.
