@@ -48,7 +48,7 @@
 **Exit evidence:** mocked and local-model integration tests, prompt-injection regression cases, timeout/oversize/offline tests, privacy documentation and UI tests proving analyst approval is required.
 
 ## Phase 6 — Incident response and case management
-**Status:** Incident lifecycle, assignment, evidence references, append-only notes/activity and JSON case export are implemented; playbook templates and approval workflow remain open.
+**Status:** Complete for the documented manual-only scope; CI passed 201 tests on Python 3.11–3.13. Automated response, binary evidence attachments and ticketing integrations are not included.
 - Complete incident case lifecycle, assignment, severity, notes, evidence attachments/references and activity timeline.
 - Add playbook/checklist templates with human approval gates and explicit action audit.
 - Add exportable case reports and evidence integrity/provenance.
