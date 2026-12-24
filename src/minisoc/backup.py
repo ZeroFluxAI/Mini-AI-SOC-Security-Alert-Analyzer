@@ -5,6 +5,7 @@ import argparse
 import os
 import sqlite3
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -51,15 +52,22 @@ def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path
 
 
 def restore_verified_backup(backup_path: str | Path, destination: str | Path) -> Path:
-    """Restore a verified snapshot to a new/empty database path without overwriting data."""
+    """Restore a verified snapshot to a new path without following or replacing links."""
     source_path = Path(backup_path)
     target_path = Path(destination)
     if not source_path.is_file():
         raise FileNotFoundError(f"backup file does not exist: {source_path}")
     if source_path.resolve() == target_path.resolve():
         raise ValueError("restore destination must differ from the backup file")
-    if target_path.exists() and target_path.stat().st_size > 0:
-        raise FileExistsError("restore destination already contains data")
+    # Never open an existing destination: even an empty symlink can redirect the
+    # SQLite writer into an unrelated file. Publish a verified temp file atomically.
+    if target_path.is_symlink():
+        raise FileExistsError("restore destination must not be a symlink")
+    if target_path.exists():
+        if target_path.is_file() and target_path.stat().st_size > 0:
+            raise FileExistsError("restore destination already contains data")
+        raise FileExistsError("restore destination already exists; choose a new path")
+
     with sqlite3.connect(source_path) as connection:
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if not integrity or integrity[0] != "ok":
@@ -67,38 +75,35 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
     source = EventStore(source_path)
     if not source.verify_audit_chain().valid:
         raise RuntimeError("source backup audit hash chain verification failed")
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    created_target = not target_path.exists()
-    if created_target:
-        descriptor = os.open(
-            target_path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600
-        )
-        os.close(descriptor)
-    else:
-        descriptor = os.open(target_path, os.O_RDWR)
-        os.close(descriptor)
+
+    target_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target_path.name}.restore-",
+        suffix=".tmp",
+        dir=target_path.parent,
+    )
+    temporary_path = Path(temporary_name)
     try:
-        try:
-            target_path.chmod(0o600)
-        except OSError:
-            pass
-        source.backup_to(target_path)
-        with sqlite3.connect(target_path) as connection:
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
+    finally:
+        os.close(descriptor)
+
+    try:
+        source.backup_to(temporary_path)
+        with sqlite3.connect(temporary_path) as connection:
             restored_integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if not restored_integrity or restored_integrity[0] != "ok":
             raise RuntimeError("restored SQLite integrity check failed")
-        restored = EventStore(target_path)
+        restored = EventStore(temporary_path)
         if not restored.verify_audit_chain().valid:
             raise RuntimeError("restored audit hash chain verification failed")
-        try:
-            target_path.chmod(0o600)
-        except OSError:
-            pass
+        # os.link is an atomic no-clobber publish on the same filesystem. If an
+        # attacker creates a destination entry after the initial check, this fails.
+        os.link(temporary_path, target_path)
         return target_path
-    except Exception:
-        if created_target:
-            target_path.unlink(missing_ok=True)
-        raise
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def main() -> int:
