@@ -12,7 +12,7 @@ dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "pydantic>=2.
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.6,<1"]
-dashboard = ["pandas>=2.2,<4", "plotly>=5.24,<8", "Pillow>=13.1.0,<14", "requests>=2.32,<3", "streamlit>=1.40,<2"]
+dashboard = ["pandas>=2.2,<4", "plotly>=5.24,<8", "Pillow @ git+https://github.com/python-pillow/Pillow.git@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08", "requests>=2.32,<3", "streamlit>=1.40,<2"]
 agents = ["requests>=2.32,<3"]
 
 [tool.setuptools.packages.find]
