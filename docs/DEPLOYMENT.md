@@ -102,7 +102,7 @@ Restore to a new path without overwriting an existing database:
 python -m minisoc.backup --restore-from backups/minisoc-<timestamp>.sqlite3 --database data/restored.db
 ```
 
-The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Schedule backups and test restores using your operating-system tools.
+The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Follow the [backup, encryption and restore runbook](BACKUP-RESTORE-RUNBOOK.md) for scheduling guidance, off-host encryption, restore drills and safe database-path cutover.
 
 ## 8. API request boundary
 
