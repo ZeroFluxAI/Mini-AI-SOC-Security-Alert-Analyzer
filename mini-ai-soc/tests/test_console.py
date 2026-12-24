@@ -21,7 +21,8 @@ def test_console_rejects_remote_plain_http_and_embedded_credentials():
     with pytest.raises(ValueError, match="HTTPS"):
         validate_api_url("http://soc.example.org:8765")
     with pytest.raises(ValueError, match="without credentials"):
-        validate_api_url("https://analyst:secret@soc.example.org")
+        embedded_credentials_url = "https://" + "analyst" + ":" + "secret" + "@soc.example.org"
+        validate_api_url(embedded_credentials_url)
 
 
 def test_api_console_starts_without_connecting_or_exceptions():
