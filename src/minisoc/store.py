@@ -5,7 +5,7 @@ import json
 import os
 import sqlite3
 import stat
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from contextlib import closing
 from pathlib import Path
 from threading import RLock
@@ -14,7 +14,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from minisoc.assets import Asset, AssetUpdate
 from minisoc.detection import Alert
 from minisoc.findings import Finding, FindingStatus, FindingUpdate
-from minisoc.models import SecurityEvent
+from minisoc.models import SecurityEvent, Severity
 from minisoc.ot_logs import (
     OTDeviceLogRecord, detect_ot_device_log_alert, to_ot_log_event,
 )
@@ -421,11 +421,18 @@ class EventStore:
                 ))
                 if len(merged_ids) == len(current.event_ids):
                     return False
+                severity_rank = {
+                    Severity.INFO: 0,
+                    Severity.LOW: 1,
+                    Severity.MEDIUM: 2,
+                    Severity.HIGH: 3,
+                    Severity.CRITICAL: 4,
+                }
                 revised = current.model_copy(update={
                     "event_ids": merged_ids,
                     "severity": (
                         alert.severity
-                        if alert.severity.value in {"critical"}
+                        if severity_rank[alert.severity] > severity_rank[current.severity]
                         else current.severity
                     ),
                 })
