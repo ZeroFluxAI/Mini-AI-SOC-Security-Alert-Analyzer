@@ -82,7 +82,7 @@ Initial implementation:
 - [ ] Add a repeatable deployment preflight and service-health checklist.
 - [ ] Validate reverse-proxy TLS, network restrictions, backup recovery and capacity on a dedicated target host.
 
-Phase 5 is in progress. The request-size cap is an application-level safety boundary, not a substitute for proxy-level request limits, rate limiting, TLS termination or host resource controls.
+Phase 5 is in progress. The request-size cap and optional in-process rate limiter are application-level guardrails, not substitutes for proxy-level request limits/rate controls, TLS termination, distributed throttling or host resource controls.
 
 ## Explicitly out of scope
 
