@@ -328,12 +328,13 @@ def test_existing_asset_ip_index_is_backfilled_once_during_schema_migration(tmp_
         connection.execute("DROP TABLE schema_metadata")
 
     migrated = EventStore(database)
-    row = migrated._connect().execute(
-        "SELECT asset_id FROM asset_ip_addresses WHERE ip_address=?",
-        ("192.0.2.44",),
-    ).fetchone()
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT asset_id FROM asset_ip_addresses WHERE ip_address=?",
+            ("192.0.2.44",),
+        ).fetchone()
     assert row is not None
-    assert row["asset_id"] == str(asset.asset_id)
+    assert row[0] == str(asset.asset_id)
     enriched, created = migrated.upsert_passive_ot_asset(
         "192.0.2.44", OTProtocol.MODBUS_TCP, "legacy-cell", "OT-CELL-2", "sensor-02"
     )
