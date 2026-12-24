@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
+import json
 from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -116,6 +118,14 @@ class FindingCsvImport(BaseModel):
     csv_text: str = Field(min_length=1, max_length=1_000_000)
 
 
+class FindingSarifImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sarif_json: str = Field(min_length=1, max_length=1_000_000)
+    # Exact SARIF artifact URI -> existing Mini SOC asset ID; never infer asset identity.
+    asset_mapping: dict[str, UUID] = Field(min_length=1, max_length=100)
+
+
 def parse_finding_csv(csv_text: str) -> list[FindingCreate]:
     """Parse a bounded, header-validated CSV export into normalized finding records."""
     required = {"asset_id", "category", "source", "title"}
@@ -150,6 +160,134 @@ def parse_finding_csv(csv_text: str) -> list[FindingCreate]:
         raise ValueError("CSV is malformed") from exc
     if not findings:
         raise ValueError("CSV contains no finding rows")
+    return findings
+
+
+def parse_finding_sarif(
+    sarif_json: str, asset_mapping: dict[str, UUID]
+) -> list[FindingCreate]:
+    """Import a bounded SARIF 2.1.0 report using explicit artifact-to-asset mapping.
+
+    This is a file-import adapter, not a scanner. It never probes hosts or guesses
+    which Mini SOC asset corresponds to a scanner artifact URI.
+    """
+    if not isinstance(sarif_json, str) or not 1 <= len(sarif_json) <= 1_000_000:
+        raise ValueError("SARIF document must contain between 1 and 1000000 characters")
+    if not isinstance(asset_mapping, dict) or not 1 <= len(asset_mapping) <= 100:
+        raise ValueError("SARIF asset mapping must contain between 1 and 100 entries")
+    try:
+        document = json.loads(sarif_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("SARIF document is not valid JSON") from exc
+    if not isinstance(document, dict) or document.get("version") != "2.1.0":
+        raise ValueError("SARIF version must be 2.1.0")
+    runs = document.get("runs")
+    if not isinstance(runs, list) or not 1 <= len(runs) <= 10:
+        raise ValueError("SARIF must contain between 1 and 10 runs")
+
+    findings: list[FindingCreate] = []
+    for run_index, run in enumerate(runs, start=1):
+        if not isinstance(run, dict):
+            raise ValueError(f"SARIF run {run_index} must be an object")
+        tool = run.get("tool", {}).get("driver", {}) if isinstance(run.get("tool"), dict) else {}
+        tool_name = tool.get("name") if isinstance(tool, dict) else None
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError(f"SARIF run {run_index} is missing tool.driver.name")
+        source = tool_name.strip()[:80]
+        results = run.get("results", [])
+        if not isinstance(results, list):
+            raise ValueError(f"SARIF run {run_index} results must be an array")
+        for result_index, result in enumerate(results, start=1):
+            if len(findings) >= 100:
+                raise ValueError("SARIF import is limited to 100 mapped findings")
+            if not isinstance(result, dict):
+                raise ValueError(f"SARIF result {result_index} in run {run_index} must be an object")
+            rule_id = result.get("ruleId")
+            message = result.get("message")
+            message_text = message.get("text") if isinstance(message, dict) else None
+            if not isinstance(rule_id, str) or not rule_id.strip():
+                raise ValueError(f"SARIF result {result_index} is missing ruleId")
+            if not isinstance(message_text, str) or len(message_text.strip()) < 3:
+                raise ValueError(f"SARIF result {result_index} is missing message.text")
+            locations = result.get("locations", [])
+            if not isinstance(locations, list) or not locations:
+                raise ValueError(f"SARIF result {result_index} has no mapped artifact location")
+
+            properties = result.get("properties", {})
+            score = properties.get("security-severity") if isinstance(properties, dict) else None
+            severity = None
+            if score is not None:
+                try:
+                    numeric_score = float(score)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"SARIF result {result_index} has invalid security-severity") from exc
+                if not 0 <= numeric_score <= 10:
+                    raise ValueError(f"SARIF result {result_index} security-severity must be 0..10")
+                severity = (
+                    "critical" if numeric_score >= 9 else
+                    "high" if numeric_score >= 7 else
+                    "medium" if numeric_score >= 4 else
+                    "low" if numeric_score > 0 else "info"
+                )
+            if severity is None:
+                severity = {
+                    "error": "high", "warning": "medium",
+                    "note": "low", "none": "info",
+                }.get(str(result.get("level", "warning")).casefold())
+            if severity is None:
+                raise ValueError(f"SARIF result {result_index} has unsupported level")
+
+            title = message_text.strip()[:180]
+            rule = next(
+                (item for item in tool.get("rules", []) if isinstance(item, dict)
+                 and item.get("id") == rule_id),
+                {},
+            ) if isinstance(tool.get("rules", []), list) else {}
+            short_description = rule.get("shortDescription")
+            if isinstance(short_description, dict):
+                candidate = short_description.get("text")
+                if isinstance(candidate, str) and len(candidate.strip()) >= 3:
+                    title = candidate.strip()[:180]
+
+            mapped_uris: set[str] = set()
+            for location in locations:
+                physical = location.get("physicalLocation") if isinstance(location, dict) else None
+                artifact = physical.get("artifactLocation") if isinstance(physical, dict) else None
+                uri = artifact.get("uri") if isinstance(artifact, dict) else None
+                if not isinstance(uri, str) or not uri.strip():
+                    raise ValueError(f"SARIF result {result_index} has a location without artifact URI")
+                if uri not in asset_mapping:
+                    raise ValueError(f"SARIF artifact URI is not mapped to a Mini SOC asset: {uri[:160]}")
+                mapped_uris.add(uri)
+
+            for uri in sorted(mapped_uris):
+                asset_id = asset_mapping[uri]
+                if not isinstance(asset_id, UUID):
+                    try:
+                        asset_id = UUID(str(asset_id))
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"SARIF asset mapping for {uri[:160]} is not a UUID") from exc
+                uri_digest = hashlib.sha256(uri.encode("utf-8")).hexdigest()[:16]
+                external_id = f"{rule_id.strip()[:80]}:{uri_digest}"
+                fixes = result.get("fixes", [])
+                remediation = ""
+                if isinstance(fixes, list) and fixes:
+                    fix_description = fixes[0].get("description") if isinstance(fixes[0], dict) else None
+                    fix_text = fix_description.get("text") if isinstance(fix_description, dict) else None
+                    if isinstance(fix_text, str):
+                        remediation = fix_text[:4000]
+                findings.append(FindingCreate(
+                    asset_id=asset_id,
+                    category=FindingCategory.VULNERABILITY,
+                    source=source,
+                    external_id=external_id[:120],
+                    title=title,
+                    severity=severity,
+                    description=message_text.strip()[:4000],
+                    remediation=remediation,
+                ))
+    if not findings:
+        raise ValueError("SARIF document contains no supported results")
     return findings
 
 
