@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mini-soc-center"
-version = "1.0.0"
+version = "0.5.0.dev0"
 description = "Local-first defensive SOC platform for small IT and OT environments"
 readme = "README.md"
 requires-python = ">=3.11"
