@@ -34,7 +34,25 @@ _LEVELS = {
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """Safe YAML loader that rejects duplicate mapping keys."""
+    """Bounded safe YAML loader that rejects aliases and duplicate mapping keys."""
+
+    MAX_NESTING_DEPTH = 32
+
+    def __init__(self, stream) -> None:
+        self._compose_depth = 0
+        super().__init__(stream)
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent):
+            raise ValueError("YAML aliases are not supported in imported rules")
+        self._compose_depth += 1
+        if self._compose_depth > self.MAX_NESTING_DEPTH:
+            self._compose_depth -= 1
+            raise ValueError("YAML rule nesting exceeds the configured limit")
+        try:
+            return super().compose_node(parent, index)
+        finally:
+            self._compose_depth -= 1
 
 
 def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict:
@@ -42,9 +60,12 @@ def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) 
     result: dict[Any, Any] = {}
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=True)
-        if key in result:
-            raise ValueError(f"duplicate YAML key: {key}")
-        result[key] = loader.construct_object(value_node, deep=True)
+        try:
+            if key in result:
+                raise ValueError(f"duplicate YAML key: {key}")
+            result[key] = loader.construct_object(value_node, deep=True)
+        except TypeError as exc:
+            raise ValueError("YAML mapping keys must be hashable scalar values") from exc
     return result
 
 
@@ -113,7 +134,7 @@ class SigmaRuleParser:
             raise ValueError("rule document exceeds 65536 bytes")
         try:
             raw = yaml.load(document, Loader=_UniqueKeyLoader)
-        except (yaml.YAMLError, ValueError) as exc:
+        except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
             raise ValueError(f"invalid Sigma YAML: {exc}") from exc
         if not isinstance(raw, dict):
             raise ValueError("Sigma rule must be a YAML mapping")
