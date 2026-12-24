@@ -116,6 +116,14 @@ class FindingUpdate(BaseModel):
     remediation: str | None = Field(default=None, max_length=4000)
     expected_version: int = Field(ge=1)
 
+    @field_validator("assigned_to")
+    @classmethod
+    def normalize_assignee(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
     @model_validator(mode="after")
     def validate_patch(self) -> "FindingUpdate":
         changes = self.model_fields_set.intersection({"status", "assigned_to", "remediation"})
