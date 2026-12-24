@@ -1,18 +1,18 @@
 """Optional tiered AI advisory gateway; never executes tools or changes detections."""
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import os
-from urllib.error import URLError
+import socket
+import ssl
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
 
 from minisoc.ai_contracts import AdvisoryValidationError, validate_advisory_output
 from minisoc.ai_advisor import (
     AIAdvisoryError,
     MAX_RESPONSE_BYTES,
-    _RejectRedirects,
     build_advisory_prompt,
     request_local_advisory,
 )
@@ -21,6 +21,46 @@ from minisoc.models import SecurityEvent
 
 REMOTE_TIMEOUT_SECONDS = 25
 MAX_REMOTE_REQUEST_BYTES = 48 * 1024
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connect to a validated IP while preserving TLS SNI and hostname checks."""
+
+    def __init__(self, host: str, port: int, address: str, timeout: int) -> None:
+        self._pinned_address = address
+        super().__init__(
+            host=host,
+            port=port,
+            timeout=timeout,
+            context=ssl.create_default_context(),
+        )
+
+    def connect(self) -> None:
+        raw_socket = socket.create_connection(
+            (self._pinned_address, self.port), self.timeout
+        )
+        try:
+            self.sock = self._context.wrap_socket(
+                raw_socket, server_hostname=self.host
+            )
+        except Exception:
+            raw_socket.close()
+            raise
+
+
+def _resolve_public_addresses(host: str, port: int) -> list[str]:
+    """Resolve once and reject all non-public DNS answers before connecting."""
+    records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses: list[str] = []
+    for record in records:
+        address = record[4][0].split("%", 1)[0]
+        if not ipaddress.ip_address(address).is_global:
+            raise ValueError("remote AI hostname resolved to a non-public address")
+        if address not in addresses:
+            addresses.append(address)
+    if not addresses:
+        raise ValueError("remote AI hostname did not resolve to an address")
+    return addresses
 
 
 def _allowed_hosts(raw: str) -> set[str]:
@@ -93,18 +133,42 @@ def request_remote_advisory(
     }, ensure_ascii=False).encode("utf-8")
     if len(payload) > MAX_REMOTE_REQUEST_BYTES:
         raise AIAdvisoryError("Remote AI request exceeded the configured size limit")
-    request = Request(
-        safe_url, data=payload,
-        headers={"Content-Type": "application/json", "Accept": "application/json",
-                 "Authorization": f"Bearer {api_key}"},
-        method="POST",
-    )
-    opener = build_opener(ProxyHandler({}), _RejectRedirects())
+    parsed_endpoint = urlsplit(safe_url)
+    host = parsed_endpoint.hostname
+    if not host:
+        raise ValueError("remote AI hostname is missing")
+    port = parsed_endpoint.port or 443
+    addresses = _resolve_public_addresses(host, port)
+    authority_host = f"[{host}]" if ":" in host else host
+    host_header = authority_host if port == 443 else f"{authority_host}:{port}"
+
+    connection = _PinnedHTTPSConnection(host, port, addresses[0], timeout)
     try:
-        with opener.open(request, timeout=timeout) as response:
-            body = response.read(MAX_RESPONSE_BYTES + 1)
-    except (URLError, TimeoutError, OSError) as exc:
-        raise AIAdvisoryError("Remote AI endpoint is unavailable or the request timed out") from exc
+        connection.request(
+            "POST",
+            parsed_endpoint.path,
+            body=payload,
+            headers={
+                "Host": host_header,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+        )
+        response = connection.getresponse()
+        if 300 <= response.status < 400:
+            raise AIAdvisoryError("Remote AI redirects are not permitted")
+        if response.status != 200:
+            raise AIAdvisoryError("Remote AI endpoint returned an unsuccessful status")
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+    except AIAdvisoryError:
+        raise
+    except (OSError, TimeoutError, http.client.HTTPException) as exc:
+        raise AIAdvisoryError(
+            "Remote AI endpoint is unavailable or the request timed out"
+        ) from exc
+    finally:
+        connection.close()
     if len(body) > MAX_RESPONSE_BYTES:
         raise AIAdvisoryError("Remote AI response exceeded the configured size limit")
     try:
