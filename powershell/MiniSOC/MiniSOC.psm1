@@ -24,18 +24,18 @@ function Invoke-MiniSOCKali {
         [string]$Target, [string]$OutputDirectory='~/minisoc-investigations',
         [ValidateRange(1,900)][int]$Timeout=180
     )
-    $connection = Resolve-MiniSOCKaliTransport @PSBoundParameters
+    $connection = Resolve-MiniSOCKaliTransport -Transport $Transport -ComputerName $ComputerName -User $User -Distro $Distro
     if ($Profile -eq 'host-audit' -and $Target) { throw 'host-audit does not accept -Target.' }
     if ($Profile -ne 'host-audit' -and -not $Target) { throw "$Profile requires -Target." }
     foreach ($value in @($Target,$OutputDirectory)) {
         if ($value -and ($value -match '[\x00\r\n]' -or $value.StartsWith('-'))) { throw 'Invalid path argument.' }
     }
-    $args = @('python3','-m','minisoc.tool_orchestrator','--profile',$Profile,'--output-dir',$OutputDirectory,'--timeout',"$Timeout")
-    if ($Target) { $args += @('--target',$Target) }
+    $commandArgs = @('python3','-m','minisoc.tool_orchestrator','--profile',$Profile,'--output-dir',$OutputDirectory,'--timeout',"$Timeout")
+    if ($Target) { $commandArgs += @('--target',$Target) }
     if ($connection.Transport -eq 'WSL') {
-        & wsl.exe -d $connection.Distro --exec @args
+        & wsl.exe -d $connection.Distro --exec @commandArgs
     } else {
-        $quoted = $args | ForEach-Object { "'" + ($_ -replace "'", "'\''") + "'" }
+        $quoted = $commandArgs | ForEach-Object { "'" + ($_ -replace "'", "'\''") + "'" }
         & ssh.exe $connection.Host ("python3 -m minisoc.tool_orchestrator " + ($quoted -join ' '))
     }
     if ($LASTEXITCODE -ne 0) { throw "Mini SOC Kali execution failed (exit $LASTEXITCODE)." }
