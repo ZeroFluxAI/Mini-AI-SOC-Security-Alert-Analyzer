@@ -26,7 +26,14 @@ if ($env:MINISOC_LOOKBACK_MINUTES) {
 }
 $since = (Get-Date).AddMinutes(-$lookback)
 $endpoint = "$apiBase/api/v1/collectors/host"
-$headers = @{ "X-SOC-Token" = $apiToken; "Accept" = "application/json" }
+Add-Type -AssemblyName System.Net.Http
+$handler = [System.Net.Http.HttpClientHandler]::new()
+$handler.UseProxy = $false
+$handler.AllowAutoRedirect = $false
+$client = [System.Net.Http.HttpClient]::new($handler)
+$client.Timeout = [TimeSpan]::FromSeconds(10)
+$client.DefaultRequestHeaders.Add("X-SOC-Token", $apiToken)
+$client.DefaultRequestHeaders.Accept.ParseAdd("application/json")
 
 $events = Get-WinEvent -FilterHashtable @{
     LogName = "Security"
@@ -35,6 +42,7 @@ $events = Get-WinEvent -FilterHashtable @{
 } -MaxEvents 200 -ErrorAction Stop
 
 $sent = 0
+try {
 foreach ($event in $events) {
     $identity = "{0}|{1}|{2}|{3}|{4}" -f $event.MachineName, $event.LogName, $event.RecordId, $event.ProviderName, $event.TimeCreated.ToUniversalTime().Ticks
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -72,8 +80,28 @@ foreach ($event in $events) {
         }
     } | ConvertTo-Json -Depth 6 -Compress
 
-    Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 10 -MaximumRedirection 0 | Out-Null
+    $content = [System.Net.Http.StringContent]::new(
+        $payload, [Text.Encoding]::UTF8, "application/json"
+    )
+    try {
+        $response = $client.PostAsync($endpoint, $content).GetAwaiter().GetResult()
+        try {
+            if (-not $response.IsSuccessStatusCode) {
+                throw "Mini SOC API returned HTTP $([int]$response.StatusCode)."
+            }
+        }
+        finally {
+            $response.Dispose()
+        }
+    }
+    finally {
+        $content.Dispose()
+    }
     $sent++
+}
+}
+finally {
+    $client.Dispose()
 }
 
 Write-Output "Forwarded $sent Windows Security events to Mini SOC Center."
