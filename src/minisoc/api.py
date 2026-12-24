@@ -48,6 +48,7 @@ from minisoc.workflows import (
     AuditRecord,
     Incident,
     IncidentCreate,
+    IncidentNoteCreate,
     IncidentStatus,
     IncidentUpdate,
 )
@@ -603,6 +604,64 @@ def create_app(
             "advisory": advisory,
             "evidence_event_count": min(len(events), 20),
             "advisory_only": True,
+        }
+
+    @application.get("/api/v1/incidents/{incident_id}/activity", response_model=list[AuditRecord])
+    def get_incident_activity(
+        incident_id: UUID,
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[AuditRecord]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        return request.app.state.store.list_audit(
+            limit, entity_type="incident", entity_id=str(incident_id)
+        )
+
+    @application.post(
+        "/api/v1/incidents/{incident_id}/notes",
+        response_model=AuditRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_incident_note(
+        incident_id: UUID,
+        note: IncidentNoteCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AuditRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        return request.app.state.store.record_audit(
+            principal.subject, "incident.note_added", "incident", str(incident_id),
+            {"note": note.body},
+        )
+
+    @application.get("/api/v1/incidents/{incident_id}/report")
+    def export_incident_report(
+        incident_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        activity = request.app.state.store.list_audit(
+            500, entity_type="incident", entity_id=str(incident_id)
+        )
+        return {
+            "incident": incident,
+            "activity": activity,
+            "exported_at": datetime.now(UTC),
+            "evidence_note": "Original event evidence remains in the event store; this report contains references and case activity.",
         }
 
     @application.get("/metrics", response_class=Response)
