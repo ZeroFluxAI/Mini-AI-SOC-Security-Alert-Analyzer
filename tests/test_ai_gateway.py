@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from minisoc.ai_advisor import AIAdvisoryError
 from minisoc.ai_gateway import (
     request_remote_advisory,
     request_tiered_advisories,
@@ -80,10 +81,10 @@ def test_industrial_tier_requires_explicit_remote_enable_and_consent(monkeypatch
     alert, events = sample()
     monkeypatch.setattr("minisoc.ai_gateway.request_local_advisory", lambda *a, **k: "local")
     monkeypatch.delenv("MINISOC_REMOTE_AI_ENABLED", raising=False)
-    with pytest.raises(Exception, match="disabled"):
+    with pytest.raises(AIAdvisoryError, match="disabled"):
         request_tiered_advisories(alert, events, scale="industrial")
     monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
-    with pytest.raises(Exception, match="opt-in"):
+    with pytest.raises(AIAdvisoryError, match="opt-in"):
         request_tiered_advisories(alert, events, scale="industrial")
 
 
@@ -106,7 +107,6 @@ def test_industrial_tier_runs_local_and_remote_advisory(monkeypatch):
 
 
 def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
-    import io
     import json
 
     class FakeResponse:
