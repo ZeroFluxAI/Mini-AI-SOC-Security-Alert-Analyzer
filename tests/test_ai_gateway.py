@@ -112,17 +112,33 @@ def test_industrial_tier_runs_local_and_remote_advisory(monkeypatch):
 def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
     import json
 
+    alert, events = sample()
+    captured = {}
     class FakeResponse:
         def __enter__(self):
             return self
         def __exit__(self, *args):
             return False
         def read(self, limit):
+            advisory = {
+                "schema_version": 1,
+                "summary": "Validated remote advice",
+                "claims": [{
+                    "kind": "observation",
+                    "statement": "A failed login was observed.",
+                    "evidence_event_ids": [str(events[0].event_id)],
+                    "confidence": 0.8,
+                }],
+                "indicators": [],
+                "uncertainty": [],
+                "benign_alternatives": [],
+                "safe_validation_steps": ["Review the identity-provider logs."],
+                "data_gaps": [],
+            }
             return json.dumps({
-                "choices": [{"message": {"content": "Validated remote advice"}}]
+                "choices": [{"message": {"content": json.dumps(advisory)}}]
             }).encode()
 
-    captured = {}
     class FakeOpener:
         def open(self, request, timeout):
             captured["url"] = request.full_url
@@ -132,13 +148,12 @@ def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr("minisoc.ai_gateway.build_opener", lambda *a: FakeOpener())
-    alert, events = sample()
     result = request_remote_advisory(
         alert, events, endpoint="https://api.example.com/v1/chat/completions",
         allowed_hosts={"api.example.com"}, api_key="secret-test-key",
         model="test-model",
     )
-    assert result == "Validated remote advice"
+    assert json.loads(result)["summary"] == "Validated remote advice"
     assert captured["authorization"] == "Bearer secret-test-key"
     prompt = captured["payload"]["messages"][1]["content"]
     assert "not forwarded" not in prompt
