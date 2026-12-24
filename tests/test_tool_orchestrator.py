@@ -119,7 +119,7 @@ def test_output_file_rejects_symlink_redirection(tmp_path):
     outside.write_text("keep me")
     link = tmp_path / "tool.stdout.txt"
     link.symlink_to(outside)
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="refusing symlink output file"):
         runner._write_private_file(link, "overwrite attempt")
     assert outside.read_text() == "keep me"
 
