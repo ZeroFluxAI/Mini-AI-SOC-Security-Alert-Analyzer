@@ -1,6 +1,7 @@
 """Safe, allowlisted local security-tool orchestration for Mini SOC."""
 from __future__ import annotations
-import argparse, html, json, os, shutil, subprocess, sys, tempfile
+import argparse, html, json, os, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -40,12 +41,44 @@ def _safe_child_path(raw: str, must_be_dir: bool = False) -> Path:
         raise ValueError("offline-pcap input must be a regular file")
     return candidate
 
-def _read_bounded(stream: Any) -> str:
-    stream.seek(0)
-    data = stream.read(MAX_OUTPUT_BYTES + 1)
-    truncated = len(data) > MAX_OUTPUT_BYTES
-    text = data[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
+def _drain_bounded(stream: Any) -> str:
+    """Drain a child pipe fully while retaining at most MAX_OUTPUT_BYTES in memory."""
+    chunks: list[bytes] = []
+    retained = 0
+    truncated = False
+    while True:
+        chunk = stream.read(65_536)
+        if not chunk:
+            break
+        remaining = MAX_OUTPUT_BYTES - retained
+        if remaining > 0:
+            kept = chunk[:remaining]
+            chunks.append(kept)
+            retained += len(kept)
+        if len(chunk) > remaining:
+            truncated = True
+    text = b"".join(chunks).decode("utf-8", errors="replace")
     return text + ("\n[output truncated]" if truncated else "")
+
+
+def _execute_command(command: list[str], timeout: int, cwd: Path) -> tuple[str, int | None, str, str]:
+    """Run one fixed command with bounded pipe capture and no shell."""
+    with subprocess.Popen(
+        command, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        cwd=cwd, env={**os.environ, "NO_COLOR": "1"},
+    ) as process:
+        assert process.stdout is not None and process.stderr is not None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            stdout_future = pool.submit(_drain_bounded, process.stdout)
+            stderr_future = pool.submit(_drain_bounded, process.stderr)
+            try:
+                exit_code = process.wait(timeout=timeout)
+                status = "completed" if exit_code == 0 else "tool_error"
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                exit_code, status = None, "timeout"
+            return status, exit_code, stdout_future.result(), stderr_future.result()
 
 def render_report(report: dict[str, Any]) -> str:
     lines = [
@@ -101,14 +134,10 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         else:
             command = [binary, *spec["args"]]
             if target_path: command.append(str(target_path))
-            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
-                try:
-                    done = subprocess.run(command, shell=False, stdout=stdout_file, stderr=stderr_file, timeout=min(timeout, spec.get("timeout", timeout)), check=False, env={**os.environ, "NO_COLOR": "1"}, cwd=destination)
-                    status = "completed" if done.returncode == 0 else "tool_error"
-                    exit_code = done.returncode
-                except subprocess.TimeoutExpired:
-                    status, exit_code = "timeout", None
-                result = {"tool": spec["name"], "status": status, "exit_code": exit_code, "stdout": _read_bounded(stdout_file), "stderr": _read_bounded(stderr_file)}
+            status, exit_code, stdout, stderr = _execute_command(
+                command, min(timeout, spec.get("timeout", timeout)), destination,
+            )
+            result = {"tool": spec["name"], "status": status, "exit_code": exit_code, "stdout": stdout, "stderr": stderr}
         results.append(result)
         (destination / f"{spec['name']}.stdout.txt").write_text(result["stdout"], encoding="utf-8")
         (destination / f"{spec['name']}.stderr.txt").write_text(result["stderr"], encoding="utf-8")
