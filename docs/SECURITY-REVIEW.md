@@ -24,13 +24,16 @@ certification or physical OT assessment.
 | API request boundary | ASGI middleware rejects declared or streamed request bodies above 8 MiB and invalid/ambiguous request framing. |
 | Browser response hardening | API responses add no-store, nosniff, frame-denial, restrictive CSP, referrer, permissions and same-origin resource policy headers. |
 | Dependency maintenance | Dependabot checks Python dependencies and GitHub Actions weekly; updates still require review and CI. |
+| Reverse-proxy deployment example | Nginx template includes TLS 1.2/1.3, request-body, request-rate and connection limits, loopback upstream and replacement of client-supplied forwarded-IP headers; template inspection is not a live TLS/proxy validation. |
 | Rate limiting | Optional bounded in-process token bucket can be enabled with MINISOC_RATE_LIMIT_PER_MINUTE and MINISOC_RATE_LIMIT_BURST. It is disabled by default and is not distributed across workers. |
 | CI | Ruff and automated API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
 
 ## Residual risks and release boundaries
 
 1. **Network security:** the API does not terminate TLS. Keep it on loopback or use
-   a hardened HTTPS reverse proxy with firewall restrictions.
+   a hardened HTTPS reverse proxy with firewall restrictions. The Nginx example is a
+   starting point only; validate certificates, Nginx syntax, ingress allowlists and
+   proxy limits on the target host before remote exposure.
 2. **Request abuse:** the application body cap and optional in-process limiter do
    not replace proxy/API-gateway request-size, connection, concurrency and rate
    controls. Configure those controls before remote exposure.
