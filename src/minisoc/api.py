@@ -440,13 +440,17 @@ def create_app(
         for record, (inserted, alert_created) in zip(records, outcomes, strict=True):
             flow = record.flow
             protocol = record.protocol
-            if not inserted:
+            if inserted:
+                accepted += 1
+                protocols[protocol.value] = protocols.get(protocol.value, 0) + 1
+                alerts_created += int(alert_created)
+            else:
                 duplicates += 1
-                continue
-            accepted += 1
-            protocols[protocol.value] = protocols.get(protocol.value, 0) + 1
-            alerts_created += int(alert_created)
-            if protocol.value != "unknown":
+
+            # Asset enrichment is idempotent and deliberately runs on replays too.
+            # A previous request may have committed flows/events but failed while
+            # enriching passive inventory; the replay must be able to repair it.
+            if protocol != OTProtocol.UNKNOWN:
                 service_ip = service_endpoint_ip(flow)
                 service_is_destination = service_ip == flow.destination_ip
                 segment = (
