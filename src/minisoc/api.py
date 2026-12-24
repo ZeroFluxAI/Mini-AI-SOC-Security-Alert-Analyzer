@@ -7,6 +7,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, st
 from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
+from minisoc.ai_advisor import AIAdvisoryError, request_local_advisory
 from minisoc.auth import (
     ApiKeyAuthenticator,
     AuthenticationError,
@@ -559,6 +560,50 @@ def create_app(
                 detail="incident missing or version conflict; reload before updating",
             )
         return incident
+
+    @application.post("/api/v1/alerts/{alert_id}/ai-advisory")
+    def create_alert_ai_advisory(
+        alert_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Generate an optional local advisory; it never changes alerts or incidents."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        if os.getenv("MINISOC_AI_ENABLED", "0").casefold() not in {"1", "true", "yes"}:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI advisory is disabled; set MINISOC_AI_ENABLED=1 to enable it",
+            )
+        record = request.app.state.store.get_alert(alert_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="alert not found")
+        events = request.app.state.store.get_events_by_ids(record.alert.event_ids)
+        model = os.getenv("MINISOC_OLLAMA_MODEL", "minisoc-ai")
+        try:
+            timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
+            advisory = request_local_advisory(
+                record.alert, events,
+                base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
+                model=model,
+                timeout=timeout,
+            )
+        except (ValueError, AIAdvisoryError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI advisory is unavailable or its configuration is invalid",
+            ) from exc
+        request.app.state.store.record_audit(
+            principal.subject, "ai.advisory.generated", "alert", str(alert_id),
+            {"model": model[:100], "evidence_events": str(min(len(events), 20))},
+        )
+        return {
+            "alert_id": str(alert_id),
+            "model": model,
+            "advisory": advisory,
+            "evidence_event_count": min(len(events), 20),
+            "advisory_only": True,
+        }
 
     @application.get("/metrics", response_class=Response)
     def get_metrics(
