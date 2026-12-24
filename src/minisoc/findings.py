@@ -177,8 +177,8 @@ def parse_finding_sarif(
         raise ValueError("SARIF asset mapping must contain between 1 and 100 entries")
     try:
         document = json.loads(sarif_json)
-    except json.JSONDecodeError as exc:
-        raise ValueError("SARIF document is not valid JSON") from exc
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("SARIF document is not valid bounded JSON") from exc
     if not isinstance(document, dict) or document.get("version") != "2.1.0":
         raise ValueError("SARIF version must be 2.1.0")
     runs = document.get("runs")
