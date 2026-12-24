@@ -732,6 +732,26 @@ def create_app(
             },
         )
 
+    def _persist_finding_import(
+        items: list,
+        request: Request,
+        principal: Principal,
+    ) -> dict[str, object]:
+        """Persist a validated import as one transaction."""
+        try:
+            findings = [item.to_finding() for item in items]
+            inserted = request.app.state.store.add_findings_batch(
+                findings, principal.subject,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        accepted = sum(inserted)
+        return {
+            "accepted": accepted,
+            "duplicates": len(inserted) - accepted,
+            "finding_ids": [str(item.finding_id) for item in findings],
+        }
+
     @application.post("/api/v1/findings/import", status_code=status.HTTP_202_ACCEPTED)
     def import_findings(
         batch: FindingImportBatch,
@@ -740,31 +760,7 @@ def create_app(
     ) -> dict[str, object]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
-        missing_assets = [
-            str(item.asset_id) for item in batch.findings
-            if request.app.state.store.get_asset(item.asset_id) is None
-        ]
-        if missing_assets:
-            raise HTTPException(
-                status_code=422,
-                detail=f"finding import references unknown asset IDs: {', '.join(missing_assets)}",
-            )
-        accepted = duplicates = 0
-        finding_ids: list[str] = []
-        try:
-            for item in batch.findings:
-                finding = item.to_finding()
-                inserted = request.app.state.store.add_finding(finding, principal.subject)
-                accepted += int(inserted)
-                duplicates += int(not inserted)
-                finding_ids.append(str(finding.finding_id))
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {
-            "accepted": accepted,
-            "duplicates": duplicates,
-            "finding_ids": finding_ids,
-        }
+        return _persist_finding_import(batch.findings, request, principal)
 
     @application.post("/api/v1/findings/import-csv", status_code=status.HTTP_202_ACCEPTED)
     def import_findings_csv(
@@ -778,28 +774,7 @@ def create_app(
             batch = FindingImportBatch(findings=parse_finding_csv(payload.csv_text))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        missing_assets = [
-            str(item.asset_id) for item in batch.findings
-            if request.app.state.store.get_asset(item.asset_id) is None
-        ]
-        if missing_assets:
-            raise HTTPException(
-                status_code=422,
-                detail=f"CSV import references unknown asset IDs: {', '.join(missing_assets)}",
-            )
-        accepted = duplicates = 0
-        finding_ids: list[str] = []
-        for item in batch.findings:
-            finding = item.to_finding()
-            inserted = request.app.state.store.add_finding(finding, principal.subject)
-            accepted += int(inserted)
-            duplicates += int(not inserted)
-            finding_ids.append(str(finding.finding_id))
-        return {
-            "accepted": accepted,
-            "duplicates": duplicates,
-            "finding_ids": finding_ids,
-        }
+        return _persist_finding_import(batch.findings, request, principal)
 
     @application.post("/api/v1/findings/import-sarif", status_code=status.HTTP_202_ACCEPTED)
     def import_findings_sarif(
@@ -815,28 +790,7 @@ def create_app(
             batch = FindingImportBatch(findings=parsed)
         except (ValueError, ValidationError) as exc:
             raise HTTPException(status_code=422, detail="SARIF import failed validation") from exc
-        missing_assets = [
-            str(item.asset_id) for item in batch.findings
-            if request.app.state.store.get_asset(item.asset_id) is None
-        ]
-        if missing_assets:
-            raise HTTPException(
-                status_code=422,
-                detail=f"SARIF import references unknown asset IDs: {', '.join(missing_assets)}",
-            )
-        accepted = duplicates = 0
-        finding_ids: list[str] = []
-        for item in batch.findings:
-            finding = item.to_finding()
-            inserted = request.app.state.store.add_finding(finding, principal.subject)
-            accepted += int(inserted)
-            duplicates += int(not inserted)
-            finding_ids.append(str(finding.finding_id))
-        return {
-            "accepted": accepted,
-            "duplicates": duplicates,
-            "finding_ids": finding_ids,
-        }
+        return _persist_finding_import(batch.findings, request, principal)
 
     @application.get("/api/v1/findings")
     def get_findings(
