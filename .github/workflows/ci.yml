@@ -32,9 +32,27 @@ jobs:
           python -m pip install build
           python -m build
           python -m venv .venv-release
-          .venv-release/bin/python -m pip install --no-deps dist/*.whl
+          .venv-release/bin/python -m pip install dist/*.whl
           .venv-release/bin/python -c "import minisoc; assert minisoc.__version__ == '0.5.0.dev0'; print(minisoc.__version__)"
-          MINISOC_API_TOKENS="release-smoke-test-key-000000000000=admin:release-smoke" MINISOC_DB_PATH="/tmp/minisoc-release-smoke.db" .venv-release/bin/python -m minisoc.preflight
+          set -euo pipefail
+          export MINISOC_API_TOKENS="release-smoke-test-key-000000000000=admin:release-smoke"
+          export MINISOC_DB_PATH="${RUNNER_TEMP}/minisoc-release-smoke.db"
+          rm -f "$MINISOC_DB_PATH"
+          .venv-release/bin/python -m minisoc.preflight
+          .venv-release/bin/uvicorn minisoc.api:app --host 127.0.0.1 --port 18765 > "$RUNNER_TEMP/minisoc-api.log" 2>&1 &
+          api_pid=$!
+          cleanup() { kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18765/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:18765/health | python -c "import json,sys; assert json.load(sys.stdin)['authentication_configured'] is True"
+          smoke_token="${MINISOC_API_TOKENS%%=*}"
+          curl --fail --silent http://127.0.0.1:18765/api/v1/me -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert json.load(sys.stdin)['role'] == 'admin'"
+          curl --fail --silent http://127.0.0.1:18765/api/v1/assets -H "X-SOC-Token: $smoke_token" | python -c "import json,sys; assert isinstance(json.load(sys.stdin), list)"
       - name: Lint maintained API, tests, agents and lab harness
         run: ruff check src tests agents tools mini-ai-soc/console.py mini-ai-soc/tests/test_console.py
       - name: Test API and CSV analysis pipelines
