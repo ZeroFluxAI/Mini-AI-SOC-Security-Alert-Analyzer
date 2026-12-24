@@ -94,8 +94,23 @@ def forward_batches(
         )
         response.raise_for_status()
         result = response.json()
+        if not isinstance(result, dict):
+            raise RuntimeError("collector acknowledgement must be a JSON object")
+        accepted = result.get("accepted")
+        duplicates = result.get("duplicates")
+        if (
+            type(accepted) is not int or accepted < 0
+            or type(duplicates) is not int or duplicates < 0
+            or accepted + duplicates != len(batch["observations"])
+        ):
+            raise RuntimeError(
+                "collector acknowledgement counts are invalid or do not match the submitted batch"
+            )
         for key in summary:
-            summary[key] += int(result.get(key, 0))
+            value = result.get(key, 0)
+            if type(value) is not int or value < 0:
+                raise RuntimeError(f"collector acknowledgement field {key} must be a non-negative integer")
+            summary[key] += value
     return summary
 
 
