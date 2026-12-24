@@ -218,7 +218,7 @@ def test_spool_rejects_symlink_path_without_opening_target(tmp_path):
     unrelated.write_bytes(b"")
     link = tmp_path / "spool-link.sqlite3"
     link.symlink_to(unrelated)
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="must not be a symlink"):
         reliable.OTSpool(link)
     assert unrelated.read_bytes() == b""
 
