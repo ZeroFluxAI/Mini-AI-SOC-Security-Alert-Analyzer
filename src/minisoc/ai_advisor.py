@@ -5,7 +5,7 @@ import ipaddress
 import json
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from minisoc.detection import Alert
 from minisoc.models import SecurityEvent
@@ -19,6 +19,13 @@ DEFAULT_TIMEOUT_SECONDS = 20
 
 class AIAdvisoryError(RuntimeError):
     """Raised when an optional local advisory cannot be produced."""
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Do not forward evidence-bearing requests to a redirected endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def validate_ollama_base_url(base_url: str) -> str:
@@ -110,7 +117,9 @@ def request_local_advisory(
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
-    opener = build_opener(ProxyHandler({}))
+    # The endpoint is loopback-validated, but redirects could otherwise send the
+    # evidence-bearing POST to a different host. Never follow any redirect.
+    opener = build_opener(ProxyHandler({}), _RejectRedirects())
     try:
         with opener.open(request, timeout=timeout) as response:
             body = response.read(MAX_RESPONSE_BYTES + 1)
