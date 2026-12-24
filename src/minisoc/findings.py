@@ -1,11 +1,13 @@
 """Asset-linked vulnerability and configuration findings from trusted imported sources."""
 from __future__ import annotations
 
+import csv
+import io
 from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from minisoc.models import Severity
 
@@ -106,6 +108,49 @@ class FindingImportBatch(BaseModel):
         if len(identities) != len(set(identities)):
             raise ValueError("finding import batch contains duplicate identities")
         return self
+
+
+class FindingCsvImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    csv_text: str = Field(min_length=1, max_length=1_000_000)
+
+
+def parse_finding_csv(csv_text: str) -> list[FindingCreate]:
+    """Parse a bounded, header-validated CSV export into normalized finding records."""
+    required = {"asset_id", "category", "source", "title"}
+    allowed = required | {"external_id", "severity", "description", "remediation"}
+    try:
+        reader = csv.reader(io.StringIO(csv_text), strict=True)
+        headers = next(reader)
+    except (StopIteration, csv.Error) as exc:
+        raise ValueError("CSV is empty or malformed") from exc
+    headers = [item.strip() for item in headers]
+    if len(headers) != len(set(headers)):
+        raise ValueError("CSV contains duplicate column names")
+    if not required.issubset(headers) or not set(headers).issubset(allowed):
+        raise ValueError("CSV headers must include asset_id, category, source and title; unknown columns are not allowed")
+    findings: list[FindingCreate] = []
+    try:
+        for row_number, row in enumerate(reader, start=2):
+            if not row or all(not item.strip() for item in row):
+                continue
+            if len(row) != len(headers):
+                raise ValueError(f"CSV row {row_number} has an unexpected number of columns")
+            values = dict(zip(headers, (item.strip() for item in row), strict=True))
+            if not values.get("external_id"):
+                values.pop("external_id", None)
+            try:
+                findings.append(FindingCreate.model_validate(values))
+            except ValidationError as exc:
+                raise ValueError(f"CSV row {row_number} failed validation") from exc
+            if len(findings) > 100:
+                raise ValueError("CSV import is limited to 100 findings per request")
+    except csv.Error as exc:
+        raise ValueError("CSV is malformed") from exc
+    if not findings:
+        raise ValueError("CSV contains no finding rows")
+    return findings
 
 
 class FindingUpdate(BaseModel):
