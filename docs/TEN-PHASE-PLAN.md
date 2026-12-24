@@ -39,11 +39,12 @@
 **Exit evidence:** rule-by-rule positive and negative corpus, explainable evidence links, bounded runtime/memory behavior and documented benchmark results. Target-hardware sustained throughput and retention measurements remain required before capacity claims.
 
 ## Phase 5 — Optional local AI analyst
-**Status:** Initial API/console integration implemented; automated CI passed on Python 3.11–3.13; live local-model acceptance remains pending.
+**Status:** API/console integration and loopback HTTP protocol-stub integration tests implemented; automated CI passed on Python 3.11–3.13; live local-model acceptance remains pending.
 - Optional local Ollama integration for evidence-grounded alert explanation, investigation summaries and analyst query assistance.
 - AI must be disabled by default, loopback-only by default, bounded by time/token/context limits, and clearly labelled advisory.
 - AI must not create/close incidents, change rules, execute commands, perform containment or override deterministic detections.
 - Treat all event/log content as untrusted prompt data; minimize/redact sensitive evidence and provide graceful offline behavior.
+- A local HTTP stub verifies the Ollama request/response protocol and response-size rejection; this does not replace a live Ollama model run.
 
 **Exit evidence:** mocked and local-model integration tests, prompt-injection regression cases, timeout/oversize/offline tests, privacy documentation and UI tests proving analyst approval is required.
 
@@ -57,34 +58,35 @@
 **Exit evidence:** role/permission matrix, lifecycle transition tests, concurrent-update tests, evidence traceability and complete audit records.
 
 ## Phase 7 — Vulnerability and configuration management
-**Status:** Initial imported-finding and remediation-tracking scope implemented; CI passed 207 tests on Python 3.11–3.13. External scanner connectors and continuous configuration-baseline collection remain open.
+**Status:** Imported-finding and remediation-tracking scope now includes bounded SARIF 2.1.0 file import with explicit asset mapping; external scanner API connectors and continuous configuration-baseline collection remain open.
 - Add asset-linked software/configuration findings from safe imported sources and operator-supplied data.
 - Track severity, affected asset, source, observed time, remediation owner, status and verification evidence.
-- Support authenticated imports and bounded CSV/JSON validation; avoid active OT scanning.
+- Support authenticated imports and bounded CSV/JSON/SARIF 2.1.0 validation; avoid active OT scanning.
 - Provide remediation tracking and configuration-drift review without making changes to endpoints.
 
 **Exit evidence:** parser validation, duplicate/replay handling, asset linkage, authorization/audit tests and remediation state tests. No claim of comprehensive vulnerability scanning unless separately implemented and validated.
 
 ## Phase 8 — Industrial dashboard
-**Status:** Initial industrial dashboard improvements implemented; CI passed 209 tests on Python 3.11–3.13. Advanced time windows, staleness alerting and topology visualization remain open.
+**Status:** Industrial dashboard includes display-only stale/never-seen/invalid heartbeat classification with analyst-selected thresholds; durable staleness alerting, advanced time windows and topology visualization remain open.
 - Build a coherent IT/OT overview with asset/zone topology, sensor health, protocol observations, alert trends and incident status.
 - Add useful filters, time windows, evidence drill-down and export with bounded queries.
-- Make stale data and collection gaps visible; do not label periodic refresh as real-time.
+- Make stale data and collection gaps visible; do not label periodic refresh as real-time. The current heartbeat threshold is a visual aid only, not a configured site SLA or incident trigger.
 - Enforce viewer/analyst/admin affordances consistently and test the user workflows.
 
 **Exit evidence:** dashboard integration tests, role-based UI tests, empty/error/stale-data handling and representative IT/OT demo datasets.
 
 ## Phase 9 — Enterprise security and reliability
-**Status:** Initial API hardening and dependency-maintenance controls implemented; latest CI passed 212 tests on Python 3.11–3.13. TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
+**Status:** API hardening, dependency-maintenance controls and an illustrative Nginx TLS reverse-proxy template are implemented; deployed TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
 - Reassess identity, authorization boundaries, secret rotation, session/security controls and audit integrity.
 - Complete proxy/TLS deployment guidance and validation, backup/restore drills, retention policy approval and enforcement.
 - Add operational health/metrics, resource bounds, failure recovery, dependency/security scanning and upgrade/rollback tests.
+- Provide an Nginx reverse-proxy example with TLS 1.2/1.3 and edge request/connection limits; validate actual syntax, certificates, ingress policy and limits on the deployment host.
 - Evaluate PostgreSQL/multi-site needs only with explicit threat model and migration tests; do not imply multi-tenant isolation until implemented.
 
 **Exit evidence:** threat-model review, security regression suite, restore and upgrade drills, approved retention policy, deployment hardening evidence and documented residual risks. Independent penetration testing is a separate assurance activity and must not be claimed unless performed.
 
 ## Phase 10 — Deployment and operations
-**Status:** Initial systemd service/environment templates and deployment/operations runbook added; CI passed 212 tests on Python 3.11–3.13. Clean-host install, upgrade and rollback acceptance remains open.
+**Status:** Least-privilege systemd and environment templates, Nginx proxy example, and deployment/operations runbook are present; CI clean-wheel installation smoke tests pass, while clean-host service, upgrade and rollback acceptance remains open.
 - Provide repeatable single-node installation, offline-capable packaging where feasible, service configuration and least-privilege runbooks.
 - Provide health checks, backup/restore, upgrades/rollback, log rotation and operator troubleshooting.
 - Produce a clean installation smoke test and a reproducible demonstration using synthetic data.
