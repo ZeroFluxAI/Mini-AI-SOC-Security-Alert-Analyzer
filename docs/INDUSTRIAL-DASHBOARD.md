@@ -7,6 +7,7 @@ The API-backed Streamlit console includes a read-only industrial visibility view
 - Collector/sensor registry health metadata: name, site, active/revoked status and last heartbeat timestamp.
 - Passive OT flow counts and protocol distribution chart.
 - Protocol and zone filters for stored flow records.
+- Flow observation windows (1 hour, 24 hours, 7 days or all records returned) with timezone-aware timestamp filtering. The API currently returns only its latest 500 flow records, so this is not a full-history query.
 - Zone-to-zone communication table derived from sensor-reported metadata.
 - PLC, SCADA and engineering-workstation event summaries.
 - Passive endpoint inventory enriched from observations, with classification-unverified and criticality-unassessed warnings.
@@ -25,4 +26,4 @@ This dashboard is passive and read-only for OT observations. It does not scan, c
 
 ## Remaining dashboard work
 
-Advanced time-window controls, saved filters, durable sensor-loss/staleness alert generation, topology visualization, trend retention, accessibility review and a dedicated industrial analyst usability evaluation remain open.
+Saved filters, durable sensor-loss/staleness alert generation, topology visualization, trend retention, accessibility review and a dedicated industrial analyst usability evaluation remain open.
