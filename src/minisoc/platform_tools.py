@@ -113,7 +113,7 @@ def detect_platform(
     marker_root = Path(marker_dir)
     blackarch_marker = any(
         (marker_root / name).is_file()
-        for name in ("blackarch-release", "blackarch-release")
+        for name in ("blackarch-release",)
     )
     blackarch = distro_id == "blackarch" or blackarch_marker
 
@@ -165,7 +165,7 @@ def _package_state(
         query_path = which("dpkg-query")
         if not query_path:
             return None
-        command = [query_path, "-W", "-f=\${db:Status-Abbrev}", package]
+        command = [query_path, "-W", "-f=${db:Status-Abbrev}", package]
     elif platform_info.package_manager == "pacman":
         query_path = platform_info.package_manager_path or which("pacman")
         if not query_path:
