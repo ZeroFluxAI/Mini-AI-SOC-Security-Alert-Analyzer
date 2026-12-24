@@ -108,6 +108,22 @@ class Incident(BaseModel):
     version: int = 1
 
 
+class IncidentNoteCreate(BaseModel):
+    """Append-only analyst note for an incident case."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("body")
+    @classmethod
+    def normalize_body(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("incident note must not be blank")
+        return value
+
+
 class AuditIntegrity(BaseModel):
     valid: bool
     entries: int
