@@ -22,6 +22,7 @@ The command generates synthetic failed-authentication events and a smaller set o
 - Persisted event count.
 - SQLite database/WAL footprint and backup size.
 - Backup duration, integrity result and copied event count.
+- Peak Python-traced memory allocation across synthetic event generation and the benchmark workload. This uses `tracemalloc`; it is not process RSS and excludes native allocations.
 
 The CI matrix runs this benchmark on Python 3.11, 3.12 and 3.13. Results are specific to the ephemeral GitHub-hosted runner and should be used for regression comparison only. Do not treat them as production sizing or service-level objectives.
 
@@ -38,7 +39,7 @@ The benchmark generated 2,100 events (2,000 failures followed by 100 successes).
 | 3.12 | 714.46 | 427,902.94 | 5.5 ms | 1,433,600 bytes | 1,433,600 bytes |
 | 3.13 | 593.02 | 518,709.48 | 8.9 ms | 1,433,600 bytes | 1,433,600 bytes |
 
-These are single-run observations on GitHub-hosted CI runners. The differences across runner/Python environments demonstrate why they are not a capacity guarantee. The event insert metric includes one SQLite connection/transaction per event, matching the current `EventStore.add` API call pattern. Correlation throughput measures the in-memory rule over the generated event list; it excludes ingestion and API overhead.
+These are single-run observations on GitHub-hosted CI runners. The differences across runner/Python environments demonstrate why they are not a capacity guarantee. The new `peak_traced_memory_bytes` field measures Python allocations with `tracemalloc`, including generated event objects; it is not an operating-system RSS measurement and excludes native allocations. The event insert metric includes one SQLite connection/transaction per event, matching the current `EventStore.add` API call pattern. Correlation throughput measures the in-memory rule over the generated event list; it excludes ingestion and API overhead.
 
 ## Retention boundary
 
