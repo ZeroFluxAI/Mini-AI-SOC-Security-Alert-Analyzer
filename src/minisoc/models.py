@@ -85,3 +85,27 @@ class SecurityEvent(BaseModel):
         if len(encoded) > MAX_RAW_EVENT_BYTES:
             raise ValueError(f"raw payload exceeds {MAX_RAW_EVENT_BYTES} bytes")
         return value
+
+
+class SecurityEventSummary(BaseModel):
+    """Viewer-safe event metadata without raw payload, host or message content."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    observed_at: datetime
+    source_type: str
+    event_type: str
+    severity: Severity
+    tags: list[str]
+
+    @classmethod
+    def from_event(cls, event: SecurityEvent) -> "SecurityEventSummary":
+        return cls(
+            event_id=event.event_id,
+            observed_at=event.observed_at,
+            source_type=event.source_type,
+            event_type=event.event_type,
+            severity=event.severity,
+            tags=event.tags,
+        )
