@@ -1,6 +1,7 @@
 # One-shot Windows Security Event Log forwarder.
 # Run with a service account that has permission to read the Security event log.
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "WindowsEventLogNormalizer.psm1") -Force
 
 $apiBase = if ($env:MINISOC_API_URL) { $env:MINISOC_API_URL.TrimEnd("/") } else { "http://127.0.0.1:8765" }
 $apiToken = $env:MINISOC_API_TOKEN
@@ -63,37 +64,9 @@ foreach ($event in $events) {
         $message = "Event message unavailable."
     }
 
-    # Prefer the target account for logon events and the subject account for
-    # audit events. These values are normalized evidence fields, not credentials.
-    $userIdentity = $null
-    try {
-        [xml]$eventXml = $event.ToXml()
-        $eventData = @{}
-        foreach ($entry in @($eventXml.Event.EventData.Data)) {
-            if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace([string]$entry.Name)) {
-                $eventData[[string]$entry.Name] = [string]$entry.InnerText
-            }
-        }
-        $userName = [string]$eventData["TargetUserName"]
-        $userDomain = [string]$eventData["TargetDomainName"]
-        if ([string]::IsNullOrWhiteSpace($userName) -or $userName -in @("-", "ANONYMOUS LOGON", "SYSTEM")) {
-            $userName = [string]$eventData["SubjectUserName"]
-            $userDomain = [string]$eventData["SubjectDomainName"]
-        }
-        if (-not [string]::IsNullOrWhiteSpace($userName) -and $userName -notin @("-", "ANONYMOUS LOGON", "SYSTEM")) {
-            $userIdentity = if ([string]::IsNullOrWhiteSpace($userDomain) -or $userDomain -eq "-") {
-                $userName
-            }
-            else {
-                '{0}\{1}' -f $userDomain, $userName
-            }
-        }
-    }
-    catch {
-        # Some providers do not expose EventData. Leave the identity absent rather
-        # than infer an account from the process owner or untrusted message text.
-        $userIdentity = $null
-    }
+    # Normalize the target/subject account from the event XML. Do not infer an
+    # account from the process owner or untrusted rendered message text.
+    $userIdentity = Get-MiniSocNormalizedWindowsUserIdentity -EventXml $event.ToXml()
 
     $payload = @{
         platform = "windows"
