@@ -66,7 +66,7 @@
 **Exit evidence:** parser validation, duplicate/replay handling, asset linkage, authorization/audit tests and remediation state tests. No claim of comprehensive vulnerability scanning unless separately implemented and validated.
 
 ## Phase 8 — Industrial dashboard
-**Status:** Basic API-backed Streamlit console exists; industrial analyst experience remains incomplete.
+**Status:** Initial industrial dashboard improvements implemented; CI passed 209 tests on Python 3.11–3.13. Advanced time windows, staleness alerting and topology visualization remain open.
 - Build a coherent IT/OT overview with asset/zone topology, sensor health, protocol observations, alert trends and incident status.
 - Add useful filters, time windows, evidence drill-down and export with bounded queries.
 - Make stale data and collection gaps visible; do not label periodic refresh as real-time.
