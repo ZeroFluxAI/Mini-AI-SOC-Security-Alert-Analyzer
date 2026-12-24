@@ -103,7 +103,8 @@ def create_app(
         requests_per_minute=rate_limit_per_minute,
         burst=rate_limit_burst,
     )
-    application.state.store = event_store or EventStore()
+    database_path = os.getenv("MINISOC_DB_PATH", "data/minisoc.db")
+    application.state.store = event_store or EventStore(database_path)
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
     application.state.collectors = CollectorRegistry(application.state.store.path)
 
