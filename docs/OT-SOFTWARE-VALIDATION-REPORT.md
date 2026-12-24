@@ -186,3 +186,19 @@ The full matrix passed again after the latest documentation updates: Ruff passed
 All matrix jobs passed source/wheel build, clean-wheel API startup/health/authenticated-read smoke checks, the controlled Zeek-shaped and Suricata-shaped software-lab harness, and the synthetic detection/storage benchmark. The benchmark now reports peak Python-traced allocations of approximately 3.58 MB in these CI jobs. This is `tracemalloc` output, not process RSS and not target-hardware capacity evidence.
 
 The dashboard regression suite includes representative OT flow/zone data, a stale active collector warning, and bounded flow-window filtering. This is UI/software validation only; it does not establish live sensor-daemon or physical PLC/SCADA coverage.
+
+
+## Latest reviewed branch-head verification — 2026-12-24
+
+**CI:** [GitHub Actions PR run 51598003682 (run 859)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51598003682)  
+**Verified commit:** `fa2b80532f58b6adc1af7406413f9cc84df57ae1`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 222 passed |
+| 3.12 | Passed | 222 passed |
+| 3.13 | Passed | 222 passed |
+
+The full matrix passed the clean-wheel API smoke test, controlled OT software-lab validation and synthetic detection/storage benchmark. On the Python 3.13 job, CI also verified the systemd unit with `systemd-analyze verify`, installed Nginx, passed `nginx -t`, exercised an authenticated HTTPS reverse-proxy request using a temporary certificate and confirmed the 8 MiB proxy request-body limit returned HTTP 413.
+
+These checks run on an ephemeral Ubuntu runner. They do not establish production certificate trust, firewall/allowlist correctness, target-host systemd service start/stop, physical OT sensor operation or target-hardware capacity.
