@@ -7,7 +7,7 @@ semantic versioning; unreleased work is tracked separately from published releas
 
 Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
 
-### Added
+### Added\n- Optional analyst-triggered local Ollama advisory endpoint, disabled by default, loopback-only, evidence-bounded and advisory-only.
 - Local-first FastAPI SOC service with versioned event ingestion and SQLite persistence.
 - IT/OT asset inventory, alert and incident workflows, role-based API-key access,
   collector enrollment/rotation/revocation, and hash-chained audit records.
