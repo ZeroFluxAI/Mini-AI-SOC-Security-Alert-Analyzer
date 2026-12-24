@@ -141,6 +141,11 @@ def request_tiered_advisories(
         )
         if not endpoint or not key or not model or not hosts:
             raise AIAdvisoryError("Industrial remote AI configuration is incomplete")
+        endpoint = validate_remote_ai_url(endpoint, hosts)
+        if not key or len(key) > 4096 or any(ord(char) < 32 for char in key):
+            raise AIAdvisoryError("Industrial remote AI API key is invalid")
+        if not model or len(model) > 120 or any(ord(char) < 32 for char in model):
+            raise AIAdvisoryError("Industrial remote AI model name is invalid")
         remote_config = (endpoint, key, model, hosts)
 
     local = request_local_advisory(
