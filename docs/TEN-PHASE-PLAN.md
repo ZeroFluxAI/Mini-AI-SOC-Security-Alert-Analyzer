@@ -34,7 +34,7 @@
 **Status:** Initial detection/correlation software scope complete; target-hardware validation open.
 - Versioned detection catalogue, evidence requirements, false-positive guidance and ATT&CK mapping where supported.
 - Deterministic bounded correlation, alert timelines and regression coverage across IT/OT event families.
-- Reproducible detection/storage benchmark tooling.
+- Reproducible detection/storage benchmark tooling, including Python-traced peak allocation measurement alongside runtime and storage observations.
 
 **Exit evidence:** rule-by-rule positive and negative corpus, explainable evidence links, bounded runtime/memory behavior and documented benchmark results. Target-hardware sustained throughput and retention measurements remain required before capacity claims.
 
