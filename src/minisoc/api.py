@@ -735,6 +735,15 @@ def create_app(
     ) -> dict[str, object]:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"finding import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
         accepted = duplicates = 0
         finding_ids: list[str] = []
         try:
