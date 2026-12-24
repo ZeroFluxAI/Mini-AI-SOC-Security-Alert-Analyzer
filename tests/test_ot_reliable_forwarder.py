@@ -131,3 +131,35 @@ def test_spool_recovers_after_api_acceptance_with_lost_ack(tmp_path):
         assert visible.status_code == 200
         assert len(visible.json()) == 1
         spool.close()
+
+
+def test_spool_capacity_rejects_whole_enqueue_without_partial_commit(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "bounded.sqlite3", max_pending=2)
+    assert spool.enqueue([observation("flow-1")]) == 1
+    with pytest.raises(ValueError, match="capacity reached"):
+        spool.enqueue([observation("flow-2"), observation("flow-3")])
+    assert spool.count() == 1
+    assert [item["flow_id"] for item in spool.pending()] == ["flow-1"]
+    spool.close()
+
+
+def test_spool_rejects_unbounded_batch_read_limits(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "limits.sqlite3")
+    with pytest.raises(ValueError, match="between 1 and 250"):
+        spool.pending(251)
+    with pytest.raises(ValueError, match="between 1 and 250"):
+        reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 0)
+    spool.close()
+
+
+def test_new_spool_database_uses_owner_only_permissions_on_posix(tmp_path):
+    import os
+    import stat
+
+    if os.name != "posix":
+        pytest.skip("POSIX file mode semantics are not available")
+    path = tmp_path / "private" / "ot.sqlite3"
+    spool = reliable.OTSpool(path)
+    mode = stat.S_IMODE(path.stat().st_mode)
+    assert mode == 0o600
+    spool.close()
