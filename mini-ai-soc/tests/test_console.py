@@ -333,3 +333,68 @@ def test_analyst_console_requests_optional_local_ai_advisory():
     assert not app.exception
     assert any(url.endswith(f"/api/v1/alerts/{alert_id}/ai-advisory") for _, url in calls)
     assert any("Observed evidence: repeated failures" in item.value for item in app.markdown)
+
+
+def test_analyst_console_appends_incident_note_and_loads_case_report():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    incident_id = "33333333-3333-4333-8333-333333333333"
+    calls = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        calls.append((method, url, kwargs.get("json")))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "case-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/incidents?limit=500"):
+            body = [{
+                "incident_id": incident_id, "title": "Test case",
+                "severity": "high", "status": "investigating",
+                "assigned_to": "analyst-1", "version": 2, "updated_at": "2026-12-24T09:00:00Z",
+            }]
+        elif url.endswith(f"/api/v1/incidents/{incident_id}/activity"):
+            body = [{
+                "occurred_at": "2026-12-24T09:00:00Z", "actor": "analyst-1",
+                "action": "incident.created", "details": {"title": "Test case"},
+            }]
+        elif url.endswith(f"/api/v1/incidents/{incident_id}/report"):
+            body = {"incident": {"incident_id": incident_id}, "activity": [], "exported_at": "2026-12-24T09:00:00Z"}
+        elif method == "POST" and url.endswith(f"/api/v1/incidents/{incident_id}/notes"):
+            body = {"action": "incident.note_added", "details": kwargs.get("json", {})}
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        note = next(item for item in app.text_area if item.label == "Add an analyst case note")
+        note.set_value("Confirmed with the system owner.")
+        submit = next(item for item in app.button if item.label == "Append case note")
+        assert submit.disabled is False
+        submit.click().run()
+
+    assert not app.exception
+    assert any(url.endswith(f"/api/v1/incidents/{incident_id}/report") for _, url, _ in calls)
+    assert any(
+        method == "POST" and url.endswith(f"/api/v1/incidents/{incident_id}/notes")
+        and payload == {"body": "Confirmed with the system owner."}
+        for method, url, payload in calls
+    )
