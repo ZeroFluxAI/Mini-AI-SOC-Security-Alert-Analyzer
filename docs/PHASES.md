@@ -74,6 +74,7 @@ Phase 4 implementation is complete for the documented software scope. Deployment
 Initial implementation:
 - [x] Add an 8 MiB ASGI request-body cap that checks declared content length before route parsing and counts streamed/chunked body bytes.
 - [x] Add regression tests for declared oversized bodies, streamed overflow, invalid content-length and non-HTTP ASGI scopes.
+- [x] Reject duplicate Content-Length and conflicting Content-Length/Transfer-Encoding framing headers before route parsing.
 - [ ] Add configurable abuse/rate controls appropriate to the documented single-node deployment; document reverse-proxy enforcement for remote access.
 - [ ] Define operational backup scheduling, restore drills and encrypted backup handling.
 - [ ] Define an evidence-aware event-retention policy, including alert/incident references, holds, auditability and recovery; do not implement deletion before policy approval.
