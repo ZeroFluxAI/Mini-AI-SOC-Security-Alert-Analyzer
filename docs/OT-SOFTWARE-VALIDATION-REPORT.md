@@ -122,3 +122,19 @@ This validates application middleware behavior in CI; it does not replace reques
 The optional in-process token-bucket rate limiter is disabled by default and can be enabled with `MINISOC_RATE_LIMIT_PER_MINUTE` and `MINISOC_RATE_LIMIT_BURST`. Regression tests verify token exhaustion and refill, HTTP 429 with Retry-After, per-peer separation, disregard of untrusted X-Forwarded-For, bounded in-memory client state, non-HTTP ASGI passthrough, environment configuration and the disabled-by-default behavior.
 
 This limiter is a single-process guardrail. It is not distributed across multiple workers and does not replace a trusted reverse proxy or API gateway for remote deployments. The full test matrix also reran the controlled OT software-lab harness: both generated sensor-format workloads reported zero unexplained loss in all three Python environments.
+
+
+## Backup-path and private-artifact verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51510537781 (run 523)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51510537781)  
+**Verified commit:** `750027af279417944cc1036a5ff7c4eb384bbf80`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 177 passed |
+| 3.12 | Passed | 177 passed |
+| 3.13 | Passed | 177 passed |
+
+The API database path can now be selected at startup with `MINISOC_DB_PATH`, enabling an operator to point the service at a separately verified restore target. Backup creation and restore now pre-create SQLite files with owner-only POSIX permissions (0600) where supported; regression tests verify both snapshot and restored file modes. The backup command still validates SQLite integrity and the audit hash chain and refuses to overwrite a non-empty restore destination.
+
+The backup runbook documents operator-managed scheduling, external encryption, off-host storage, restore drills and safe service cutover. Automated scheduling, encryption at the application layer and retention deletion remain unimplemented. Both controlled OT sensor-format workloads continued to report zero unexplained loss in all three CI environments.
