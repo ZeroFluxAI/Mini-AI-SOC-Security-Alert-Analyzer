@@ -1,7 +1,6 @@
 """Evidence export helpers with spreadsheet-safe CSV output."""
 import html
 import json
-import re
 
 
 def sanitize_csv_cell(value):
@@ -33,9 +32,10 @@ _MAX_MARKDOWN_EVIDENCE_ROWS = 1000
 def _safe_markdown_text(value, limit=1000):
     """Escape untrusted log/alert text before embedding it in Markdown."""
     text = "" if value is None else str(value)
-    text = html.escape(text, quote=False)
-    text = re.sub(r"[\\\x60*_{}\\[\\]()#+\\-.!|>]", lambda match: "\\\\" + match.group(0), text)
-    return re.sub(r"[\\r\\n\\t]+", " ", text)[:limit]
+    text = " ".join(html.escape(text, quote=False).split())
+    for character in ("\\\\", "`", "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "-", ".", "!", "|", ">"):
+        text = text.replace(character, "\\\\" + character)
+    return text[:limit]
 
 
 def generate_markdown_incident_summary(alert, supporting_df):
