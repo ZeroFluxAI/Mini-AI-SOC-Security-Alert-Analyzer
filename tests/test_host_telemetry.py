@@ -121,3 +121,28 @@ def test_host_event_id_is_stable_for_replayed_source_records():
     )
     assert first.event_id == replay.event_id
     assert first.event_id != different_record.event_id
+
+
+
+def test_host_adapter_preserves_normalized_authentication_account_identity():
+    payload = HostTelemetryPayload(
+        platform="windows",
+        host="win-workstation-01",
+        event_code="4625",
+        message="An account failed to log on.",
+        user_identity="CONTOSO\\alice",
+    )
+    event = HostTelemetryAdapter(
+        CollectorIdentity(source_id="windows-agent-01")
+    ).normalize(payload)
+    assert event.user_identity == "CONTOSO\\alice"
+
+
+def test_host_adapter_rejects_blank_normalized_account_identity():
+    with pytest.raises(ValueError, match="user_identity"):
+        HostTelemetryPayload(
+            platform="linux",
+            host="linux-01",
+            event_code="auth.failure",
+            user_identity=" ",
+        )
