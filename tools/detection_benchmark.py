@@ -69,14 +69,14 @@ def run_benchmark(event_count: int = 2000) -> dict[str, object]:
         tracemalloc.start()
     try:
         events = build_events(event_count)
-        return _run_storage_benchmark(events, event_count, trace_started)
+        return _run_storage_benchmark(events, trace_started)
     finally:
         if trace_started:
             tracemalloc.stop()
 
 
 def _run_storage_benchmark(
-    events: list[SecurityEvent], event_count: int, measure_memory: bool
+    events: list[SecurityEvent], measure_memory: bool
 ) -> dict[str, object]:
     """Run the storage/detection workload; report Python-traced peak if available."""
     with tempfile.TemporaryDirectory(prefix="minisoc-benchmark-") as directory:
