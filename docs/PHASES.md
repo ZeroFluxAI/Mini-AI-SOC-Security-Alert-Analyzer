@@ -83,7 +83,8 @@ Initial implementation:
 - [ ] Implement managed backup scheduling/alerting and retention enforcement after operational policy approval; the runbook's cron example is operator-configured, not automatically installed.
 - [x] Draft an evidence-aware retention design covering event classes, alert/incident references, legal holds, audit-chain preservation, archives and deletion release gates ([design](EVENT-RETENTION-POLICY-DESIGN.md)).
 - [ ] Obtain owner/legal/OT approval for retention periods and implement/test enforcement only after the policy is approved.
-- [ ] Add a repeatable deployment preflight and service-health checklist.
+- [x] Document a repeatable deployment preflight and service-health checklist ([checklist](DEPLOYMENT-PREFLIGHT.md)).
+- [ ] Add an automated preflight command after the checklist's environment and deployment assumptions are validated.
 - [ ] Validate reverse-proxy TLS, network restrictions, backup recovery and capacity on a dedicated target host.
 
 Phase 5 is in progress. The request-size cap and optional in-process rate limiter are application-level guardrails, not substitutes for proxy-level request limits/rate controls, TLS termination, distributed throttling or host resource controls.
