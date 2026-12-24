@@ -152,8 +152,9 @@ def main() -> int:
     token = os.getenv("MINISOC_API_TOKEN", "")
     if len(token) < 24:
         parser.error("MINISOC_API_TOKEN must contain at least 24 characters")
-    spool = OTSpool(args.spool)
+    spool: OTSpool | None = None
     try:
+        spool = OTSpool(args.spool)
         observations = read_observations(
             args.input, args.format,
             source_zone=args.source_zone, destination_zone=args.destination_zone,
@@ -161,20 +162,28 @@ def main() -> int:
         )
         queued = spool.enqueue(observations)
         summary = flush_spool(spool, endpoint, token, args.batch_size)
+        pending = spool.count()
         print(
             f"OT durable forward complete: {queued} newly queued, "
             f"{summary['accepted']} accepted, {summary['duplicates']} duplicates, "
-            f"{spool.count()} still pending."
+            f"{pending} still pending."
         )
-        return 0 if spool.count() == 0 else 2
-    except (OSError, ValueError, RuntimeError, requests.RequestException) as exc:
+        return 0 if pending == 0 else 2
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, requests.RequestException) as exc:
+        pending: int | str = "unknown"
+        if spool is not None:
+            try:
+                pending = spool.count()
+            except sqlite3.Error:
+                pass
         print(
-            f"OT forwarder interrupted; {spool.count()} record(s) remain durably queued: {exc}",
+            f"OT forwarder interrupted; {pending} record(s) remain durably queued: {exc}",
             file=sys.stderr,
         )
         return 1
     finally:
-        spool.close()
+        if spool is not None:
+            spool.close()
 
 
 if __name__ == "__main__":
