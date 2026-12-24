@@ -207,3 +207,46 @@ def test_spool_primary_key_is_authoritative_when_replaying(tmp_path):
     spool.connection.commit()
     assert spool.pending()[0]["flow_id"] == "canonical-flow-id"
     spool.close()
+
+
+def test_spool_rejects_symlink_path_without_opening_target(tmp_path):
+    import os
+
+    if os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("O_NOFOLLOW is unavailable")
+    unrelated = tmp_path / "unrelated.sqlite3"
+    unrelated.write_bytes(b"")
+    link = tmp_path / "spool-link.sqlite3"
+    link.symlink_to(unrelated)
+    with pytest.raises(OSError):
+        reliable.OTSpool(link)
+    assert unrelated.read_bytes() == b""
+
+
+def test_spool_acknowledge_returns_only_rows_deleted_by_that_call(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "ack-count.sqlite3")
+    spool.enqueue([observation("flow-1"), observation("flow-2")])
+    assert spool.acknowledge(["flow-1"]) == 1
+    assert spool.acknowledge(["flow-1", "flow-2"]) == 1
+    assert spool.acknowledge(["flow-1", "flow-2"]) == 0
+    spool.close()
+
+
+def test_spool_rejects_negative_acknowledgement_counts(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "negative-ack.sqlite3")
+    spool.enqueue([observation("flow-1")])
+
+    class NegativeResponse:
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"accepted": -1, "duplicates": 2}
+
+    with patch.object(reliable.requests, "post", return_value=NegativeResponse()):
+        with pytest.raises(RuntimeError, match="non-negative integers"):
+            reliable.flush_spool(spool, "http://127.0.0.1:8765", "x" * 32, 1)
+    assert spool.count() == 1
+    spool.close()
