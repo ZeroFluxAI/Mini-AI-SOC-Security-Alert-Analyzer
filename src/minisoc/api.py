@@ -1,9 +1,11 @@
 """Authenticated API boundary for the Mini SOC operational workflows."""
 import os
+import sqlite3
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
@@ -46,7 +48,7 @@ from minisoc.sigma import (
     SigmaRuleStateUpdate,
     SigmaMatch,
 )
-from minisoc.store import EventStore
+from minisoc.store import EventStore, StorageBudgetExceeded
 from minisoc.workflows import (
     AlertRecord,
     AlertStatus,
@@ -137,6 +139,29 @@ def create_app(
         max_concurrent=ai_max_concurrent,
         max_concurrent_per_principal=1,
     )
+
+    @application.exception_handler(StorageBudgetExceeded)
+    async def storage_budget_exceeded(_request: Request, _exc: StorageBudgetExceeded):
+        return JSONResponse(
+            status_code=507,
+            content={
+                "detail": "Mini SOC storage capacity limit reached; ingestion is paused."
+            },
+        )
+
+    @application.exception_handler(sqlite3.OperationalError)
+    async def sqlite_operational_error(_request: Request, exc: sqlite3.OperationalError):
+        if "full" in str(exc).casefold() or "disk" in str(exc).casefold():
+            return JSONResponse(
+                status_code=507,
+                content={
+                    "detail": "Mini SOC storage capacity limit reached; ingestion is paused."
+                },
+            )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Mini SOC database operation failed."},
+        )
 
     @application.get("/health")
     def health() -> dict[str, str | bool]:
