@@ -47,23 +47,30 @@ def _require_minisoc_database(database: str | Path) -> None:
 
 def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path:
     source_path = Path(database)
+    if source_path.is_symlink():
+        raise ValueError("Mini SOC backup source must not be a symlink")
     if not source_path.is_file():
         raise FileNotFoundError(f"database file does not exist: {source_path}")
     _require_minisoc_database(source_path)
-    destination_dir = Path(output_dir)
-    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination_dir = Path(output_dir).expanduser()
+    if destination_dir.is_symlink():
+        raise ValueError("backup output directory must not be a symlink")
+    destination_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not destination_dir.is_dir():
+        raise ValueError("backup output path must be a directory")
+    if os.name == "posix":
+        destination_dir.chmod(0o700)
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     destination = destination_dir / f"minisoc-{timestamp}.sqlite3"
 
-    descriptor = os.open(
-        destination, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600
-    )
-    os.close(descriptor)
+    flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(destination, flags, 0o600)
     try:
-        try:
-            destination.chmod(0o600)
-        except OSError:
-            pass
+        if os.name == "posix":
+            os.fchmod(descriptor, 0o600)
+    finally:
+        os.close(descriptor)
+    try:
         source = EventStore(source_path)
         source.backup_to(destination)
         with sqlite3.connect(destination) as connection:
@@ -75,10 +82,8 @@ def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path
         audit = restored.verify_audit_chain()
         if not audit.valid:
             raise RuntimeError("backup audit hash chain verification failed")
-        try:
+        if os.name == "posix":
             destination.chmod(0o600)
-        except OSError:
-            pass
         return destination
     except Exception:
         destination.unlink(missing_ok=True)
