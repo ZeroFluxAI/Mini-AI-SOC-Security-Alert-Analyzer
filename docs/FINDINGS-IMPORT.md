@@ -25,6 +25,14 @@ The JSON body contains a `findings` array with at most 100 records. CSV exports 
 
 CSV requires `asset_id,category,source,title`. Optional columns are `external_id,severity,description,remediation`. Unknown or duplicate headers, malformed rows, duplicate identities, invalid records and unknown asset IDs are rejected. CSV payload text is limited to 1 MB and imports are limited to 100 findings per request.
 
+SARIF 2.1.0 scanner reports can also be imported through:
+
+`POST /api/v1/findings/import-sarif`
+
+The request contains `sarif_json` (at most 1 MB) and an explicit `asset_mapping` object mapping each SARIF artifact URI to an existing Mini SOC asset UUID. Only mapped artifact locations are accepted; the importer never guesses an asset from a hostname or path. Up to 10 SARIF runs and 100 mapped findings are accepted. Severity uses the SARIF `security-severity` score when present, otherwise the SARIF result level. The scanner/tool name and rule ID are retained as source identity. Re-imports are idempotent.
+
+This is a bounded file-import adapter, not a live scanner integration or scanner API connector. The external assessment must be run and approved separately; Mini SOC does not launch scans.
+
 All asset references are validated before a batch is written. Finding identity is deterministic from asset, category, source and external ID (or title when no external ID is supplied), so repeated imports are deduplicated.
 
 ## Query and remediation tracking
@@ -38,5 +46,5 @@ All asset references are validated before a batch is written. Finding identity i
 
 - No active vulnerability scanning, network probing, endpoint execution or configuration changes are performed.
 - Findings are only as trustworthy as the approved source and asset mapping supplied by the analyst.
-- This is not a vulnerability scanner or a complete configuration-compliance engine. Automated source connectors, software inventory, continuous baseline collection, exception expiry and risk scoring remain future work.
+- This is not a vulnerability scanner or a complete configuration-compliance engine. Live scanner API connectors, software inventory, continuous baseline collection, exception expiry and risk scoring remain future work.
 - Validate imported results and remediation instructions against authoritative vendor/security advisories and the asset owner's approved change process.
