@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 import pandas as pd
@@ -13,6 +13,40 @@ import streamlit as st
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 REQUEST_TIMEOUT = (3, 12)
+
+
+def filter_ot_flows_by_window(
+    records: list[dict], window: str, *, now: datetime | None = None
+) -> list[dict]:
+    """Filter the API's bounded OT flow page by observation time."""
+    durations = {
+        "1h": timedelta(hours=1),
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+    }
+    if window == "all":
+        return list(records)
+    if window not in durations:
+        raise ValueError("window must be one of: 1h, 24h, 7d, all")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    cutoff = current.astimezone(timezone.utc) - durations[window]
+    filtered = []
+    for item in records:
+        flow = item.get("flow", {}) if isinstance(item, dict) else {}
+        observed = flow.get("observed_at") if isinstance(flow, dict) else None
+        try:
+            parsed = observed if isinstance(observed, datetime) else datetime.fromisoformat(
+                str(observed).replace("Z", "+00:00")
+            )
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                continue
+            if parsed.astimezone(timezone.utc) >= cutoff:
+                filtered.append(item)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return filtered
 
 
 def collector_health_rows(records: list[dict], *, stale_after_seconds: int = 300,
@@ -718,8 +752,23 @@ def main() -> None:
             "inspect control payloads or issue commands to industrial equipment."
         )
         ot_assets = [item for item in assets if item.get("environment") == "ot"]
+        time_window = st.selectbox(
+            "OT flow observation window",
+            ["1h", "24h", "7d", "all"],
+            index=1,
+            format_func=lambda value: {
+                "1h": "Last hour", "24h": "Last 24 hours",
+                "7d": "Last 7 days", "all": "All returned records",
+            }[value],
+            key="ot_flow_time_window",
+        )
+        window_flows = filter_ot_flows_by_window(ot_flows, time_window)
+        st.caption(
+            f"Time filter applies to the latest {len(ot_flows)} flow records returned by the API; "
+            "it is not a full-database historical query."
+        )
         protocol_counts = {}
-        for item in ot_flows:
+        for item in window_flows:
             protocol = item.get("protocol", "unknown")
             protocol_counts[protocol] = protocol_counts.get(protocol, 0) + 1
         left, middle, right = st.columns(3)
@@ -768,7 +817,7 @@ def main() -> None:
             )
             zone_values = sorted({
                 zone
-                for item in ot_flows
+                for item in window_flows
                 for zone in (item["flow"].get("source_zone"), item["flow"].get("destination_zone"))
                 if zone
             })
@@ -804,10 +853,10 @@ def main() -> None:
         else:
             st.info("No PLC, SCADA or engineering-workstation log events have been ingested.")
 
-        if ot_flows:
+        if window_flows:
             st.markdown("**Recent passive OT flow evidence**")
             visible_flows = [
-                item for item in ot_flows
+                item for item in window_flows
                 if (protocol_filter == "all" or item["protocol"] == protocol_filter)
                 and (
                     zone_filter == "all"
@@ -817,7 +866,7 @@ def main() -> None:
                     }
                 )
             ]
-            st.caption(f"Showing {len(visible_flows)} of {len(ot_flows)} stored flow records.")
+            st.caption(f"Showing {len(visible_flows)} of {len(window_flows)} records in this time window.")
             st.dataframe(pd.DataFrame([
                 {
                     "observed_at": item["flow"]["observed_at"],
@@ -835,7 +884,7 @@ def main() -> None:
                 for item in visible_flows
             ]), hide_index=True)
         else:
-            st.info("No passive OT flow metadata has been ingested.")
+            st.info("No passive OT flow metadata was returned in the selected time window.")
         if ot_assets:
             st.markdown("**OT inventory enriched from passive observations**")
             st.dataframe(pd.DataFrame(ot_assets), hide_index=True)
