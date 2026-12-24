@@ -80,7 +80,7 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 
 ### Kali tool orchestration (new feature branch)
 - A PowerShell module can open a Kali session over SSH or WSL, list available tools and run named defensive profiles.
-- Initial profiles cover read-only host posture (Lynis, ss, journalctl), Trivy filesystem scanning, and offline PCAP analysis (Zeek, Suricata, TShark).
+- Initial profiles cover read-only host posture (Lynis, ss, journalctl), endpoint inventory (osquery), ClamAV detection-only malware scanning, Trivy filesystem scanning, and offline PCAP analysis (Zeek, Suricata, TShark).
 - Tool execution uses fixed argument templates, no shell invocation, evidence-root path checks, timeouts and bounded output artifacts. Tools are not silently installed.
 - Small deployments remain deterministic and AI-free; larger local deployments can use loopback-only Ollama; industrial deployments can opt into local-plus-remote AI using an HTTPS allowlisted OpenAI-compatible endpoint and explicit evidence-transfer consent.
 - The AI reviews bounded tool-output excerpts and remains advisory; autonomous browsing, model-generated shell commands and remediation are intentionally not enabled.
