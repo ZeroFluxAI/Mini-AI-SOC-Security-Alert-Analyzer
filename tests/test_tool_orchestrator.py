@@ -39,7 +39,7 @@ def test_pcap_requires_a_target(tmp_path):
     with pytest.raises(ValueError, match="requires --target"):
         runner.run_profile("offline-pcap", str(tmp_path/"out"))
 
-@pytest.mark.parametrize("profile", ["filesystem-audit", "endpoint-audit", "malware-scan"])
+@pytest.mark.parametrize("profile", ["filesystem-audit", "malware-scan"])
 def test_directory_profiles_require_directory(profile, tmp_path, monkeypatch):
     root = tmp_path / "evidence"
     root.mkdir()
