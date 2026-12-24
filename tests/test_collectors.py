@@ -130,3 +130,39 @@ def test_collector_health_endpoint_exposes_status_without_credentials():
         assert updated.json()[0]["has_heartbeat"] is True
         assert updated.json()[0]["last_seen_at"] is not None
     store.close()
+
+
+def test_syslog_normalizes_failed_and_successful_account_identities():
+    adapter = SyslogAdapter(CollectorIdentity(source_id="gateway-identity"))
+
+    failed = adapter.parse(
+        "<34>1 2026-12-22T08:30:00Z linux-01 sshd 123 ID47 - "
+        "Failed password for invalid user alice from 192.0.2.10 port 22"
+    )
+    assert failed.event_type == "authentication.failed"
+    assert failed.user_identity == "alice"
+
+    succeeded = adapter.parse(
+        "<34>1 2026-12-22T08:31:00Z linux-01 sshd 124 ID48 - "
+        "Accepted publickey for bob from 192.0.2.11 port 22"
+    )
+    assert succeeded.event_type == "authentication.succeeded"
+    assert succeeded.user_identity == "bob"
+
+
+def test_syslog_normalizes_pam_account_and_does_not_infer_unknown_identity():
+    adapter = SyslogAdapter(CollectorIdentity(source_id="gateway-pam"))
+
+    pam = adapter.parse(
+        "<34>1 2026-12-22T08:30:00Z linux-02 sshd 12 ID49 - "
+        "pam_unix(sshd:auth): authentication failure; user=carol"
+    )
+    assert pam.event_type == "authentication.failed"
+    assert pam.user_identity == "carol"
+
+    unknown = adapter.parse(
+        "<34>1 2026-12-22T08:31:00Z linux-02 sshd 13 ID50 - "
+        "authentication failure; invalid credentials"
+    )
+    assert unknown.event_type == "authentication.failed"
+    assert unknown.user_identity is None
