@@ -34,7 +34,7 @@ def _safe_markdown_text(value, limit=1000):
     text = "" if value is None else str(value)
     text = " ".join(html.escape(text, quote=False).split())
     escape = chr(92)
-    for character in (escape, "`", "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "-", ".", "!", "|", ">"):
+    for character in (escape, "`", "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", ".", "!", "|", ">"):
         text = text.replace(character, escape + character)
     return text[:limit]
 
