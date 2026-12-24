@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tools.ot_native_sensor_replay import (
-    _parse_flow_log,
-    run_replay,
-    validate_pcap,
-)
+SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "ot_native_sensor_replay.py"
+SPEC = importlib.util.spec_from_file_location("ot_native_sensor_replay", SCRIPT)
+replay = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(replay)
+_parse_flow_log = replay._parse_flow_log
+run_replay = replay.run_replay
+validate_pcap = replay.validate_pcap
 
 
 ZEEK_FLOW = {
