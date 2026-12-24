@@ -415,9 +415,10 @@ class EventStore:
 
             if existing is not None:
                 current = Alert.model_validate(json.loads(existing["payload"]))
+                # Keep UUID instances typed; model_copy(update=...) intentionally
+                # skips validation and must not be given stringified UUID values.
                 merged_ids = list(dict.fromkeys(
-                    [str(item) for item in current.event_ids]
-                    + [str(item) for item in alert.event_ids]
+                    current.event_ids + alert.event_ids
                 ))
                 if len(merged_ids) == len(current.event_ids):
                     return False
