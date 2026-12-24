@@ -76,8 +76,12 @@ def test_rate_limit_is_per_peer_and_does_not_trust_forwarded_for():
 
 
 def test_rate_limiter_bounds_client_state_and_skips_non_http():
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
     middleware = RequestRateLimitMiddleware(
-        lambda scope, receive, send: None,
+        app,
         requests_per_minute=60,
         burst=1,
         max_clients=2,
@@ -89,10 +93,10 @@ def test_rate_limiter_bounds_client_state_and_skips_non_http():
 
     called = []
 
-    async def app(scope, receive, send):
+    async def lifespan_app(scope, receive, send):
         called.append(scope["type"])
 
-    middleware.app = app
+    middleware.app = lifespan_app
     asyncio.run(middleware({"type": "lifespan"}, lambda: None, lambda _: None))
     assert called == ["lifespan"]
 
