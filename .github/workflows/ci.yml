@@ -87,7 +87,7 @@ jobs:
             sudo nginx -s stop
           fi
       - name: Lint maintained API, tests, agents and lab harness
-        run: ruff check src tests agents tools mini-ai-soc/console.py mini-ai-soc/tests/test_console.py
+        run: ruff check src tests agents tools mini-ai-soc/app.py mini-ai-soc/src mini-ai-soc/console.py mini-ai-soc/tests
       - name: Test API and CSV analysis pipelines
         run: pytest
       - name: Run controlled OT software-lab validation
