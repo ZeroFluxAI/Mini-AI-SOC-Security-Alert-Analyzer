@@ -19,3 +19,15 @@ def test_environment_template_contains_placeholder_not_a_working_secret():
     assert "REPLACE_WITH_A_UNIQUE_RANDOM_TOKEN" in env
     assert "MINISOC_AI_ENABLED=0" in env
     assert "MINISOC_DB_PATH=/var/lib/minisoc/minisoc.db" in env
+
+
+def test_nginx_proxy_example_requires_tls_and_applies_edge_limits():
+    config = (ROOT / "deploy" / "nginx-minisoc.conf.example").read_text(encoding="utf-8")
+    assert "listen 443 ssl" in config
+    assert "ssl_protocols TLSv1.2 TLSv1.3" in config
+    assert "client_max_body_size 8m" in config
+    assert "limit_req zone=minisoc_api" in config
+    assert "limit_conn minisoc_conn" in config
+    assert "proxy_pass http://127.0.0.1:8765" in config
+    assert "proxy_set_header X-Forwarded-For $remote_addr" in config
+    assert "proxy_set_header X-Forwarded-For $http_x_forwarded_for" not in config
