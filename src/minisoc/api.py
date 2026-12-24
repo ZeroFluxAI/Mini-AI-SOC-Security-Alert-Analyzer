@@ -18,8 +18,7 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
-from minisoc.findings import FindingImportBatch, FindingStatus, FindingUpdate
-from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
+from minisoc.findings import (\n    FindingCsvImport, FindingImportBatch, FindingStatus, FindingUpdate, parse_finding_csv,\n)\nfrom minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
@@ -755,6 +754,41 @@ def create_app(
                 finding_ids.append(str(finding.finding_id))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.post("/api/v1/findings/import-csv", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings_csv(
+        payload: FindingCsvImport,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        try:
+            batch = FindingImportBatch(findings=parse_finding_csv(payload.csv_text))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        missing_assets = [
+            str(item.asset_id) for item in batch.findings
+            if request.app.state.store.get_asset(item.asset_id) is None
+        ]
+        if missing_assets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"CSV import references unknown asset IDs: {', '.join(missing_assets)}",
+            )
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        for item in batch.findings:
+            finding = item.to_finding()
+            inserted = request.app.state.store.add_finding(finding, principal.subject)
+            accepted += int(inserted)
+            duplicates += int(not inserted)
+            finding_ids.append(str(finding.finding_id))
         return {
             "accepted": accepted,
             "duplicates": duplicates,
