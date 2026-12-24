@@ -13,7 +13,8 @@ MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 DEFAULT_TIMEOUT = 180
 MAX_TIMEOUT = 900
 EVIDENCE_ROOT = Path(os.environ.get("MINISOC_EVIDENCE_ROOT", "~/minisoc-evidence")).expanduser().resolve()
-DIRECTORY_PROFILES = {"filesystem-audit", "endpoint-audit", "malware-scan"}
+DIRECTORY_PROFILES = {"filesystem-audit", "malware-scan"}
+TARGET_REQUIRED_PROFILES = {"filesystem-audit", "malware-scan", "offline-pcap"}
 PROFILES: dict[str, list[dict[str, Any]]] = {
     "host-audit": [
         {"name": "lynis", "binary": "lynis", "args": ["audit", "system", "--quick", "--no-colors"], "timeout": 600},
@@ -126,10 +127,10 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         raise ValueError("AI tier must be small, local, or industrial")
     if not 1 <= timeout <= MAX_TIMEOUT:
         raise ValueError(f"timeout must be between 1 and {MAX_TIMEOUT} seconds")
-    if profile == "host-audit" and target:
-        raise ValueError("host-audit does not accept a target path")
-    if profile != "host-audit" and not target:
+    if profile in TARGET_REQUIRED_PROFILES and not target:
         raise ValueError(f"{profile} requires --target inside the evidence root")
+    if profile not in TARGET_REQUIRED_PROFILES and target:
+        raise ValueError(f"{profile} does not accept a target path")
     target_path = _safe_child_path(target, profile in DIRECTORY_PROFILES) if target else None
     destination = Path(output_dir).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
