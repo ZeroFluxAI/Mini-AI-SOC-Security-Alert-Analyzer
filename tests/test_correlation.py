@@ -6,12 +6,13 @@ from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.models import SecurityEvent
 
 
-def event(kind, second, host="workstation-1", source_type="syslog"):
+def event(kind, second, host="workstation-1", source_type="syslog", user_identity="alice"):
     return SecurityEvent(
         source="collector-1",
         source_type=source_type,
         event_type=kind,
         host=host,
+        user_identity=user_identity,
         observed_at=datetime(2026, 12, 22, tzinfo=UTC) + timedelta(seconds=second),
     )
 
@@ -58,3 +59,23 @@ def test_correlation_rejects_invalid_configuration():
         FailedThenSuccessfulAuthenticationRule(threshold=1)
     with pytest.raises(ValueError):
         FailedThenSuccessfulAuthenticationRule(window_seconds=0)
+
+
+def test_correlation_does_not_mix_different_accounts_on_shared_host():
+    events = [
+        event("authentication.failed", 0, user_identity="alice"),
+        event("authentication.failed", 10, user_identity="alice"),
+        event("authentication.failed", 20, user_identity="alice"),
+        event("authentication.succeeded", 30, user_identity="bob"),
+    ]
+    assert FailedThenSuccessfulAuthenticationRule().evaluate(events) == []
+
+
+def test_correlation_requires_normalized_account_identity():
+    events = [
+        event("authentication.failed", 0, user_identity=None),
+        event("authentication.failed", 10, user_identity=None),
+        event("authentication.failed", 20, user_identity=None),
+        event("authentication.succeeded", 30, user_identity=None),
+    ]
+    assert FailedThenSuccessfulAuthenticationRule().evaluate(events) == []
