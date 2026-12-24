@@ -11,6 +11,11 @@ SPEC = importlib.util.spec_from_file_location("linux_journald_forwarder", AGENT_
 forwarder = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(forwarder)
 
+OT_AGENT_PATH = Path(__file__).resolve().parents[1] / "agents" / "ot_sensor_forwarder.py"
+OT_SPEC = importlib.util.spec_from_file_location("ot_sensor_forwarder", OT_AGENT_PATH)
+ot_forwarder = importlib.util.module_from_spec(OT_SPEC)
+OT_SPEC.loader.exec_module(ot_forwarder)
+
 
 def test_journald_record_normalizes_auth_failure_and_stable_cursor_id():
     record = {
@@ -80,7 +85,7 @@ def test_suricata_forwarder_skips_non_flow_eve_events(tmp_path):
         encoding="utf-8",
     )
 
-    observations = forwarder.read_observations(source, "suricata")
+    observations = ot_forwarder.read_observations(source, "suricata")
 
     assert len(observations) == 1
     assert observations[0]["destination_port"] == 502
