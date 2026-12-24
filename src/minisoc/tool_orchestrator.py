@@ -1,6 +1,6 @@
 """Safe, allowlisted local security-tool orchestration for Mini SOC."""
 from __future__ import annotations
-import argparse, json, os, shutil, subprocess, sys
+import argparse, json, os, shutil, subprocess, sys, tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -35,9 +35,12 @@ def _safe_child_path(raw: str, must_exist: bool) -> Path:
         raise ValueError("input must be a regular file")
     return candidate
 
-def _bounded(value: str) -> str:
-    encoded = value.encode("utf-8", errors="replace")
-    return value if len(encoded) <= MAX_OUTPUT_BYTES else encoded[:MAX_OUTPUT_BYTES].decode("utf-8", errors="ignore") + "\n[output truncated]"
+def _read_bounded(stream: Any) -> str:
+    stream.seek(0)
+    data = stream.read(MAX_OUTPUT_BYTES + 1)
+    truncated = len(data) > MAX_OUTPUT_BYTES
+    text = data[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
+    return text + ("\n[output truncated]" if truncated else "")
 
 def render_report(report: dict[str, Any]) -> str:
     lines = [
@@ -80,13 +83,14 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         else:
             command = [binary, *spec["args"]]
             if target_path: command.append(str(target_path))
-            try:
-                done = subprocess.run(command, shell=False, capture_output=True, text=True, errors="replace", timeout=min(timeout, spec.get("timeout", timeout)), check=False, env={**os.environ, "NO_COLOR": "1"})
-                result = {"tool": spec["name"], "status": "completed" if done.returncode == 0 else "tool_error", "exit_code": done.returncode, "stdout": _bounded(done.stdout), "stderr": _bounded(done.stderr)}
-            except subprocess.TimeoutExpired as exc:
-                stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-                stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-                result = {"tool": spec["name"], "status": "timeout", "exit_code": None, "stdout": _bounded(stdout), "stderr": _bounded(stderr)}
+            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+                try:
+                    done = subprocess.run(command, shell=False, stdout=stdout_file, stderr=stderr_file, timeout=min(timeout, spec.get("timeout", timeout)), check=False, env={**os.environ, "NO_COLOR": "1"}, cwd=destination)
+                    status = "completed" if done.returncode == 0 else "tool_error"
+                    exit_code = done.returncode
+                except subprocess.TimeoutExpired:
+                    status, exit_code = "timeout", None
+                result = {"tool": spec["name"], "status": status, "exit_code": exit_code, "stdout": _read_bounded(stdout_file), "stderr": _read_bounded(stderr_file)}
         results.append(result)
         (destination / f"{spec['name']}.stdout.txt").write_text(result["stdout"], encoding="utf-8")
         (destination / f"{spec['name']}.stderr.txt").write_text(result["stderr"], encoding="utf-8")
