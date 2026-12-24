@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from minisoc.api import create_app
+from minisoc.findings import parse_finding_csv
 from minisoc.store import EventStore
 
 
@@ -143,4 +144,59 @@ def test_findings_import_rejects_duplicate_batch_identity():
             json={"findings": [item, item]},
         )
         assert response.status_code == 422
+    store.close()
+
+
+
+def test_finding_csv_parser_validates_headers_rows_and_limits():
+    asset_id = "77777777-7777-4777-8777-777777777777"
+    csv_text = (
+        "asset_id,category,source,external_id,title,severity,description,remediation\\n"
+        f'{asset_id},vulnerability,scanner,CVE-2026-54321,"Example CVE",high,Imported,Review patch\\n'
+    )
+    parsed = parse_finding_csv(csv_text)
+    assert len(parsed) == 1
+    assert parsed[0].external_id == "CVE-2026-54321"
+    assert parsed[0].severity.value == "high"
+
+    import pytest
+
+    with pytest.raises(ValueError, match="headers"):
+        parse_finding_csv("asset_id,category,source,title,unexpected\\n")
+    with pytest.raises(ValueError, match="duplicate"):
+        parse_finding_csv("asset_id,asset_id,category,source,title\\n")
+
+
+def test_findings_csv_import_api_is_authenticated_and_asset_linked():
+    store = EventStore(":memory:")
+    with TestClient(create_app(store, TOKENS)) as client:
+        asset_id = create_asset(client)
+        csv_text = (
+            "asset_id,category,source,external_id,title,severity\\n"
+            f'{asset_id},configuration,baseline,CFG-001,"Weak SSH setting",medium\\n'
+        )
+        denied = client.post(
+            "/api/v1/findings/import-csv",
+            headers={"X-SOC-Token": VIEWER},
+            json={"csv_text": csv_text},
+        )
+        assert denied.status_code == 403
+
+        imported = client.post(
+            "/api/v1/findings/import-csv",
+            headers={"X-SOC-Token": ANALYST},
+            json={"csv_text": csv_text},
+        )
+        assert imported.status_code == 202
+        assert imported.json()["accepted"] == 1
+        assert imported.json()["duplicates"] == 0
+
+        repeated = client.post(
+            "/api/v1/findings/import-csv",
+            headers={"X-SOC-Token": ANALYST},
+            json={"csv_text": csv_text},
+        )
+        assert repeated.status_code == 202
+        assert repeated.json()["accepted"] == 0
+        assert repeated.json()["duplicates"] == 1
     store.close()
