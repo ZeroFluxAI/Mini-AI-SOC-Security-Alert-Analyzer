@@ -138,7 +138,10 @@ def request_remote_advisory(
     if not host:
         raise ValueError("remote AI hostname is missing")
     port = parsed_endpoint.port or 443
-    addresses = _resolve_public_addresses(host, port)
+    try:
+        addresses = _resolve_public_addresses(host, port)
+    except OSError as exc:
+        raise AIAdvisoryError("Remote AI hostname could not be resolved") from exc
     authority_host = f"[{host}]" if ":" in host else host
     host_header = authority_host if port == 443 else f"{authority_host}:{port}"
 
