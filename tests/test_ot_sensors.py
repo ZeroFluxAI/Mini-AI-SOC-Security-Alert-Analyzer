@@ -118,7 +118,7 @@ def test_one_shot_forwarder_rejects_mismatched_collector_acknowledgement():
         "flow_id": "flow-1",
         "observed_at": "2026-12-24T00:00:00+00:00",
     }
-    with patch.object(module.requests, "post", return_value=Response()):
+    with patch.object(module.requests.Session, "post", return_value=Response()):
         with pytest.raises(RuntimeError, match="do not match"):
             module.forward_batches(
                 [batch, {**batch, "flow_id": "flow-2"}],
@@ -150,7 +150,7 @@ def test_one_shot_forwarder_rejects_negative_collector_acknowledgement():
             return {"accepted": -1, "duplicates": 2}
 
     batch = {"flow_id": "flow-1"}
-    with patch.object(module.requests, "post", return_value=Response()):
+    with patch.object(module.requests.Session, "post", return_value=Response()):
         with pytest.raises(RuntimeError, match="invalid"):
             module.forward_batches(
                 [batch], "http://127.0.0.1:8765", "x" * 32, batch_size=1,
