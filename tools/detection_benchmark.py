@@ -64,11 +64,11 @@ def run_benchmark(event_count: int = 2000) -> dict[str, object]:
     if not 10 <= event_count <= 20_000:
         raise ValueError("event_count must be between 10 and 20000")
 
-    events = build_events(event_count)
     trace_started = not tracemalloc.is_tracing()
     if trace_started:
         tracemalloc.start()
     try:
+        events = build_events(event_count)
         return _run_storage_benchmark(events, event_count, trace_started)
     finally:
         if trace_started:
