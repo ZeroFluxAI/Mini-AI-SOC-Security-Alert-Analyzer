@@ -213,7 +213,17 @@ def main() -> None:
                 stream=True,
             ) as health:
                 health.raise_for_status()
-                health_data = health.json()
+                content_length = health.headers.get("Content-Length")
+                if content_length and int(content_length) > MAX_RESPONSE_BYTES:
+                    raise ValueError("API health response exceeds the 8 MiB console limit.")
+                health_chunks = []
+                health_total = 0
+                for chunk in health.iter_content(chunk_size=4096):
+                    health_total += len(chunk)
+                    if health_total > MAX_RESPONSE_BYTES:
+                        raise ValueError("API health response exceeds the 8 MiB console limit.")
+                    health_chunks.append(chunk)
+                health_data = json.loads(b"".join(health_chunks))
         if not health_data.get("authentication_configured"):
             st.error("The API has no configured keys. Set MINISOC_API_TOKENS and restart it.")
             return
