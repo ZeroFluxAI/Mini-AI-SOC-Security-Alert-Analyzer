@@ -67,7 +67,7 @@ def validate_advisory_output(raw_output: str, events: list[SecurityEvent]) -> Ad
         *(result.data_gaps),
     ])
     if _ATTACK_ID.search(searchable_text):
-        raise AIAdvisoryError(
+        raise AdvisoryValidationError(
             "AI-generated ATT&CK identifiers are not accepted; use deterministic catalogue mappings"
         )
 
@@ -75,13 +75,13 @@ def validate_advisory_output(raw_output: str, events: list[SecurityEvent]) -> Ad
     for claim in result.claims:
         unknown = set(claim.evidence_event_ids) - evidence.keys()
         if unknown:
-            raise AIAdvisoryError("AI claim references an event outside the supplied evidence")
+            raise AdvisoryValidationError("AI claim references an event outside the supplied evidence")
 
     for indicator in result.indicators:
         event = evidence.get(indicator.evidence_event_id)
         if event is None:
-            raise AIAdvisoryError("AI indicator references an event outside the supplied evidence")
+            raise AdvisoryValidationError("AI indicator references an event outside the supplied evidence")
         observed = " ".join((event.message, event.host or "")).casefold()
         if indicator.value.casefold() not in observed:
-            raise AIAdvisoryError("AI indicator value does not occur in its cited event")
+            raise AdvisoryValidationError("AI indicator value does not occur in its cited event")
     return result
