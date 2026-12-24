@@ -260,3 +260,82 @@ def test_ot_flow_backup_restore_preserves_flows_and_audit_integrity(tmp_path):
     assert restored.list_ot_flows()[0].flow.flow_id == observation.flow_id
     assert restored.verify_audit_chain().valid is True
     assert restored.verify_audit_chain().entries >= 1
+
+
+
+def test_passive_asset_ip_lookup_uses_index_and_updates_with_asset_changes():
+    from minisoc.assets import Asset, AssetUpdate
+
+    store = EventStore(":memory:")
+    asset = Asset(
+        name="OT controller",
+        asset_type="plc",
+        environment="ot",
+        criticality="high",
+        ip_addresses=["10.99.0.10"],
+    )
+    assert store.add_asset(asset) is True
+    plan = store._keeper.execute(
+        """EXPLAIN QUERY PLAN
+           SELECT assets.payload FROM asset_ip_addresses
+           JOIN assets ON assets.asset_id = asset_ip_addresses.asset_id
+           WHERE asset_ip_addresses.ip_address = ?
+           ORDER BY assets.asset_id LIMIT 1""",
+        ("10.99.0.10",),
+    ).fetchall()
+    assert any("idx_asset_ip_addresses" in row[3] for row in plan)
+
+    updated = store.update_asset(
+        asset.asset_id,
+        AssetUpdate(ip_addresses=["10.99.0.11"], expected_version=1),
+        "admin",
+    )
+    assert updated is not None
+    assert store._keeper.execute(
+        "SELECT 1 FROM asset_ip_addresses WHERE ip_address=?",
+        ("10.99.0.10",),
+    ).fetchone() is None
+    assert store._keeper.execute(
+        "SELECT 1 FROM asset_ip_addresses WHERE ip_address=? AND asset_id=?",
+        ("10.99.0.11", str(asset.asset_id)),
+    ).fetchone() is not None
+
+    enriched, created = store.upsert_passive_ot_asset(
+        "10.99.0.11", OTProtocol.MODBUS_TCP, "cell-1", "OT-CELL-1", "sensor-01"
+    )
+    assert created is False
+    assert enriched.asset_id == asset.asset_id
+
+
+def test_existing_asset_ip_index_is_backfilled_once_during_schema_migration(tmp_path):
+    from minisoc.assets import Asset
+    import sqlite3
+
+    database = tmp_path / "ip-index-migration.db"
+    original = EventStore(database)
+    asset = Asset(
+        name="Legacy endpoint",
+        asset_type="server",
+        environment="it",
+        criticality="medium",
+        ip_addresses=["192.0.2.44"],
+    )
+    original.add_asset(asset)
+    original.close()
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE asset_ip_addresses")
+        connection.execute("DROP TABLE schema_metadata")
+
+    migrated = EventStore(database)
+    row = migrated._connect().execute(
+        "SELECT asset_id FROM asset_ip_addresses WHERE ip_address=?",
+        ("192.0.2.44",),
+    ).fetchone()
+    assert row is not None
+    assert row["asset_id"] == str(asset.asset_id)
+    enriched, created = migrated.upsert_passive_ot_asset(
+        "192.0.2.44", OTProtocol.MODBUS_TCP, "legacy-cell", "OT-CELL-2", "sensor-02"
+    )
+    assert created is False
+    assert enriched.asset_id == asset.asset_id
