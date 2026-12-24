@@ -125,34 +125,38 @@ def flush_spool(
     url = validate_endpoint(endpoint) + "/api/v1/ot/flows"
     headers = {"X-SOC-Token": token, "Accept": "application/json"}
     summary = {"accepted": 0, "duplicates": 0, "batches": 0}
-    while True:
-        batch = spool.pending(batch_size)
-        if not batch:
-            break
-        response = requests.post(
-            url, json={"observations": batch}, headers=headers,
-            timeout=(3, 20), allow_redirects=False,
-        )
-        response.raise_for_status()
-        result = response.json()
-        if not isinstance(result, dict):
-            raise RuntimeError("collector acknowledgement must be a JSON object")
-        accepted = result.get("accepted")
-        duplicates = result.get("duplicates")
-        if (
-            type(accepted) is not int or accepted < 0
-            or type(duplicates) is not int or duplicates < 0
-        ):
-            raise RuntimeError("collector acknowledgement counts must be non-negative integers")
-        if accepted + duplicates != len(batch):
-            raise RuntimeError(
-                "collector acknowledgement count does not match submitted batch; "
-                "spooled records were retained for safe replay"
+    # Bypass ambient proxies so loopback traffic and collector credentials remain
+    # on the intended path. Remote endpoints must use HTTPS.
+    with requests.Session() as session:
+        session.trust_env = False
+        while True:
+            batch = spool.pending(batch_size)
+            if not batch:
+                break
+            response = session.post(
+                url, json={"observations": batch}, headers=headers,
+                timeout=(3, 20), allow_redirects=False,
             )
-        spool.acknowledge([item["flow_id"] for item in batch])
-        summary["accepted"] += accepted
-        summary["duplicates"] += duplicates
-        summary["batches"] += 1
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, dict):
+                raise RuntimeError("collector acknowledgement must be a JSON object")
+            accepted = result.get("accepted")
+            duplicates = result.get("duplicates")
+            if (
+                type(accepted) is not int or accepted < 0
+                or type(duplicates) is not int or duplicates < 0
+            ):
+                raise RuntimeError("collector acknowledgement counts must be non-negative integers")
+            if accepted + duplicates != len(batch):
+                raise RuntimeError(
+                    "collector acknowledgement count does not match submitted batch; "
+                    "spooled records were retained for safe replay"
+                )
+            spool.acknowledge([item["flow_id"] for item in batch])
+            summary["accepted"] += accepted
+            summary["duplicates"] += duplicates
+            summary["batches"] += 1
     return summary
 
 
