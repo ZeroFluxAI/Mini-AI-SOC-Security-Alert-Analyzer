@@ -67,6 +67,7 @@ Phase 4 software implementation is complete for the current scope: the versioned
 - File-backed SQLite databases and OT forwarder spools are created with owner-only POSIX permissions; database/spool symlink paths are rejected. Verified restore rejects existing destination paths and publishes a validated temporary database atomically.
 - JSON, CSV and SARIF finding imports are committed as a single transaction with their audit records.
 - Both Ollama clients disable environment proxies, refuse HTTP redirects and enforce bounded responses so local evidence is not forwarded to redirected endpoints. The Streamlit API console and Python Linux/OT forwarders also bypass ambient proxies; the Windows forwarder uses a direct HTTP client with proxy and redirect handling disabled.
+- Incident Markdown exports escape untrusted alert/evidence text and cap rendered evidence at 1,000 rows to prevent markup injection and oversized reports.
 - Added an illustrative Nginx TLS reverse-proxy template with edge request/connection limits; CI validates Nginx syntax, temporary-certificate HTTPS proxying and the 8 MiB edge limit. Production TLS/firewall validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
 
 ### Phase 10 — Deployment and operations
