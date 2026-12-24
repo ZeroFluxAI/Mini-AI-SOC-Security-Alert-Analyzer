@@ -94,7 +94,6 @@ def summarize_findings(report_path: Path, allowlist_path: Path) -> tuple[int, in
                 and key in allowlist
                 and allowlist[key].get("verified") is False
             )
-            source = event["SourceMetadata"]["Data"]["Git"]
             metadata = {
                 "commit": key[0],
                 "detector": key[3],
