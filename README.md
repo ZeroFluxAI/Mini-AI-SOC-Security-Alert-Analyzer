@@ -63,12 +63,12 @@ Phase 4 software implementation is complete for the current scope: the versioned
 ### Phase 9 — Enterprise security and reliability
 - Existing RBAC, collector credential lifecycle, audit chain, request limits, optional rate limiting, backup/restore and preflight checks are supplemented by API response security headers.
 - Dependabot checks Python and GitHub Actions dependencies weekly.
-- Added an illustrative Nginx TLS reverse-proxy template with edge request/connection limits; deployed TLS/proxy validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
+- Added an illustrative Nginx TLS reverse-proxy template with edge request/connection limits; CI validates Nginx syntax, temporary-certificate HTTPS proxying and the 8 MiB edge limit. Production TLS/firewall validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
 
 ### Phase 10 — Deployment and operations
 - Added a loopback-only, least-privilege systemd API service example, placeholder-only environment template and installation/rollback runbook.
 - Existing read-only preflight, health checks, verified SQLite backup/restore and clean-wheel CI smoke test support single-node deployment.
-- CI now installs the built wheel with dependencies, starts the API, and checks health, authentication and asset reads. Real systemd installation, upgrade/rollback, deployed proxy/TLS and operational monitoring drills remain required before production use. See the [deployment operations guide](docs/DEPLOYMENT-OPERATIONS.md).
+- CI now installs the built wheel with dependencies, starts the API, and checks health, authentication and asset reads; it also runs `systemd-analyze verify` on the unit. Real target-host systemd start/stop, upgrade/rollback, production proxy/TLS and operational monitoring drills remain required before production use. See the [deployment operations guide](docs/DEPLOYMENT-OPERATIONS.md).
 
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
