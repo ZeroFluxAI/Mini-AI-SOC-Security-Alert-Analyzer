@@ -163,11 +163,17 @@ def _prepare_output_directory(raw: str) -> Path:
     return requested.resolve(strict=True)
 
 
+def _escape_markdown_code(value: object) -> str:
+    """Escape untrusted text for inline code without allowing delimiter breakout."""
+    return html.escape(str(value)).replace("`", "&#96;")
+
+
 def render_report(report: dict[str, Any]) -> str:
     lines = [
         "# Mini SOC Tool Investigation Report", "",
         f"- Generated: {report['generated_at']}", f"- Profile: {report['profile']}",
-        f"- Execution: {report['execution_mode']}", f"- Target: {report['target'] or 'Local host'}", "",
+        f"- Execution: {report['execution_mode']}",
+        f"- Target: <code>{_escape_markdown_code(report['target'] or 'Local host')}</code>", "",
         "## Execution summary", "",
         f"- Configured tools: {report['summary']['configured_tools']}",
         f"- Completed: {report['summary']['completed']}",
@@ -185,10 +191,14 @@ def render_report(report: dict[str, Any]) -> str:
             for key, label in (("local_advisory", "Local model"), ("remote_advisory", "Enterprise API")):
                 value = ai.get(key)
                 if value:
-                    safe_value = html.escape(str(value))
-                    lines.append("### " + label)
-                    lines.extend("> " + line for line in safe_value.splitlines())
-                    lines.append("")
+                    safe_value = html.escape(str(value)).replace("```", "&#96;&#96;&#96;")
+                    lines.extend([
+                        "### " + label,
+                        "<pre><code>",
+                        safe_value,
+                        "</code></pre>",
+                        "",
+                    ])
     lines.extend([
         "## Analyst validation", "",
         "Tool exit status is not a security verdict. Review raw output, verify asset ownership and scope, and validate each finding before response.",
