@@ -28,6 +28,7 @@ def build_events(count: int) -> list[SecurityEvent]:
             source_type="syslog",
             event_type="authentication.failed",
             host="benchmark-host",
+            user_identity="benchmark-user",
             message="Synthetic authentication failure",
         )
         for index in range(count)
@@ -40,6 +41,7 @@ def build_events(count: int) -> list[SecurityEvent]:
             source_type="syslog",
             event_type="authentication.succeeded",
             host="benchmark-host",
+            user_identity="benchmark-user",
             message="Synthetic authentication success",
         )
         for index in range(max(1, min(count // 20, 100)))
