@@ -21,14 +21,27 @@ from ot_sensor_forwarder import (
     DEFAULT_BATCH_SIZE, read_observations, validate_endpoint,
 )
 
+MAX_PENDING_FLOWS = 100_000
+
 
 class OTSpool:
     """Small durable outbox; SQLite FULL synchronous commits before network send."""
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, max_pending: int = MAX_PENDING_FLOWS):
+        if max_pending < 1:
+            raise ValueError("max_pending must be at least 1")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(self.path)
+        # Create new databases with owner-only permissions before SQLite opens them.
+        descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(descriptor)
+        try:
+            self.path.chmod(0o600)
+        except OSError:
+            pass
+        self.max_pending = max_pending
+        self.connection = sqlite3.connect(self.path, timeout=30)
+        self.connection.execute("PRAGMA busy_timeout=30000")
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA synchronous=FULL")
         self.connection.execute("""
@@ -47,17 +60,30 @@ class OTSpool:
     def enqueue(self, observations: list[dict]) -> int:
         before = self.connection.total_changes
         now = datetime.now(UTC).isoformat()
-        self.connection.executemany(
-            "INSERT OR IGNORE INTO pending_flows(flow_id,payload,enqueued_at) VALUES(?,?,?)",
-            [
-                (str(item["flow_id"]), json.dumps(item, separators=(",", ":"), sort_keys=True), now)
-                for item in observations
-            ],
-        )
-        self.connection.commit()
+        rows = [
+            (str(item["flow_id"]), json.dumps(item, separators=(",", ":"), sort_keys=True), now)
+            for item in observations
+        ]
+        # The capacity check and inserts share one transaction: a full spool never
+        # accepts only a prefix of a source file.
+        with self.connection:
+            self.connection.executemany(
+                "INSERT OR IGNORE INTO pending_flows(flow_id,payload,enqueued_at) VALUES(?,?,?)",
+                rows,
+            )
+            pending = int(self.connection.execute(
+                "SELECT COUNT(*) FROM pending_flows"
+            ).fetchone()[0])
+            if pending > self.max_pending:
+                raise ValueError(
+                    f"OT spool capacity reached ({self.max_pending} pending flows); "
+                    "records were not committed"
+                )
         return self.connection.total_changes - before
 
     def pending(self, limit: int = DEFAULT_BATCH_SIZE) -> list[dict]:
+        if not 1 <= limit <= 250:
+            raise ValueError("pending batch limit must be between 1 and 250")
         rows = self.connection.execute(
             "SELECT flow_id,payload FROM pending_flows ORDER BY rowid LIMIT ?", (limit,)
         ).fetchall()
