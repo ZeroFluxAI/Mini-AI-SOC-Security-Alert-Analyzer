@@ -105,3 +105,26 @@ def test_verified_restore_rejects_existing_empty_destination(tmp_path):
     with pytest.raises(FileExistsError, match="already exists"):
         restore_verified_backup(backup, destination)
     assert destination.read_bytes() == b""
+
+
+def test_backup_rejects_arbitrary_sqlite_database(tmp_path):
+    import sqlite3
+
+    unrelated = tmp_path / "unrelated.sqlite3"
+    with sqlite3.connect(unrelated) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+    with pytest.raises(RuntimeError, match="not a Mini SOC database"):
+        create_verified_backup(unrelated, tmp_path / "unrelated-backups")
+
+
+def test_restore_rejects_arbitrary_sqlite_file_without_modifying_it(tmp_path):
+    import sqlite3
+
+    unrelated = tmp_path / "unrelated-restore.sqlite3"
+    with sqlite3.connect(unrelated) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+        connection.execute("INSERT INTO unrelated VALUES ('preserve-me')")
+    with pytest.raises(RuntimeError, match="not a Mini SOC database"):
+        restore_verified_backup(unrelated, tmp_path / "should-not-exist.db")
+    with sqlite3.connect(unrelated) as connection:
+        assert connection.execute("SELECT value FROM unrelated").fetchone()[0] == "preserve-me"
