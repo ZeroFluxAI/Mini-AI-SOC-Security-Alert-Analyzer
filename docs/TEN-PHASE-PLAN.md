@@ -76,7 +76,7 @@
 **Exit evidence:** dashboard integration tests, role-based UI tests, empty/error/stale-data handling and representative IT/OT demo datasets.
 
 ## Phase 9 — Enterprise security and reliability
-**Status:** API hardening, dependency-maintenance controls and an illustrative Nginx TLS reverse-proxy template are implemented; deployed TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
+**Status:** API hardening, dependency-maintenance controls and an illustrative Nginx TLS reverse-proxy template are implemented. CI validates Nginx syntax, a temporary-certificate HTTPS proxy to the API and the 8 MiB edge body limit; production certificate/firewall validation, identity assurance, approved retention enforcement and multi-process reliability remain open.
 - Reassess identity, authorization boundaries, secret rotation, session/security controls and audit integrity.
 - Complete proxy/TLS deployment guidance and validation, backup/restore drills, retention policy approval and enforcement.
 - Add operational health/metrics, resource bounds, failure recovery, dependency/security scanning and upgrade/rollback tests.
@@ -86,7 +86,7 @@
 **Exit evidence:** threat-model review, security regression suite, restore and upgrade drills, approved retention policy, deployment hardening evidence and documented residual risks. Independent penetration testing is a separate assurance activity and must not be claimed unless performed.
 
 ## Phase 10 — Deployment and operations
-**Status:** Least-privilege systemd/environment templates, Nginx proxy example and deployment runbook are present. CI clean-wheel installation, API startup, health, authentication and read-only asset smoke tests pass; real target-host systemd, upgrade and rollback acceptance remains open.
+**Status:** Least-privilege systemd/environment templates, Nginx proxy example and deployment runbook are present. CI clean-wheel installation/API startup/health/auth/read smoke tests pass; `systemd-analyze verify` checks the unit on Ubuntu and Nginx proxy smoke tests pass with a temporary certificate. Actual target-host systemd start/stop, upgrade/rollback and monitoring acceptance remains open.
 - Provide repeatable single-node installation, offline-capable packaging where feasible, service configuration and least-privilege runbooks.
 - Provide health checks, backup/restore, upgrades/rollback, log rotation and operator troubleshooting.
 - Produce a clean installation smoke test and a reproducible demonstration using synthetic data.
