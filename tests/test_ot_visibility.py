@@ -340,3 +340,68 @@ def test_existing_asset_ip_index_is_backfilled_once_during_schema_migration(tmp_
     )
     assert created is False
     assert enriched.asset_id == asset.asset_id
+
+
+
+def test_replayed_flow_repairs_passive_asset_after_post_commit_enrichment_failure(monkeypatch):
+    store = EventStore(":memory:")
+    payload = flow_payload()
+    original = EventStore.upsert_passive_ot_asset
+    calls = 0
+
+    def fail_once(self, address, protocol, segment, zone, sensor_id):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("simulated transient passive-inventory failure")
+        return original(self, address, protocol, segment, zone, sensor_id)
+
+    monkeypatch.setattr(EventStore, "upsert_passive_ot_asset", fail_once)
+
+    with TestClient(
+        create_app(store, TOKENS),
+        raise_server_exceptions=False,
+    ) as client:
+        first = client.post(
+            "/api/v1/ot/flows",
+            json={"observations": [payload]},
+            headers=HEADERS["collector"],
+        )
+        assert first.status_code == 500
+
+        # The flow/event/alert transaction committed before asset enrichment
+        # failed. A replay is a duplicate for telemetry but must repair inventory.
+        replay = client.post(
+            "/api/v1/ot/flows",
+            json={"observations": [payload]},
+            headers=HEADERS["collector"],
+        )
+        assert replay.status_code == 202
+        assert replay.json()["accepted"] == 0
+        assert replay.json()["duplicates"] == 1
+        assert replay.json()["discovered_assets"] == 1
+
+        flows = client.get(
+            "/api/v1/ot/flows",
+            headers=HEADERS["viewer"],
+        )
+        assert len(flows.json()) == 1
+        assets = client.get(
+            "/api/v1/assets",
+            headers=HEADERS["viewer"],
+        ).json()
+        discovered = [
+            item for item in assets
+            if "10.20.5.10" in item["ip_addresses"]
+        ]
+        assert len(discovered) == 1
+
+        alerts = client.get(
+            "/api/v1/alerts",
+            headers=HEADERS["viewer"],
+        ).json()
+        assert len([
+            item for item in alerts
+            if item["alert"]["rule_id"] == "MINISOC-OT-001"
+        ]) == 1
+    store.close()
