@@ -43,7 +43,7 @@ def test_ot_device_log_batch_rolls_back_on_audit_failure(monkeypatch):
 
     with store._connect() as connection:
         assert connection.execute(
-            "SELECT COUNT(*) FROM events WHERE source_type='ot-device-log'"
+            "SELECT COUNT(*) FROM events WHERE json_extract(payload, '$.source_type')='ot-device-log'"
         ).fetchone()[0] == 0
         assert connection.execute(
             "SELECT COUNT(*) FROM alerts WHERE rule_id='MINISOC-OT-LOG-001'"
@@ -64,7 +64,7 @@ def test_ot_device_log_batch_is_idempotent_and_bounded():
 
     with store._connect() as connection:
         assert connection.execute(
-            "SELECT COUNT(*) FROM events WHERE source_type='ot-device-log'"
+            "SELECT COUNT(*) FROM events WHERE json_extract(payload, '$.source_type')='ot-device-log'"
         ).fetchone()[0] == 2
         assert connection.execute(
             "SELECT COUNT(*) FROM alerts WHERE rule_id='MINISOC-OT-LOG-001'"
