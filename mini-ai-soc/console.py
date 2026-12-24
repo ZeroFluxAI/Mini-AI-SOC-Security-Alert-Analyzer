@@ -152,6 +152,7 @@ def main() -> None:
         incidents = api_request(safe_url, token, "GET", "/api/v1/incidents?limit=500")
         rules = api_request(safe_url, token, "GET", "/api/v1/rules?limit=500")
         detection_catalog = api_request(safe_url, token, "GET", "/api/v1/detections/catalog")
+        playbooks = api_request(safe_url, token, "GET", "/api/v1/playbooks")
         ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
         ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
         ot_logs = api_request(safe_url, token, "GET", "/api/v1/ot/logs?limit=500")
@@ -442,6 +443,60 @@ def main() -> None:
                 )
             except Exception as exc:
                 show_api_error(exc)
+            if playbooks:
+                st.markdown("**Manual response playbooks**")
+                st.caption(
+                    "Templates are guidance only. Approval records do not execute actions; "
+                    "any intervention remains outside Mini SOC and follows site policy."
+                )
+                playbook_choices = {
+                    f'{item["title"]} · {item["playbook_id"]}': item
+                    for item in playbooks
+                }
+                selected_playbook_label = st.selectbox(
+                    "Playbook template", list(playbook_choices),
+                    key="incident_playbook_selection",
+                )
+                selected_playbook = playbook_choices[selected_playbook_label]
+                st.write(selected_playbook["summary"])
+                approval_steps = [
+                    item for item in selected_playbook["steps"]
+                    if item["approval_required"]
+                ]
+                if approval_steps:
+                    with st.form("playbook_approval_form"):
+                        approval_step_labels = {
+                            f'{item["title"]} · {item["step_id"]}': item
+                            for item in approval_steps
+                        }
+                        selected_step_label = st.selectbox(
+                            "Step requiring human approval",
+                            list(approval_step_labels),
+                        )
+                        decision = st.selectbox("Decision", ["approved", "rejected"])
+                        rationale = st.text_area("Approval rationale", max_chars=1000)
+                        record_approval = st.form_submit_button(
+                            "Record approval decision", disabled=not can_write
+                        )
+                    if record_approval:
+                        try:
+                            step = approval_step_labels[selected_step_label]
+                            result = api_request(
+                                safe_url, token, "POST",
+                                f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/playbook-approvals',
+                                {
+                                    "playbook_id": selected_playbook["playbook_id"],
+                                    "step_id": step["step_id"],
+                                    "decision": decision,
+                                    "rationale": rationale,
+                                },
+                            )
+                            st.success(
+                                f"Approval decision recorded ({result['details']['decision']}); "
+                                "no action was executed."
+                            )
+                        except Exception as exc:
+                            show_api_error(exc)
         with st.form("create_incident_form"):
             title = st.text_input("Incident title")
             description = st.text_area("Description")
