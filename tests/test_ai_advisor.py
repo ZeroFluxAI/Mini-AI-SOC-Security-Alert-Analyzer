@@ -195,3 +195,56 @@ def test_local_http_ollama_protocol_rejects_oversized_response():
         server.shutdown()
         thread.join(timeout=3)
         server.server_close()
+
+
+def test_local_ollama_request_never_follows_redirects_or_forwards_evidence():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    forwarded = []
+
+    class DestinationHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            forwarded.append(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return
+
+    destination = ThreadingHTTPServer(("127.0.0.1", 0), DestinationHandler)
+    destination_thread = Thread(target=destination.serve_forever, daemon=True)
+    destination_thread.start()
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            self.send_response(307)
+            self.send_header(
+                "Location",
+                f"http://127.0.0.1:{destination.server_port}/capture",
+            )
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return
+
+    redirector = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+    redirect_thread = Thread(target=redirector.serve_forever, daemon=True)
+    redirect_thread.start()
+    try:
+        with pytest.raises(AIAdvisoryError):
+            request_local_advisory(
+                make_alert(), [make_event("sensitive evidence must not be forwarded")],
+                base_url=f"http://127.0.0.1:{redirector.server_port}",
+                timeout=3,
+            )
+        assert forwarded == []
+    finally:
+        redirector.shutdown()
+        redirect_thread.join(timeout=3)
+        redirector.server_close()
+        destination.shutdown()
+        destination_thread.join(timeout=3)
+        destination.server_close()
