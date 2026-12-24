@@ -1,8 +1,6 @@
 """Evidence export helpers with spreadsheet-safe CSV output."""
 import json
 
-import pandas as pd
-
 
 def sanitize_csv_cell(value):
     """Neutralize formula-leading values, including those preceded by whitespace."""
