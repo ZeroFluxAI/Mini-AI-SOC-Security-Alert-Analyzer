@@ -28,6 +28,8 @@ def test_nginx_proxy_example_requires_tls_and_applies_edge_limits():
     assert "client_max_body_size 8m" in config
     assert "limit_req zone=minisoc_api" in config
     assert "limit_conn minisoc_conn" in config
+    assert "limit_req_status 429" in config
+    assert "limit_conn_status 429" in config
     assert "proxy_pass http://127.0.0.1:8765" in config
     assert "proxy_set_header X-Forwarded-For $remote_addr" in config
     assert "proxy_set_header X-Forwarded-For $http_x_forwarded_for" not in config
