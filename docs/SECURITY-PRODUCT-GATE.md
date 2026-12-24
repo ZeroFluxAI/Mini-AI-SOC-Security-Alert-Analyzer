@@ -34,6 +34,7 @@ Redaction is best-effort, not a formal data-loss-prevention guarantee. Review al
 ### OT ingestion and alert behavior
 - OT network-flow batches and OT device-log batches are prepared before persistence and committed in one SQLite transaction. An unexpected audit/database error rolls back each batch.
 - Batch limits remain 250 observations.
+- API responses carry a server-generated request ID. Structured access logs and `/metrics` expose low-cardinality method/status counts and request-duration aggregates; request bodies, headers, query strings, peer addresses and exception messages are excluded from access logs. These metrics are process-local; distributed tracing and queue-lag metrics remain unimplemented.
 - Replayed flow/log IDs are idempotent.
 - New detections for the same rule and host/asset merge evidence into a recent open alert for a ten-minute window. Evidence IDs are unioned, versions increment, the highest severity is retained, and an audit entry records the merge. Closed/suppressed alerts are not reopened.
 - Authentication correlation now requires the same normalized `user_identity` and host/source context. Events without an explicit normalized account are not cross-event correlated; this avoids combining several users' failures on a shared workstation. Host telemetry supports this field; other collectors must populate it before benefiting from this rule.
