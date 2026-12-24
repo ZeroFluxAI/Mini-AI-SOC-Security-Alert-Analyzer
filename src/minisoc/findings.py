@@ -131,4 +131,6 @@ class FindingUpdate(BaseModel):
             raise ValueError("at least one finding field must be updated")
         if "status" in self.model_fields_set and self.status is None:
             raise ValueError("status cannot be null")
+        if "remediation" in self.model_fields_set and self.remediation is None:
+            raise ValueError("remediation cannot be null; use an empty string to clear it")
         return self
