@@ -85,7 +85,7 @@ foreach ($event in $events) {
                 $userName
             }
             else {
-                "$userDomain\\$userName"
+                '{0}\{1}' -f $userDomain, $userName
             }
         }
     }
