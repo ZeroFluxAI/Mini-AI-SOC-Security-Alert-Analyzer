@@ -427,12 +427,12 @@ def main() -> None:
                         st.dataframe(pd.DataFrame([
                             {
                                 "observed_at": item["observed_at"],
-                                "source": item["source"],
+                                "source": item.get("source", "[redacted]"),
                                 "source_type": item["source_type"],
                                 "event_type": item["event_type"],
                                 "severity": item["severity"],
                                 "host": item.get("host"),
-                                "message": item["message"],
+                                "message": item.get("message", "[redacted — analyst role required for raw evidence]"),
                                 "event_id": item["event_id"],
                             }
                             for item in timeline
@@ -656,7 +656,7 @@ def main() -> None:
                 "title": item["title"],
                 "severity": item["severity"],
                 "status": item["status"],
-                "source": item["source"],
+                "source": item.get("source", "[redacted]"),
                 "external_id": item.get("external_id"),
                 "assigned_to": item.get("assigned_to"),
                 "version": item["version"],
@@ -861,11 +861,11 @@ def main() -> None:
             st.dataframe(pd.DataFrame([
                 {
                     "observed_at": item["observed_at"],
-                    "device_role": item["raw"].get("device_role"),
-                    "event_code": item["raw"].get("event_code"),
+                    "device_role": item.get("raw", {}).get("device_role", "[redacted]"),
+                    "event_code": item.get("raw", {}).get("event_code", item.get("event_type", "")),
                     "severity": item["severity"],
-                    "host": item["host"],
-                    "message": item["message"],
+                    "host": item.get("host", "[redacted]"),
+                    "message": item.get("message", "[redacted — analyst role required for raw evidence]"),
                 }
                 for item in ot_logs
             ]), hide_index=True)
