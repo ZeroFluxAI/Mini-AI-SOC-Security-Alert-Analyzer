@@ -17,6 +17,7 @@ HEADERS = {"X-SOC-Token": ADMIN}
 def event(host, seconds, kind="authentication.failed"):
     return SecurityEvent(
         source="test", source_type="unit", event_type=kind, host=host,
+        user_identity="alice",
         observed_at=datetime(2026, 12, 1, tzinfo=UTC) + timedelta(seconds=seconds),
     )
 
