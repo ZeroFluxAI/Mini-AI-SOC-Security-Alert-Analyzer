@@ -117,9 +117,11 @@ jobs:
         run: python -m pip install pip-audit bandit
       - name: Remove the local editable project before auditing its installed dependencies
         run: python -m pip uninstall -y mini-soc-center
-      - name: Audit the installed dependency environment without re-resolving VCS pins
-        run: pip-audit --strict --local
       - name: Verify the pinned Pillow upstream overflow fix
         run: pytest -q tests/test_pillow_security.py
+      - name: Remove VCS-only Pillow from the PyPI audit environment
+        run: python -m pip uninstall -y Pillow
+      - name: Audit remaining installed dependencies
+        run: pip-audit --strict --local
       - name: Scan maintained and legacy Python source
         run: bandit -r src agents tools mini-ai-soc/app.py mini-ai-soc/console.py mini-ai-soc/src -ll
