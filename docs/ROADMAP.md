@@ -35,7 +35,7 @@ Remaining release gates:
 
 ## Phase 5 focus — API boundary hardening and deployment readiness
 
-Phase 5 has started with an 8 MiB ASGI request-body limit covering declared and streamed bodies. Remaining work includes proxy-level rate/concurrency guidance, deployment preflight, scheduled backup/restore operations, evidence-aware retention policy design and target-host validation. See [phase definitions](PHASES.md).
+Phase 5 has started with an 8 MiB ASGI request-body limit covering declared and streamed bodies. Remaining work includes proxy-level rate/concurrency enforcement, an automated preflight command, managed backup scheduling/alerting, approved retention policy enforcement and target-host validation. The operator checklist is documented in [deployment preflight](DEPLOYMENT-PREFLIGHT.md). See [phase definitions](PHASES.md).
 
 ## Release gates
 
