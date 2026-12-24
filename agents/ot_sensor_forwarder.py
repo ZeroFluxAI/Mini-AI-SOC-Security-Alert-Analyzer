@@ -88,29 +88,35 @@ def forward_batches(
     summary = {
         "accepted": 0, "duplicates": 0, "discovered_assets": 0, "alerts_created": 0,
     }
-    for batch in build_batches(observations, batch_size):
-        response = requests.post(
-            url, json=batch, headers=headers, timeout=(3, 20), allow_redirects=False,
-        )
-        response.raise_for_status()
-        result = response.json()
-        if not isinstance(result, dict):
-            raise RuntimeError("collector acknowledgement must be a JSON object")
-        accepted = result.get("accepted")
-        duplicates = result.get("duplicates")
-        if (
-            type(accepted) is not int or accepted < 0
-            or type(duplicates) is not int or duplicates < 0
-            or accepted + duplicates != len(batch["observations"])
-        ):
-            raise RuntimeError(
-                "collector acknowledgement counts are invalid or do not match the submitted batch"
+    # Do not let ambient HTTP_PROXY settings redirect loopback collector traffic
+    # (or expose collector credentials/telemetry) to an unrelated proxy.
+    with requests.Session() as session:
+        session.trust_env = False
+        for batch in build_batches(observations, batch_size):
+            response = session.post(
+                url, json=batch, headers=headers, timeout=(3, 20), allow_redirects=False,
             )
-        for key in summary:
-            value = result.get(key, 0)
-            if type(value) is not int or value < 0:
-                raise RuntimeError(f"collector acknowledgement field {key} must be a non-negative integer")
-            summary[key] += value
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, dict):
+                raise RuntimeError("collector acknowledgement must be a JSON object")
+            accepted = result.get("accepted")
+            duplicates = result.get("duplicates")
+            if (
+                type(accepted) is not int or accepted < 0
+                or type(duplicates) is not int or duplicates < 0
+                or accepted + duplicates != len(batch["observations"])
+            ):
+                raise RuntimeError(
+                    "collector acknowledgement counts are invalid or do not match the submitted batch"
+                )
+            for key in summary:
+                value = result.get(key, 0)
+                if type(value) is not int or value < 0:
+                    raise RuntimeError(
+                        f"collector acknowledgement field {key} must be a non-negative integer"
+                    )
+                summary[key] += value
     return summary
 
 
