@@ -15,7 +15,7 @@ The overview also reports active collector count, open findings, OT flow count a
 
 ## Data freshness and interpretation
 
-The console uses manual refresh and displays persisted records. A collector's last heartbeat is an indication of authenticated collector activity, not proof that a sensor is correctly positioned, receiving all packets or producing complete telemetry. No heartbeat is shown distinctly from a recent heartbeat; deployment-specific stale thresholds and alerting are not yet implemented.
+The console uses manual refresh and displays persisted records. A collector's last heartbeat is an indication of authenticated collector activity, not proof that a sensor is correctly positioned, receiving all packets or producing complete telemetry. The dashboard offers a display-only heartbeat threshold (60 seconds, 5 minutes, 15 minutes or 1 hour) and classifies active collectors as healthy, stale, never seen or timestamp-invalid. The threshold is an analyst-selected visual aid, not a site SLA: it does not mutate collector state, generate an alert/incident or prove packet coverage. Revoked/inactive collectors are labelled inactive. Confirm sensor placement, upstream packet capture and network reachability independently.
 
 Protocol labels are adapter classifications from submitted metadata, not deep packet inspection or validation of PLC function codes. Zone edges are based on the metadata supplied by collectors.
 
@@ -25,4 +25,4 @@ This dashboard is passive and read-only for OT observations. It does not scan, c
 
 ## Remaining dashboard work
 
-Advanced time-window controls, saved filters, sensor-loss/staleness alerting, topology visualization, trend retention, accessibility review and a dedicated industrial analyst usability evaluation remain open.
+Advanced time-window controls, saved filters, durable sensor-loss/staleness alert generation, topology visualization, trend retention, accessibility review and a dedicated industrial analyst usability evaluation remain open.
