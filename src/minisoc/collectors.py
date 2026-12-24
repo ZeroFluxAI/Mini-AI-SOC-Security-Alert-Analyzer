@@ -116,13 +116,13 @@ class SyslogAdapter:
         # an explicit account token. Do not infer identity from unrelated text.
         user_identity = None
         account_match = re.search(
-            r"(?i)\\b(?:failed password|accepted (?:password|publickey|keyboard-interactive/\\S+))"
-            r"\\s+for\\s+(?:invalid user\\s+)?([A-Za-z0-9._$@-]{1,128})\\b",
+            r"(?i)\b(?:failed password|accepted (?:password|publickey|keyboard-interactive/\S+))"
+            r"\s+for\s+(?:invalid user\s+)?([A-Za-z0-9._$@-]{1,128})\b",
             body,
         )
         if account_match is None:
             account_match = re.search(
-                r"(?i)\\buser=([A-Za-z0-9._$@-]{1,128})\\b",
+                r"(?i)\buser=([A-Za-z0-9._$@-]{1,128})\b",
                 body,
             )
         if account_match is not None:
