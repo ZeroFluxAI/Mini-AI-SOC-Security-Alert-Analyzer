@@ -133,7 +133,8 @@ class SigmaRuleParser:
         if len(document.encode("utf-8")) > _MAX_RULE_BYTES:
             raise ValueError("rule document exceeds 65536 bytes")
         try:
-            # The loader inherits SafeLoader and registers no unsafe Python-object constructors.\n            raw = yaml.load(document, Loader=_UniqueKeyLoader)  # nosec B506
+            # The loader inherits SafeLoader and registers no unsafe Python-object constructors.
+            raw = yaml.load(document, Loader=_UniqueKeyLoader)  # nosec B506
         except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
             raise ValueError(f"invalid Sigma YAML: {exc}") from exc
         if not isinstance(raw, dict):
