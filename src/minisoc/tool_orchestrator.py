@@ -13,6 +13,7 @@ MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 DEFAULT_TIMEOUT = 180
 MAX_TIMEOUT = 900
 EVIDENCE_ROOT = Path(os.environ.get("MINISOC_EVIDENCE_ROOT", "~/minisoc-evidence")).expanduser().resolve()
+DIRECTORY_PROFILES = {"filesystem-audit", "endpoint-audit", "malware-scan"}
 PROFILES: dict[str, list[dict[str, Any]]] = {
     "host-audit": [
         {"name": "lynis", "binary": "lynis", "args": ["audit", "system", "--quick", "--no-colors"], "timeout": 600},
@@ -21,6 +22,14 @@ PROFILES: dict[str, list[dict[str, Any]]] = {
     ],
     "filesystem-audit": [
         {"name": "trivy-filesystem", "binary": "trivy", "args": ["fs", "--scanners", "vuln,misconfig,secret", "--format", "json"]},
+    ],
+    "endpoint-audit": [
+        {"name": "osquery-process-inventory", "binary": "osqueryi", "args": ["--json", "SELECT pid, name, path, cmdline FROM processes LIMIT 200;"]},
+        {"name": "osquery-listening-ports", "binary": "osqueryi", "args": ["--json", "SELECT pid, address, port, protocol, family FROM listening_ports LIMIT 200;"]},
+        {"name": "osquery-logged-in-users", "binary": "osqueryi", "args": ["--json", "SELECT user, type, host, time FROM logged_in_users LIMIT 100;"]},
+    ],
+    "malware-scan": [
+        {"name": "clamav-scan", "binary": "clamscan", "args": ["--recursive", "--infected", "--no-summary"], "timeout": 900},
     ],
     "offline-pcap": [
         {"name": "zeek-offline", "binary": "zeek", "args": ["-r"]},
@@ -121,7 +130,7 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         raise ValueError("host-audit does not accept a target path")
     if profile != "host-audit" and not target:
         raise ValueError(f"{profile} requires --target inside the evidence root")
-    target_path = _safe_child_path(target, profile == "filesystem-audit") if target else None
+    target_path = _safe_child_path(target, profile in DIRECTORY_PROFILES) if target else None
     destination = Path(output_dir).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
     try: destination.chmod(0o700)
