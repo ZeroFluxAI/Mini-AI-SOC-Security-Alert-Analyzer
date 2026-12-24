@@ -64,6 +64,10 @@ class CollectorRegistry:
                 created_at TEXT NOT NULL, last_seen_at TEXT
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_collectors_status ON collectors(status)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_collectors_token_hash "
+                "ON collectors(token_hash)"
+            )
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(
@@ -108,21 +112,21 @@ class CollectorRegistry:
             return None
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         with self._lock, closing(self._connect()) as conn:
-            rows = conn.execute(
-                "SELECT collector_id, subject, token_hash FROM collectors WHERE status='active'"
-            ).fetchall()
-        match = None
-        for row in rows:
-            if hmac.compare_digest(digest, row["token_hash"]):
-                match = row
-        if match is None:
+            row = conn.execute(
+                """SELECT collector_id, subject, token_hash
+                   FROM collectors
+                   WHERE status='active' AND token_hash=?
+                   LIMIT 1""",
+                (digest,),
+            ).fetchone()
+        if row is None or not hmac.compare_digest(digest, row["token_hash"]):
             return None
         with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 "UPDATE collectors SET last_seen_at=? WHERE collector_id=? AND status='active'",
-                (datetime.now(UTC).isoformat(), match["collector_id"]),
+                (datetime.now(UTC).isoformat(), row["collector_id"]),
             )
-        return Principal(subject=match["subject"], role=Role.COLLECTOR)
+        return Principal(subject=row["subject"], role=Role.COLLECTOR)
 
     def rotate(self, collector_id: UUID) -> CollectorEnrollment | None:
         """Replace an active collector secret; the previous token stops working immediately."""
