@@ -315,3 +315,14 @@ def test_durable_forwarder_ignores_ambient_http_proxy(monkeypatch, tmp_path):
             thread.join(timeout=3)
         target.server_close()
         proxy.server_close()
+
+
+
+def test_spool_rejects_symlink_parent_directory(tmp_path):
+    real_directory = tmp_path / "real-spool-directory"
+    real_directory.mkdir()
+    link_directory = tmp_path / "linked-spool-directory"
+    link_directory.symlink_to(real_directory, target_is_directory=True)
+    with pytest.raises(ValueError, match="directory must not be a symlink"):
+        reliable.OTSpool(link_directory / "spool.sqlite3")
+    assert list(real_directory.iterdir()) == []
