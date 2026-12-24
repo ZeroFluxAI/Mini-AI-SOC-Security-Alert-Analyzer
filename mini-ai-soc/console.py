@@ -157,6 +157,7 @@ def main() -> None:
         ot_flows = api_request(safe_url, token, "GET", "/api/v1/ot/flows?limit=500")
         ot_topology = api_request(safe_url, token, "GET", "/api/v1/ot/topology?limit=1000")
         ot_logs = api_request(safe_url, token, "GET", "/api/v1/ot/logs?limit=500")
+        collector_health = api_request(safe_url, token, "GET", "/api/v1/collectors/health")
     except Exception as exc:
         show_api_error(exc)
         return
@@ -179,13 +180,14 @@ def main() -> None:
     )
 
     with overview:
-        c1, c2, c3, c4, c5, c6 = st.columns(6)
+        c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
         c1.metric("Recent events", len(events))
         c2.metric("Inventory assets", len(assets))
         c3.metric("Open alerts", len(open_alerts))
         c4.metric("Active incidents", len(open_incidents))
-        c5.metric("OT flow records", len(ot_flows))
-        c6.metric("OT assets", sum(item.get("environment") == "ot" for item in assets))
+        c5.metric("Open findings", sum(item["status"] not in {"remediated", "false_positive"} for item in findings))
+        c6.metric("OT flow records", len(ot_flows))
+        c7.metric("Active collectors", sum(item["status"] == "active" for item in collector_health))
         st.info(
             "This console reads persisted API records. It does not imply real-time telemetry; "
             "use Refresh data to retrieve the latest records."
@@ -686,15 +688,44 @@ def main() -> None:
         middle.metric("Passively discovered OT assets", len(ot_assets))
         right.metric("Zone conduits", len(ot_topology))
         st.metric("PLC / SCADA / engineering logs", len(ot_logs))
+        if collector_health:
+            st.markdown("**Collector and sensor health**")
+            st.dataframe(pd.DataFrame([{
+                "collector": item["name"],
+                "site": item.get("site"),
+                "status": item["status"],
+                "last_seen_at": item.get("last_seen_at"),
+                "heartbeat_seen": item["has_heartbeat"],
+            } for item in collector_health]), hide_index=True)
+        else:
+            st.info("No collectors are enrolled. Enroll sensors from the administrator workflow.")
+
         if protocol_counts:
             st.markdown("**Observed protocol distribution**")
-            st.dataframe(
-                pd.DataFrame([
-                    {"protocol": protocol, "observations": count}
-                    for protocol, count in sorted(protocol_counts.items())
-                ]),
-                hide_index=True,
+            protocol_frame = pd.DataFrame([
+                {"protocol": protocol, "observations": count}
+                for protocol, count in sorted(protocol_counts.items())
+            ]).set_index("protocol")
+            st.bar_chart(protocol_frame)
+            protocol_filter = st.selectbox(
+                "Filter OT flows by protocol",
+                ["all"] + sorted(protocol_counts),
+                key="ot_protocol_filter",
             )
+            zone_values = sorted({
+                zone
+                for item in ot_flows
+                for zone in (item["flow"].get("source_zone"), item["flow"].get("destination_zone"))
+                if zone
+            })
+            zone_filter = st.selectbox(
+                "Filter OT flows by zone",
+                ["all"] + zone_values,
+                key="ot_zone_filter",
+            )
+        else:
+            protocol_filter = "all"
+            zone_filter = "all"
         if ot_topology:
             st.markdown("**Observed zone-to-zone communication**")
             st.dataframe(pd.DataFrame(ot_topology), hide_index=True)
@@ -721,6 +752,18 @@ def main() -> None:
 
         if ot_flows:
             st.markdown("**Recent passive OT flow evidence**")
+            visible_flows = [
+                item for item in ot_flows
+                if (protocol_filter == "all" or item["protocol"] == protocol_filter)
+                and (
+                    zone_filter == "all"
+                    or zone_filter in {
+                        item["flow"].get("source_zone"),
+                        item["flow"].get("destination_zone"),
+                    }
+                )
+            ]
+            st.caption(f"Showing {len(visible_flows)} of {len(ot_flows)} stored flow records.")
             st.dataframe(pd.DataFrame([
                 {
                     "observed_at": item["flow"]["observed_at"],
@@ -735,7 +778,7 @@ def main() -> None:
                     "packets": item["flow"]["packet_count"],
                     "bytes": item["flow"]["byte_count"],
                 }
-                for item in ot_flows
+                for item in visible_flows
             ]), hide_index=True)
         else:
             st.info("No passive OT flow metadata has been ingested.")
