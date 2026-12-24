@@ -72,3 +72,21 @@ The current head passed the complete Python 3.11/3.12/3.13 CI matrix, including 
 ## Evidence-size hardening
 
 Authentication correlation retains only the latest configured threshold of failure event IDs plus the success event ID in each alert. The description still reports the total failures observed in the active window. This keeps the alert timeline bounded during unusually noisy bursts while preserving enough linked events to demonstrate the detection sequence. A regression test exercises a 5,000-failure burst.
+
+
+## Latest full verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51509063558 (run 467)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51509063558)  
+**Commit:** `b7b0c83e657d0eb0c82e1590b8043258dae50f36`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 169 passed |
+| 3.12 | Passed | 169 passed |
+| 3.13 | Passed | 169 passed |
+
+The controlled OT software-lab harness completed for both generated sensor formats in every matrix job. Each format reported zero unexplained loss. Observed in-process ingestion rates (Zeek-shaped / Suricata-shaped) were 2,498.75 / 2,450.68 records/s on Python 3.11, 2,777.42 / 2,898.67 records/s on Python 3.12, and 2,762.31 / 2,665.43 records/s on Python 3.13. These are measurements from GitHub-hosted runners, not live sensor throughput or production capacity.
+
+The synthetic detection/storage benchmark inserted 2,100 events per job and verified that the persisted count matched. Event insertion observations were 501.83 records/s (3.11), 601.38 records/s (3.12), and 1,412.59 records/s (3.13); correlation processing observations were 652,593.23, 616,658.95, and 666,556.84 events/s respectively. The 3.13 runner used a different hosted platform from the 3.11/3.12 runners, so these results are not directly comparable. No event-retention deletion was exercised.
+
+The same verified commit includes bounded OT spool capacity (100,000 pending records by default), transactional all-or-nothing enqueue at capacity, owner-only POSIX database-file permissions, SQLite busy timeout, primary-key-authoritative replay identity, and graceful reporting of SQLite open/storage errors. Regression coverage verifies capacity rollback, invalid identities, replay identity integrity, file permissions and database-open failure handling.
