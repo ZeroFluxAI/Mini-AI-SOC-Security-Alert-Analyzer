@@ -152,6 +152,41 @@ def run_preflight(database_path: str | Path | None = None) -> list[PreflightChec
     except ValueError as exc:
         checks.append(PreflightCheck("ERROR", "In-process rate limit", str(exc)))
 
+    # Host integration is informational and read-only: never install packages or
+    # launch network sensors as part of a deployment preflight.
+    try:
+        from minisoc.platform_tools import detect_platform, discover_tools
+
+        detected = detect_platform()
+        checks.append(PreflightCheck(
+            "INFO", "Host platform",
+            f"{detected.distro_name}; family={detected.family}; "
+            f"package manager={detected.package_manager or 'unknown'}",
+        ))
+        if detected.system == "Linux":
+            native_sensors = discover_tools(
+                detected, tool_names=("zeek", "suricata"), query_packages=False
+            )
+            available = [
+                f"{item.name}={item.path}" for item in native_sensors if item.available
+            ]
+            missing = [
+                item.name for item in native_sensors if not item.available
+            ]
+            detail = "; ".join(available) if available else "no sensor binaries found on PATH"
+            if missing:
+                detail += f"; missing: {', '.join(missing)}"
+            checks.append(PreflightCheck("INFO", "Native OT sensor tools", detail))
+        else:
+            checks.append(PreflightCheck(
+                "INFO", "Native OT sensor tools",
+                "host is not Linux; Zeek/Suricata host discovery was skipped",
+            ))
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        checks.append(PreflightCheck(
+            "WARN", "Native OT sensor discovery", f"read-only discovery unavailable: {exc}"
+        ))
+
     return checks
 
 
