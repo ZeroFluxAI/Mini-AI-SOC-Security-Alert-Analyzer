@@ -587,7 +587,7 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
 
     assert not app.exception
     assert any(url.endswith("/api/v1/collectors/health") for url in requested)
-    assert any("Showing 1 of 1 stored flow records." in item.value for item in app.caption)
+    assert any("Showing 1 of 1 records in this time window." in item.value for item in app.caption)
 
 
 def test_collector_health_rows_classifies_stale_missing_and_invalid_heartbeats():
