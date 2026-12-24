@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-This runbook covers verified SQLite snapshots for the documented single-node deployment. The application backup command checks SQLite integrity and the audit hash chain. It does not encrypt files, schedule jobs, enforce retention, or replicate backups. Those controls must be supplied by the deployment environment.
+This runbook covers verified SQLite snapshots for the documented single-node deployment. The application backup command first verifies the expected Mini SOC database tables/columns, then checks SQLite integrity and the audit hash chain. It does not encrypt files, schedule jobs, enforce retention, or replicate backups. Those controls must be supplied by the deployment environment.
 
 **No backup schedule or retention deletion is configured by this repository.** Select and approve recovery-point objectives (RPO), recovery-time objectives (RTO), retention duration, encryption-key custody and off-host storage before production use.
 
@@ -70,7 +70,7 @@ This example creates and verifies the local snapshot only. A separate protected 
 
 1. Select an encrypted backup and verify its checksum against the separately stored manifest.
 2. Decrypt it to a restricted temporary directory on the restore host.
-3. Restore to a new, empty database path. The command refuses to overwrite a non-empty destination.
+3. Restore to a new database path that does not already exist. The command rejects existing files (including empty files), directories and symlinks; it validates the Mini SOC schema before opening the source with migration-capable code, restores to a private temporary file, verifies integrity/audit-chain state, then publishes with an atomic no-clobber link.
 
 ```bash
 age -d -i /secure/key-store/minisoc-restore-identity.txt \
@@ -82,7 +82,7 @@ python -m minisoc.backup \
   --database /secure-restore/minisoc-restored.sqlite3
 ```
 
-4. Confirm the restore command exits successfully. It checks source and restored SQLite integrity and audit-chain validity.
+4. Confirm the restore command exits successfully. It checks the source Mini SOC schema, source and restored SQLite integrity, and audit-chain validity. It does not overwrite or follow an existing destination path.
 5. Start a separate test instance against the restored path:
 
 ```bash
