@@ -42,7 +42,8 @@ def validate_ollama_base_url(base_url: str) -> str:
         pass
     if not is_loopback:
         raise ValueError("Ollama endpoint must resolve to a loopback literal or localhost")
-    return f"http://{host}" + (f":{port}" if port is not None else "")
+    authority_host = f"[{host}]" if ":" in host else host
+    return f"http://{authority_host}" + (f":{port}" if port is not None else "")
 
 
 def build_advisory_prompt(alert: Alert, events: list[SecurityEvent]) -> str:
