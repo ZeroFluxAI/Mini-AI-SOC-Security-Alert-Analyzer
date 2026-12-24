@@ -12,10 +12,44 @@ from pathlib import Path
 from minisoc.store import EventStore
 
 
+def _require_minisoc_database(database: str | Path) -> None:
+    """Reject arbitrary SQLite files before EventStore migrations can modify them."""
+    required_columns = {
+        "events": {"event_id", "payload"},
+        "assets": {"asset_id", "payload"},
+        "audit_log": {"payload"},
+    }
+    try:
+        with sqlite3.connect(database) as connection:
+            tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            missing_tables = set(required_columns) - tables
+            if missing_tables:
+                raise RuntimeError(
+                    "file is not a Mini SOC database; required tables are missing"
+                )
+            for table, expected in required_columns.items():
+                columns = {
+                    row[1] for row in connection.execute(
+                        f"PRAGMA table_info({table})"
+                    ).fetchall()
+                }
+                if not expected.issubset(columns):
+                    raise RuntimeError(
+                        f"file is not a valid Mini SOC database; {table} schema is incomplete"
+                    )
+    except sqlite3.Error as exc:
+        raise RuntimeError("Mini SOC database schema validation failed") from exc
+
+
 def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path:
     source_path = Path(database)
     if not source_path.is_file():
         raise FileNotFoundError(f"database file does not exist: {source_path}")
+    _require_minisoc_database(source_path)
     destination_dir = Path(output_dir)
     destination_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -52,7 +86,7 @@ def create_verified_backup(database: str | Path, output_dir: str | Path) -> Path
 
 
 def restore_verified_backup(backup_path: str | Path, destination: str | Path) -> Path:
-    """Restore a verified snapshot to a new path without following or replacing links."""
+    """Restore a verified snapshot to a new, absent path without following or replacing links."""
     source_path = Path(backup_path)
     target_path = Path(destination)
     if not source_path.is_file():
@@ -68,6 +102,7 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
             raise FileExistsError("restore destination already contains data")
         raise FileExistsError("restore destination already exists; choose a new path")
 
+    _require_minisoc_database(source_path)
     with sqlite3.connect(source_path) as connection:
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if not integrity or integrity[0] != "ok":
