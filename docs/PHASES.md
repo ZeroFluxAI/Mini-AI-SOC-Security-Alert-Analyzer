@@ -84,7 +84,7 @@ Initial implementation:
 - [x] Draft an evidence-aware retention design covering event classes, alert/incident references, legal holds, audit-chain preservation, archives and deletion release gates ([design](EVENT-RETENTION-POLICY-DESIGN.md)).
 - [ ] Obtain owner/legal/OT approval for retention periods and implement/test enforcement only after the policy is approved.
 - [x] Document a repeatable deployment preflight and service-health checklist ([checklist](DEPLOYMENT-PREFLIGHT.md)).
-- [ ] Add an automated preflight command after the checklist's environment and deployment assumptions are validated.
+- [x] Add a read-only automated preflight command for Python version, database integrity/audit chain, API credentials, rate-limit configuration and database permissions; cover it with regression tests.
 - [ ] Validate reverse-proxy TLS, network restrictions, backup recovery and capacity on a dedicated target host.
 
 Phase 5 is in progress. The request-size cap and optional in-process rate limiter are application-level guardrails, not substitutes for proxy-level request limits/rate controls, TLS termination, distributed throttling or host resource controls.
