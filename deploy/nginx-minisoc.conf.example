@@ -27,6 +27,8 @@ server {
 
     limit_req zone=minisoc_api burst=20 nodelay;
     limit_conn minisoc_conn 20;
+    limit_req_status 429;
+    limit_conn_status 429;
 
     location / {
         proxy_pass http://127.0.0.1:8765;
