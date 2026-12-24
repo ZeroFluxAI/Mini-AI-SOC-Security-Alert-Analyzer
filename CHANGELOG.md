@@ -50,7 +50,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - GitHub Actions run 51596385311 (run 830) passed 222 tests on each of Python 3.11, 3.12 and 3.13 on the branch head after dashboard time-window integration and representative OT UI regression coverage.
 - GitHub Actions run 51597422398 (run 844) passed 222 tests on each of Python 3.11, 3.12 and 3.13; added ephemeral Nginx syntax/HTTPS proxy/body-limit validation and `systemd-analyze verify` for the service unit.
 - GitHub Actions PR run 51598003682 (run 859) passed 222 tests on each of Python 3.11, 3.12 and 3.13 on the reviewed branch head, including Nginx HTTPS proxy/body-limit validation and systemd unit static verification.
-- Branch-head CI run 51629339212 passed the full Python test matrix, lint, wheel/install smoke tests, controlled OT software-lab validation and synthetic storage benchmark on Python 3.11–3.13. The dependency audit could not map the VCS-only Pillow development build to PyPI; the next commit isolates its regression test and audits remaining installed dependencies.
+- Branch-head CI run 51630628470 passed the full Python 3.11–3.13 matrix, wheel/install smoke tests, lint, API/CSV tests, controlled OT software-lab validation and synthetic storage benchmarks. The dependency audit and Bandit passed; the VCS-only Pillow build is separately regression-tested and excluded from the PyPI audit. CodeQL run 51630628461 completed successfully; alert counts were not independently reviewed.
 - This is automated software validation only; live local Ollama, physical OT, target-hardware and clean-host operational acceptance remain separate gates.
 - Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
   reported zero unexplained loss.
