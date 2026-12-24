@@ -8,7 +8,6 @@ import sqlite3
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
 
 
 @dataclass(frozen=True)
@@ -67,7 +66,7 @@ def run_preflight(database_path: str | Path | None = None) -> list[PreflightChec
         ))
     else:
         try:
-            uri = f"file:{quote(str(path.resolve()))}?mode=ro"
+            uri = f"{path.resolve().as_uri()}?mode=ro"
             with sqlite3.connect(uri, uri=True) as connection:
                 integrity = connection.execute("PRAGMA integrity_check").fetchone()
                 if not integrity or integrity[0] != "ok":
