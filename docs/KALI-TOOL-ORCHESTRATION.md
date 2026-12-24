@@ -6,7 +6,7 @@ Mini SOC can invoke a fixed catalogue of defensive tools on Kali Linux through t
 Install the Pillow build prerequisites, then install Mini SOC in an isolated Kali virtual environment and create a private evidence directory:
     
     sudo apt update && sudo apt install -y libjpeg-dev zlib1g-dev python3-venv git
-    git clone --branch feature/kali-tool-orchestration-tiered-ai https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
+    git clone --branch audit/reliability-hardening-20261224 https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
     python3 -m venv ~/.venvs/minisoc
     ~/.venvs/minisoc/bin/python -m pip install -e ~/Mini-AI-SOC
     mkdir -p ~/minisoc-evidence
@@ -37,7 +37,7 @@ Tool output is saved as bounded stdout/stderr files plus JSON and Markdown repor
 - Only named profiles and fixed argument templates are accepted; arbitrary shell commands are not supported.
 - Python uses argument arrays with shell=False.
 - Evidence paths must resolve under MINISOC_EVIDENCE_ROOT.
-- Execution time and captured output are bounded.
+- Execution time and captured output are bounded; timed-out process groups are terminated.\n- Mini SOC/API/AI credentials are not inherited by launched security-tool processes.\n- Report directories/files are restricted to owner access on POSIX; symlink output redirection is rejected.
 - No Nmap active scans, exploitation, password attacks, PLC writes, OT protocol commands, remediation, quarantine or service restarts are included.
 - Offline PCAP analysis is preferred for OT. Never run active scans against production OT or safety-critical equipment.
 
