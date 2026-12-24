@@ -8,6 +8,7 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
+from minisoc.ai_contracts import AdvisoryValidationError, validate_advisory_output
 from minisoc.ai_advisor import (
     AIAdvisoryError,
     MAX_RESPONSE_BYTES,
@@ -101,7 +102,11 @@ def request_remote_advisory(
         raise AIAdvisoryError("Remote AI returned an invalid chat-completions response") from exc
     if not isinstance(advisory, str) or not advisory.strip():
         raise AIAdvisoryError("Remote AI returned no advisory text")
-    return advisory.strip()[:MAX_RESPONSE_BYTES]
+    try:
+        validated = validate_advisory_output(advisory, events)
+    except AdvisoryValidationError as exc:
+        raise AIAdvisoryError(str(exc)) from exc
+    return validated.model_dump_json()
 
 
 def request_tiered_advisories(
