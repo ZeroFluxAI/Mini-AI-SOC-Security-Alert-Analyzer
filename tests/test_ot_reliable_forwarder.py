@@ -163,3 +163,25 @@ def test_new_spool_database_uses_owner_only_permissions_on_posix(tmp_path):
     mode = stat.S_IMODE(path.stat().st_mode)
     assert mode == 0o600
     spool.close()
+
+
+def test_main_reports_sqlite_open_failure_without_traceback(tmp_path, monkeypatch, capsys):
+    import sqlite3
+
+    source = tmp_path / "empty.jsonl"
+    source.write_text("", encoding="utf-8")
+    monkeypatch.setenv("MINISOC_API_TOKEN", "x" * 32)
+    monkeypatch.setattr(
+        sys, "argv",
+        ["ot_reliable_forwarder.py", "--input", str(source), "--format", "zeek"],
+    )
+
+    def fail_open(_path):
+        raise sqlite3.OperationalError("database is full")
+
+    monkeypatch.setattr(reliable, "OTSpool", fail_open)
+    assert reliable.main() == 1
+    error = capsys.readouterr().err
+    assert "SQLite" not in error
+    assert "unknown record(s)" in error
+    assert "database is full" in error
