@@ -24,6 +24,8 @@ Replace the documentation-only address with your authorized Kali VM address. SSH
 ## Profiles
 - host-audit: Lynis, ss and journalctl for local read-only host posture and service inventory.
 - filesystem-audit: Trivy filesystem scanner for vulnerabilities, misconfigurations and secret patterns in a selected directory.
+- endpoint-audit: fixed, read-only osquery queries for process inventory, listening ports and logged-in users.
+- malware-scan: ClamAV recursive detection-only scan of a selected directory; no quarantine or deletion flags are used.
 - offline-pcap: Zeek, Suricata and TShark analysis of a capture file; no live capture or active probes.
 
 Tool output is saved as bounded stdout/stderr files plus JSON and Markdown reports. Tool exit status is not a security verdict. Validate tool versions, scope and evidence before importing findings.
@@ -33,7 +35,7 @@ Tool output is saved as bounded stdout/stderr files plus JSON and Markdown repor
 - Python uses argument arrays with shell=False.
 - Evidence paths must resolve under MINISOC_EVIDENCE_ROOT.
 - Execution time and captured output are bounded.
-- No Nmap active scans, exploitation, password attacks, PLC writes, OT protocol commands, remediation or service restarts are included.
+- No Nmap active scans, exploitation, password attacks, PLC writes, OT protocol commands, remediation, quarantine or service restarts are included.
 - Offline PCAP analysis is preferred for OT. Never run active scans against production OT or safety-critical equipment.
 
 ## AI deployment tiers
