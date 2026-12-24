@@ -2,5 +2,6 @@
 # The root pyproject.toml remains the canonical full development environment.
 pandas>=2.2,<4
 plotly>=5.24,<8
+Pillow>=13.1.0,<14
 requests>=2.32,<3
 streamlit>=1.40,<2
