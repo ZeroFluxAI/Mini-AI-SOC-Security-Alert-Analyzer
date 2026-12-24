@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from minisoc.detection import Alert
 from minisoc.models import Severity
@@ -31,6 +31,7 @@ def test_recent_open_alert_merges_new_evidence_for_same_rule_and_host():
     record = records[0]
     assert record.alert.alert_id == first.alert_id
     assert set(record.alert.event_ids) == set(first.event_ids + second.event_ids)
+    assert all(isinstance(item, UUID) for item in record.alert.event_ids)
     assert record.version == 2
     assert any(
         item.action == "alert.evidence_merged"
