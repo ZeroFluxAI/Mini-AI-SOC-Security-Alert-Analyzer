@@ -25,14 +25,16 @@ PROFILES: dict[str, list[dict[str, Any]]] = {
     ],
 }
 
-def _safe_child_path(raw: str, must_exist: bool) -> Path:
-    candidate = Path(raw).expanduser().resolve(strict=must_exist)
+def _safe_child_path(raw: str, must_be_dir: bool = False) -> Path:
+    candidate = Path(raw).expanduser().resolve(strict=True)
     try:
         candidate.relative_to(EVIDENCE_ROOT)
     except ValueError as exc:
         raise ValueError(f"path must be inside configured evidence root: {EVIDENCE_ROOT}") from exc
-    if must_exist and not candidate.is_file():
-        raise ValueError("input must be a regular file")
+    if must_be_dir and not candidate.is_dir():
+        raise ValueError("filesystem-audit target must be a directory")
+    if not must_be_dir and not candidate.is_file():
+        raise ValueError("offline-pcap input must be a regular file")
     return candidate
 
 def _read_bounded(stream: Any) -> str:
@@ -68,9 +70,7 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
         raise ValueError("host-audit does not accept a target path")
     if profile != "host-audit" and not target:
         raise ValueError(f"{profile} requires --target inside the evidence root")
-    target_path = _safe_child_path(target, True) if target else None
-    if profile == "filesystem-audit" and not target_path.is_dir():
-        raise ValueError("filesystem-audit target must be a directory")
+    target_path = _safe_child_path(target, profile == "filesystem-audit") if target else None
     destination = Path(output_dir).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
     try: destination.chmod(0o700)
