@@ -27,6 +27,7 @@ from minisoc.rate_limits import RequestRateLimitMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
+from minisoc.playbooks import Playbook, get_playbook, list_playbooks
 from minisoc.ot_visibility import (
     OTFlowBatch, OTFlowRecord, OTIngestResult, OTTopologyEdge,
     identify_protocol, service_endpoint_ip,
@@ -49,6 +50,7 @@ from minisoc.workflows import (
     Incident,
     IncidentCreate,
     IncidentNoteCreate,
+    PlaybookApprovalCreate,
     IncidentStatus,
     IncidentUpdate,
 )
@@ -663,6 +665,66 @@ def create_app(
             "exported_at": datetime.now(UTC),
             "evidence_note": "Original event evidence remains in the event store; this report contains references and case activity.",
         }
+
+    @application.get("/api/v1/playbooks", response_model=list[Playbook])
+    def get_playbooks(
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[Playbook]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return list_playbooks()
+
+    @application.get("/api/v1/playbooks/{playbook_id}", response_model=Playbook)
+    def get_playbook_template(
+        playbook_id: str,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> Playbook:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        playbook = get_playbook(playbook_id)
+        if playbook is None:
+            raise HTTPException(status_code=404, detail="playbook not found")
+        return playbook
+
+    @application.post(
+        "/api/v1/incidents/{incident_id}/playbook-approvals",
+        response_model=AuditRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def record_playbook_approval(
+        incident_id: UUID,
+        approval: PlaybookApprovalCreate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> AuditRecord:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+        playbook = get_playbook(approval.playbook_id)
+        if playbook is None:
+            raise HTTPException(status_code=404, detail="playbook not found")
+        step = next((item for item in playbook.steps if item.step_id == approval.step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail="playbook step not found")
+        if not step.approval_required:
+            raise HTTPException(
+                status_code=422, detail="this playbook step does not require an approval record"
+            )
+        return request.app.state.store.record_audit(
+            principal.subject, "incident.playbook_approval_recorded", "incident",
+            str(incident_id),
+            {
+                "playbook_id": approval.playbook_id,
+                "step_id": approval.step_id,
+                "decision": approval.decision.value,
+                "rationale": approval.rationale,
+                "execution": "not_performed",
+            },
+        )
 
     @application.get("/metrics", response_class=Response)
     def get_metrics(
