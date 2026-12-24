@@ -1,5 +1,7 @@
 """Evidence export helpers with spreadsheet-safe CSV output."""
+import html
 import json
+import re
 
 
 def sanitize_csv_cell(value):
@@ -25,31 +27,59 @@ def export_alerts_to_json(alerts_list):
     return json.dumps(alerts_list, indent=2, ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
+_MAX_MARKDOWN_EVIDENCE_ROWS = 1000
+
+
+def _safe_markdown_text(value, limit=1000):
+    """Escape untrusted log/alert text before embedding it in Markdown."""
+    text = "" if value is None else str(value)
+    text = html.escape(text, quote=False)
+    text = re.sub(r"[\\\x60*_{}\\[\\]()#+\\-.!|>]", lambda match: "\\\\" + match.group(0), text)
+    return re.sub(r"[\\r\\n\\t]+", " ", text)[:limit]
+
+
 def generate_markdown_incident_summary(alert, supporting_df):
-    """Generate a concise incident brief; escape table delimiters in evidence fields."""
-    summary = f"""# Incident Summary Report: {alert.get('rule_id')} - {alert.get('title')}
+    """Generate a bounded incident brief with escaped, untrusted evidence fields."""
+    total_events = len(supporting_df) if supporting_df is not None else 0
+    rule_id = _safe_markdown_text(alert.get("rule_id"), 128)
+    title = _safe_markdown_text(alert.get("title"), 300)
+    severity = _safe_markdown_text(alert.get("severity"), 64)
+    entity = _safe_markdown_text(alert.get("entity"), 256)
+    entity_type = _safe_markdown_text(alert.get("entity_type"), 128)
+    time_window = _safe_markdown_text(alert.get("time_window"), 256)
+    rationale = _safe_markdown_text(alert.get("rationale"), 2000)
+    summary = f"""# Incident Summary Report: {rule_id} - {title}
 
 ## Incident Overview
-- **Rule ID:** {alert.get('rule_id')}
-- **Severity:** {alert.get('severity')}
-- **Target Entity:** `{alert.get('entity')}` ({alert.get('entity_type')})
-- **Time Window:** {alert.get('time_window')}
-- **Rationale:** {alert.get('rationale')}
+- **Rule ID:** {rule_id}
+- **Severity:** {severity}
+- **Target Entity:** {entity} ({entity_type})
+- **Time Window:** {time_window}
+- **Rationale:** {rationale}
 
 ## Supporting Evidence Events
-Total supporting events captured: **{len(supporting_df) if supporting_df is not None else 0}**
+Total supporting events captured: **{total_events}**
 
 """
     if supporting_df is not None and not supporting_df.empty:
         summary += "| Timestamp | Event ID | Source IP | Action | Result |\n"
         summary += "|---|---|---|---|---|\n"
-        for _, row in supporting_df.iterrows():
+        evidence = supporting_df.head(_MAX_MARKDOWN_EVIDENCE_ROWS)
+        for _, row in evidence.iterrows():
             values = [
                 row.get("timestamp", ""), row.get("event_id", ""),
                 row.get("source_ip", ""), row.get("action", ""), row.get("result", ""),
             ]
-            cells = [str(value).replace("|", "\\|").replace("\n", " ") for value in values]
+            cells = [
+                _safe_markdown_text(value, 256)
+                for value in values
+            ]
             summary += "| " + " | ".join(cells) + " |\n"
+        if total_events > _MAX_MARKDOWN_EVIDENCE_ROWS:
+            summary += (
+                f"\n*Showing the first {_MAX_MARKDOWN_EVIDENCE_ROWS} of "
+                f"{total_events} supporting events.*\n"
+            )
     else:
         summary += "*No direct event rows found in the supplied evidence set.*\n"
 
