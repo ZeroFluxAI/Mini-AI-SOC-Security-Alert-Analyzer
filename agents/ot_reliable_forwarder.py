@@ -32,7 +32,11 @@ class OTSpool:
         if max_pending < 1:
             raise ValueError("max_pending must be at least 1")
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.path.parent.is_symlink():
+            raise ValueError("OT spool directory must not be a symlink")
+        if os.name == "posix":
+            self.path.parent.chmod(0o700)
         if self.path.is_symlink():
             raise ValueError("OT spool path must not be a symlink")
         # Create private regular files before SQLite opens them. O_NOFOLLOW prevents
