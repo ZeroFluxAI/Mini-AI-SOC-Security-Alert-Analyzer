@@ -6,11 +6,10 @@ import json
 import os
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, Request, build_opener
 
 from minisoc.ai_advisor import (
     AIAdvisoryError,
-    DEFAULT_TIMEOUT_SECONDS,
     MAX_RESPONSE_BYTES,
     _RejectRedirects,
     build_advisory_prompt,
