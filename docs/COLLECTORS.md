@@ -13,7 +13,7 @@ The source identity is taken from the configured collector API key subject. For 
 
 RFC5424 timestamps with an explicit timezone are preserved. RFC3164 timestamps omit year and timezone; the adapter preserves the original timestamp in raw evidence, marks the ambiguity and uses receive time for the canonical event timestamp. It does not guess a timezone.
 
-The parser enforces a 16 KiB message bound and rejects NUL bytes and invalid PRI values. It does not listen on UDP/TCP, implement TLS, provide buffering/retry, or manage collector enrollment. Use an upstream trusted forwarder and a TLS reverse proxy for any remote ingestion design.
+The parser enforces a 16 KiB message bound and rejects NUL bytes and invalid PRI values. It recognizes common failed/successful SSH authentication forms and PAM `user=` fields, stores an explicit normalized `user_identity`, and leaves the identity absent when the source message does not provide one. The correlation rule requires matching account identity rather than mixing multiple users on a shared host. It does not listen on UDP/TCP, implement TLS, provide buffering/retry, or manage collector enrollment. Use an upstream trusted forwarder and a TLS reverse proxy for any remote ingestion design.
 
 ## Normalized Windows/Linux host events
 
