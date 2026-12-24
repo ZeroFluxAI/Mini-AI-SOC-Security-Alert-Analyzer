@@ -91,3 +91,67 @@ def test_sensor_embedded_zone_labels_are_preserved():
     })
     assert suricata.source_zone == "IT-OT-DMZ"
     assert suricata.destination_zone == "OT-CELL-1"
+
+
+def test_one_shot_forwarder_rejects_mismatched_collector_acknowledgement():
+    import importlib.util
+    from pathlib import Path
+    from unittest.mock import patch
+
+    import pytest
+
+    script = Path(__file__).resolve().parents[1] / "agents" / "ot_sensor_forwarder.py"
+    spec = importlib.util.spec_from_file_location("ot_sensor_forwarder_ack_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Response:
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"accepted": 1, "duplicates": 0}
+
+    batch = {
+        "flow_id": "flow-1",
+        "observed_at": "2026-12-24T00:00:00+00:00",
+    }
+    with patch.object(module.requests, "post", return_value=Response()):
+        with pytest.raises(RuntimeError, match="do not match"):
+            module.forward_batches(
+                [batch, {**batch, "flow_id": "flow-2"}],
+                "http://127.0.0.1:8765",
+                "x" * 32,
+                batch_size=2,
+            )
+
+
+def test_one_shot_forwarder_rejects_negative_collector_acknowledgement():
+    import importlib.util
+    from pathlib import Path
+    from unittest.mock import patch
+
+    import pytest
+
+    script = Path(__file__).resolve().parents[1] / "agents" / "ot_sensor_forwarder.py"
+    spec = importlib.util.spec_from_file_location("ot_sensor_forwarder_negative_ack_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Response:
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"accepted": -1, "duplicates": 2}
+
+    batch = {"flow_id": "flow-1"}
+    with patch.object(module.requests, "post", return_value=Response()):
+        with pytest.raises(RuntimeError, match="invalid"):
+            module.forward_batches(
+                [batch], "http://127.0.0.1:8765", "x" * 32, batch_size=1,
+            )
