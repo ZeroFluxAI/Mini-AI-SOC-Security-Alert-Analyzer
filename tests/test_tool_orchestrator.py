@@ -84,3 +84,17 @@ def test_output_reader_caps_memory_and_marks_truncation():
     output = runner._drain_bounded(stream)
     assert len(output.encode("utf-8")) < runner.MAX_OUTPUT_BYTES + 100
     assert output.endswith("[output truncated]")
+
+
+def test_endpoint_audit_runs_fixed_host_queries_without_target(tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr(runner.shutil, "which", lambda binary: f"/usr/bin/{binary}")
+    monkeypatch.setattr(
+        runner, "_execute_command",
+        lambda command, timeout, cwd: (commands.append(command) or ("completed", 0, "[]", "")),
+    )
+    report = runner.run_profile("endpoint-audit", str(tmp_path))
+    assert report["summary"]["completed"] == 3
+    assert all(command[0] == "/usr/bin/osqueryi" for command in commands)
+    assert all(len(command) == 3 for command in commands)
+    assert all(command[1] == "--json" for command in commands)
