@@ -109,3 +109,40 @@ def test_markdown_report_escapes_table_delimiters():
     }])
     report = generate_markdown_incident_summary(alert, evidence)
     assert "GET /x\\|y" in report
+
+
+def test_markdown_report_escapes_untrusted_html_and_link_syntax():
+    alert = {
+        "rule_id": "TEST",
+        "title": "<img src=x onerror=alert(1)> [click](javascript:alert(1))",
+        "severity": "High",
+        "rationale": "<script>alert(1)</script>",
+    }
+    evidence = pd.DataFrame([{
+        "timestamp": "now", "event_id": "e1", "source_ip": "1.2.3.4",
+        "action": "<svg onload=alert(1)>|[open](javascript:x)",
+        "result": "failure",
+    }])
+    report = generate_markdown_incident_summary(alert, evidence)
+    assert "<img" not in report
+    assert "<script>" not in report
+    assert "<svg" not in report
+    assert "&lt;img" in report
+    assert r"\[click\]" in report
+    assert r"\|" in report
+
+
+def test_markdown_report_caps_rendered_evidence_rows():
+    evidence = pd.DataFrame({
+        "timestamp": ["now"] * 1001,
+        "event_id": [f"event-{index}" for index in range(1001)],
+        "source_ip": ["192.0.2.1"] * 1001,
+        "action": ["login"] * 1001,
+        "result": ["failure"] * 1001,
+    })
+    report = generate_markdown_incident_summary(
+        {"rule_id": "TEST", "title": "Large evidence set"}, evidence,
+    )
+    assert "Showing the first 1000 of 1001 supporting events" in report
+    assert "event-999" in report
+    assert "event-1000" not in report
