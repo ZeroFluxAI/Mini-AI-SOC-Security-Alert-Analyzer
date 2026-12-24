@@ -21,6 +21,8 @@ def test_preflight_checks_new_database_without_creating_it(tmp_path, monkeypatch
     assert checks["Database"].level == "INFO"
     assert checks["API authentication"].level == "PASS"
     assert checks["In-process rate limit"].level == "WARN"
+    assert checks["Host platform"].level == "INFO"
+    assert checks["Native OT sensor tools"].level == "INFO"
     assert not database.exists()
 
 
