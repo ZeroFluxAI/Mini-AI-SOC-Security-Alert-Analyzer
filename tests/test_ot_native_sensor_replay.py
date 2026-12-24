@@ -79,7 +79,7 @@ def test_parse_suricata_eve_ignores_non_flow_events(tmp_path):
     assert result["flow_records"] == 1
     assert result["ignored_non_flow_records"] == 2
     assert result["malformed_records"] == 0
-    assert result["protocol_hints"] == {"modbus_tcp": 1}
+    assert result["protocol_hints"] == {"modbus-tcp": 1}
 
 
 def test_native_replay_uses_installed_binaries_in_offline_read_mode(tmp_path):
