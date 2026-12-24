@@ -138,3 +138,19 @@ This limiter is a single-process guardrail. It is not distributed across multipl
 The API database path can now be selected at startup with `MINISOC_DB_PATH`, enabling an operator to point the service at a separately verified restore target. Backup creation and restore now pre-create SQLite files with owner-only POSIX permissions (0600) where supported; regression tests verify both snapshot and restored file modes. The backup command still validates SQLite integrity and the audit hash chain and refuses to overwrite a non-empty restore destination.
 
 The backup runbook documents operator-managed scheduling, external encryption, off-host storage, restore drills and safe service cutover. Automated scheduling, encryption at the application layer and retention deletion remain unimplemented. Both controlled OT sensor-format workloads continued to report zero unexplained loss in all three CI environments.
+
+
+## Read-only deployment preflight verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51511144223 (run 557)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51511144223)  
+**Verified commit:** `7a816c0134d9b945732c71ea570692c3bdc8c0de`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 181 passed |
+| 3.12 | Passed | 181 passed |
+| 3.13 | Passed | 181 passed |
+
+The new `python -m minisoc.preflight` command runs read-only checks for Python compatibility, database directory access, SQLite integrity, audit hash-chain validity, API credential configuration, and rate-limit environment settings. Tests verify it does not create a missing database, detects a tampered audit chain, and reports missing credentials or invalid rate settings. It is an operator preflight, not a production certification or live service/proxy test.
+
+The controlled OT software-lab harness also completed in all three matrix jobs with zero unexplained loss for both generated sensor formats. No physical OT equipment or production network was involved.
