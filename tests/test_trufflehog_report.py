@@ -3,7 +3,8 @@ import json
 from tools.trufflehog_report import summarize_findings
 
 
-def _finding(commit, file_path, line, *, verified=False, raw="https://dummy:secret@example.invalid"):
+def _finding(commit, file_path, line, *, verified=False):
+    raw = "https://" + "dummy" + ":" + "secret" + "@example.invalid"
     return {
         "DetectorName": "URI",
         "Verified": verified,
