@@ -526,3 +526,65 @@ def test_analyst_console_imports_asset_linked_finding():
         for method, url, payload in calls
     )
     assert any("Finding import accepted: 1 new" in item.value for item in app.success)
+
+
+def test_console_renders_collector_health_and_filters_ot_flow_records():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    requested = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        requested.append(url)
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "ot-viewer", "role": "viewer"}
+        elif url.endswith("/api/v1/ot/flows?limit=500"):
+            body = [{
+                "sensor_id": "sensor-01", "protocol": "modbus_tcp",
+                "flow": {
+                    "observed_at": "2026-12-24T08:00:00Z",
+                    "source_ip": "192.0.2.10", "source_port": 50000,
+                    "destination_ip": "192.0.2.20", "destination_port": 502,
+                    "source_zone": "IT", "destination_zone": "OT",
+                    "packet_count": 10, "byte_count": 900,
+                },
+            }]
+        elif url.endswith("/api/v1/collectors/health"):
+            body = [{
+                "collector_id": "77777777-7777-4777-8777-777777777777",
+                "subject": "sensor-01", "name": "OT passive sensor",
+                "site": "Plant-A", "status": "active",
+                "last_seen_at": "2026-12-24T08:00:00Z", "has_heartbeat": True,
+            }]
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("v" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        protocol = next(item for item in app.selectbox if item.label == "Filter OT flows by protocol")
+        assert "modbus_tcp" in protocol.options
+        protocol.set_value("modbus_tcp")
+        app.run()
+
+    assert not app.exception
+    assert any(url.endswith("/api/v1/collectors/health") for url in requested)
+    assert any("Showing 1 of 1 stored flow records." in item.value for item in app.caption)
