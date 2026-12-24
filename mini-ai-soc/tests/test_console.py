@@ -588,3 +588,47 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
     assert not app.exception
     assert any(url.endswith("/api/v1/collectors/health") for url in requested)
     assert any("Showing 1 of 1 stored flow records." in item.value for item in app.caption)
+
+
+def test_collector_health_rows_classifies_stale_missing_and_invalid_heartbeats():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    rows = CONSOLE.collector_health_rows([
+        {
+            "name": "fresh-sensor", "status": "active",
+            "last_seen_at": "2026-12-24T11:59:00Z", "has_heartbeat": True,
+        },
+        {
+            "name": "stale-sensor", "status": "active",
+            "last_seen_at": "2026-12-24T11:50:00Z", "has_heartbeat": True,
+        },
+        {
+            "name": "never-seen", "status": "active",
+            "last_seen_at": None, "has_heartbeat": False,
+        },
+        {
+            "name": "bad-clock", "status": "active",
+            "last_seen_at": "not-a-timestamp", "has_heartbeat": True,
+        },
+        {
+            "name": "revoked-sensor", "status": "revoked",
+            "last_seen_at": "2026-12-24T11:00:00Z", "has_heartbeat": True,
+        },
+    ], stale_after_seconds=300, now=now)
+
+    assert [row["heartbeat_state"] for row in rows] == [
+        "healthy", "stale", "never", "unknown_timestamp", "inactive",
+    ]
+    assert rows[0]["seconds_since_heartbeat"] == 60
+    assert rows[1]["seconds_since_heartbeat"] == 600
+    assert rows[2]["seconds_since_heartbeat"] is None
+
+
+def test_collector_health_rows_rejects_naive_clock_and_unbounded_threshold():
+    from datetime import datetime
+
+    with pytest.raises(ValueError, match="between 1 and 86400"):
+        CONSOLE.collector_health_rows([], stale_after_seconds=0)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        CONSOLE.collector_health_rows([], now=datetime(2026, 12, 24))
