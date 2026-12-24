@@ -100,7 +100,6 @@ class SecurityEventSummary(BaseModel):
     source_type: str
     event_type: str
     severity: Severity
-    tags: list[str]
 
     @classmethod
     def from_event(cls, event: SecurityEvent) -> "SecurityEventSummary":
@@ -112,5 +111,4 @@ class SecurityEventSummary(BaseModel):
             source_type=event.source_type,
             event_type=event.event_type,
             severity=event.severity,
-            tags=event.tags,
         )
