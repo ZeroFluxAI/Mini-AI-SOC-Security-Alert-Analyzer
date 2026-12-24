@@ -151,8 +151,8 @@ def test_findings_import_rejects_duplicate_batch_identity():
 def test_finding_csv_parser_validates_headers_rows_and_limits():
     asset_id = "77777777-7777-4777-8777-777777777777"
     csv_text = (
-        "asset_id,category,source,external_id,title,severity,description,remediation\\n"
-        f'{asset_id},vulnerability,scanner,CVE-2026-54321,"Example CVE",high,Imported,Review patch\\n'
+        "asset_id,category,source,external_id,title,severity,description,remediation\n"
+        f'{asset_id},vulnerability,scanner,CVE-2026-54321,"Example CVE",high,Imported,Review patch\n'
     )
     parsed = parse_finding_csv(csv_text)
     assert len(parsed) == 1
@@ -162,9 +162,9 @@ def test_finding_csv_parser_validates_headers_rows_and_limits():
     import pytest
 
     with pytest.raises(ValueError, match="headers"):
-        parse_finding_csv("asset_id,category,source,title,unexpected\\n")
+        parse_finding_csv("asset_id,category,source,title,unexpected\n")
     with pytest.raises(ValueError, match="duplicate"):
-        parse_finding_csv("asset_id,asset_id,category,source,title\\n")
+        parse_finding_csv("asset_id,asset_id,category,source,title\n")
 
 
 def test_findings_csv_import_api_is_authenticated_and_asset_linked():
@@ -172,8 +172,8 @@ def test_findings_csv_import_api_is_authenticated_and_asset_linked():
     with TestClient(create_app(store, TOKENS)) as client:
         asset_id = create_asset(client)
         csv_text = (
-            "asset_id,category,source,external_id,title,severity\\n"
-            f'{asset_id},configuration,baseline,CFG-001,"Weak SSH setting",medium\\n'
+            "asset_id,category,source,external_id,title,severity\n"
+            f'{asset_id},configuration,baseline,CFG-001,"Weak SSH setting",medium\n'
         )
         denied = client.post(
             "/api/v1/findings/import-csv",
