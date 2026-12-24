@@ -110,4 +110,4 @@ jobs:
       - name: Audit installed Python dependencies
         run: pip-audit --strict
       - name: Scan maintained and legacy Python source
-        run: bandit -r src agents tools mini-ai-soc/src -ll
+        run: bandit -r src agents tools mini-ai-soc/app.py mini-ai-soc/console.py mini-ai-soc/src -ll
