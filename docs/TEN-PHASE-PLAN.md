@@ -57,7 +57,7 @@
 **Exit evidence:** role/permission matrix, lifecycle transition tests, concurrent-update tests, evidence traceability and complete audit records.
 
 ## Phase 7 — Vulnerability and configuration management
-**Status:** Not implemented as a complete workstream.
+**Status:** Initial imported-finding and remediation-tracking scope implemented; CI passed 207 tests on Python 3.11–3.13. External scanner connectors and continuous configuration-baseline collection remain open.
 - Add asset-linked software/configuration findings from safe imported sources and operator-supplied data.
 - Track severity, affected asset, source, observed time, remediation owner, status and verification evidence.
 - Support authenticated imports and bounded CSV/JSON validation; avoid active OT scanning.
