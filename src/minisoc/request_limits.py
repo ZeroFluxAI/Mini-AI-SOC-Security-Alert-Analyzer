@@ -30,17 +30,23 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = dict(scope.get("headers", []))
-        raw_length = headers.get(b"content-length")
+        header_items = scope.get("headers", [])
+        content_lengths = [
+            value for name, value in header_items if name.lower() == b"content-length"
+        ]
+        has_transfer_encoding = any(
+            name.lower() == b"transfer-encoding" for name, _ in header_items
+        )
+        if len(content_lengths) > 1 or (content_lengths and has_transfer_encoding):
+            await self._reject(send, 400, "ambiguous request framing headers")
+            return
+
+        raw_length = content_lengths[0] if content_lengths else None
         if raw_length is not None:
-            try:
-                content_length = int(raw_length)
-            except ValueError:
+            if not raw_length or any(byte < 48 or byte > 57 for byte in raw_length):
                 await self._reject(send, 400, "invalid Content-Length header")
                 return
-            if content_length < 0:
-                await self._reject(send, 400, "invalid Content-Length header")
-                return
+            content_length = int(raw_length)
             if content_length > self.max_bytes:
                 await self._reject(send, 413, "request body exceeds configured limit")
                 return
