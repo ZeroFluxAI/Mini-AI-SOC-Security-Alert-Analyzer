@@ -90,3 +90,19 @@ The controlled OT software-lab harness completed for both generated sensor forma
 The synthetic detection/storage benchmark inserted 2,100 events per job and verified that the persisted count matched. Event insertion observations were 501.83 records/s (3.11), 601.38 records/s (3.12), and 1,412.59 records/s (3.13); correlation processing observations were 652,593.23, 616,658.95, and 666,556.84 events/s respectively. The 3.13 runner used a different hosted platform from the 3.11/3.12 runners, so these results are not directly comparable. No event-retention deletion was exercised.
 
 The same verified commit includes bounded OT spool capacity (100,000 pending records by default), transactional all-or-nothing enqueue at capacity, owner-only POSIX database-file permissions, SQLite busy timeout, primary-key-authoritative replay identity, and graceful reporting of SQLite open/storage errors. Regression coverage verifies capacity rollback, invalid identities, replay identity integrity, file permissions and database-open failure handling.
+
+
+## API request-framing hardening verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51509394632 (run 480)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51509394632)  
+**Verified commit:** `ba12b7ce19761ce5fec376ded4ddbc4bb76be6de`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 170 passed |
+| 3.12 | Passed | 170 passed |
+| 3.13 | Passed | 170 passed |
+
+The added ASGI request-framing tests passed in all three versions. The middleware rejects duplicate Content-Length fields, requests combining Content-Length with Transfer-Encoding, and non-decimal Content-Length values before route parsing. Existing declared-size and streamed-body limits also passed. The controlled OT software-lab harness continued to report zero unexplained loss for both generated sensor formats in all three matrix jobs.
+
+This validates application middleware behavior in CI; it does not replace request-smuggling defenses and request-size limits at the reverse proxy and ASGI server.
