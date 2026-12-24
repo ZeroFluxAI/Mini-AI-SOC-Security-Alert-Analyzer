@@ -7,7 +7,20 @@ semantic versioning; unreleased work is tracked separately from published releas
 
 Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
 
-### Added\n- Single-node systemd service and protected environment templates with deployment, verification and rollback guidance.\n- API response security headers and weekly Dependabot dependency update checks.\n- Industrial dashboard enhancements for collector heartbeat health, protocol distribution and filtered passive OT flow review.\n- Asset-linked vulnerability/configuration finding imports (bounded JSON/CSV), deterministic deduplication and versioned remediation tracking with audit records.\n- Incident case notes, append-only activity timeline and JSON report export, with analyst authorization and audit-chain recording.\n- Manual incident playbooks for identity, endpoint and OT triage, including explicit approval-decision audit records and no automated execution.\n- Optional analyst-triggered local Ollama advisory endpoint, disabled by default, loopback-only, evidence-bounded and advisory-only.
+### Added
+- Single-node systemd service and protected environment templates with deployment, verification and rollback guidance.
+- API response security headers and weekly Dependabot dependency update checks.
+- Industrial dashboard enhancements for collector heartbeat health, protocol distribution and filtered passive OT flow review.
+- Asset-linked vulnerability/configuration finding imports (bounded JSON/CSV), deterministic deduplication and versioned remediation tracking with audit records.
+- Incident case notes, append-only activity timeline and JSON report export, with analyst authorization and audit-chain recording.
+- Manual incident playbooks for identity, endpoint and OT triage, including explicit approval-decision audit records and no automated execution.
+- Optional analyst-triggered local Ollama advisory endpoint, disabled by default, loopback-only, evidence-bounded and advisory-only.
+- SARIF 2.1.0 scanner-report file import with explicit artifact-URI-to-asset mapping and bounded severity normalization.
+- Industrial dashboard heartbeat freshness classification and 1-hour/24-hour/7-day/all-returned OT flow windows.
+- Python-traced peak allocation measurement in the synthetic detection/storage benchmark.
+- Loopback HTTP protocol-stub integration tests for local Ollama request/response bounds.
+- Illustrative Nginx TLS reverse-proxy template with edge request and connection limits.
+- Clean-wheel CI smoke test now installs dependencies, starts the API, and verifies health, authentication and asset reads.
 - Local-first FastAPI SOC service with versioned event ingestion and SQLite persistence.
 - IT/OT asset inventory, alert and incident workflows, role-based API-key access,
   collector enrollment/rotation/revocation, and hash-chained audit records.
@@ -24,6 +37,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 ### Validation
 - Ten-phase roadmap and pre-1.0 metadata are in place.
 - GitHub Actions run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
+- GitHub Actions run 51595972958 (run 824) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation and synthetic detection/storage benchmark passed.
 - This is automated software validation only; live local Ollama, physical OT, target-hardware and clean-host operational acceptance remain separate gates.
 - Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
   reported zero unexplained loss.
