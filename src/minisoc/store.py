@@ -1031,46 +1031,80 @@ class EventStore:
         """Compatibility wrapper for callers that ingest one passive flow."""
         return self.ingest_ot_flows_batch([record])[0]
 
-    def ingest_ot_device_log(self, record: OTDeviceLogRecord) -> tuple[bool, bool]:
-        """Persist a PLC/SCADA/engineering log, optional review alert and audit atomically."""
-        event = to_ot_log_event(record)
-        alert = detect_ot_device_log_alert(record, event)
-        event_payload = json.dumps(
-            event.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
-        )
-        with self._lock, closing(self._connect()) as conn, conn:
-            cursor = conn.execute(
-                "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (str(event.event_id), event.observed_at.isoformat(), event.received_at.isoformat(),
-                 event.source, event.event_type, event.severity.value, event_payload),
+    def ingest_ot_device_logs_batch(
+        self, records: list[OTDeviceLogRecord]
+    ) -> list[tuple[bool, bool]]:
+        """Persist one validated PLC/SCADA log batch atomically."""
+        if not records:
+            raise ValueError("OT device log batch must not be empty")
+        if len(records) > 250:
+            raise ValueError("OT device log batch is limited to 250 observations")
+
+        staged = []
+        for record in records:
+            event = to_ot_log_event(record)
+            alert = detect_ot_device_log_alert(record, event)
+            event_payload = json.dumps(
+                event.model_dump(mode="json"),
+                separators=(",", ":"),
+                sort_keys=True,
             )
-            if cursor.rowcount != 1:
-                return False, False
-            alert_created = False
-            if alert is not None:
-                alert_payload = json.dumps(
-                    alert.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+            alert_payload = (
+                json.dumps(
+                    alert.model_dump(mode="json"),
+                    separators=(",", ":"),
+                    sort_keys=True,
                 )
-                alert_cursor = conn.execute(
-                    """INSERT OR IGNORE INTO alerts
-                       (alert_id, rule_id, severity, status, payload, created_at, updated_at,
-                        updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
-                    (str(alert.alert_id), alert.rule_id, alert.severity.value, alert_payload,
-                     datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()),
+                if alert is not None else None
+            )
+            staged.append((record, event, alert, event_payload, alert_payload))
+
+        outcomes: list[tuple[bool, bool]] = []
+        with self._lock, closing(self._connect()) as conn, conn:
+            for record, event, alert, event_payload, alert_payload in staged:
+                cursor = conn.execute(
+                    "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        str(event.event_id), event.observed_at.isoformat(),
+                        event.received_at.isoformat(), event.source, event.event_type,
+                        event.severity.value, event_payload,
+                    ),
                 )
-                alert_created = alert_cursor.rowcount == 1
-            self._insert_audit(conn, AuditRecord(
-                actor=record.sensor_id,
-                action="ot.device_log_ingested",
-                entity_type="ot_device_log",
-                entity_id=str(event.event_id),
-                details={
-                    "device_role": record.observation.device_role.value,
-                    "event_code": record.observation.event_code,
-                    "host": record.observation.host,
-                },
-            ))
-            return True, alert_created
+                if cursor.rowcount != 1:
+                    outcomes.append((False, False))
+                    continue
+
+                alert_created = False
+                if alert is not None and alert_payload is not None:
+                    now = datetime.now(UTC).isoformat()
+                    alert_cursor = conn.execute(
+                        """INSERT OR IGNORE INTO alerts
+                           (alert_id, rule_id, severity, status, payload, created_at, updated_at,
+                            updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
+                        (
+                            str(alert.alert_id), alert.rule_id, alert.severity.value,
+                            alert_payload, now, now,
+                        ),
+                    )
+                    alert_created = alert_cursor.rowcount == 1
+
+                self._insert_audit(conn, AuditRecord(
+                    actor=record.sensor_id,
+                    action="ot.device_log_ingested",
+                    entity_type="ot_device_log",
+                    entity_id=str(event.event_id),
+                    details={
+                        "device_role": record.observation.device_role.value,
+                        "event_code": record.observation.event_code,
+                        "host": record.observation.host,
+                    },
+                ))
+                outcomes.append((True, alert_created))
+        return outcomes
+
+    def ingest_ot_device_log(self, record: OTDeviceLogRecord) -> tuple[bool, bool]:
+        """Compatibility wrapper for a one-record PLC/SCADA event."""
+        return self.ingest_ot_device_logs_batch([record])[0]
 
     def list_ot_device_logs(self, limit: int = 200) -> list[SecurityEvent]:
         if not 1 <= limit <= 1000:
