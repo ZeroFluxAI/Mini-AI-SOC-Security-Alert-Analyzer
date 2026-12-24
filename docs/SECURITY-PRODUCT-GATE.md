@@ -27,6 +27,7 @@ This document records the code changes made in this branch and the controls that
 - Event messages, alert fields and host fields are redacted for common credentials, private keys, tokens, emails and private IP ranges before prompt construction.
 - Raw security-tool output is withheld from remote AI; the remote model receives only a generic notice for security-tool events.
 - Remote AI remains disabled unless the deployment enables it and the operator explicitly opts in. The destination must be HTTPS and an exact configured hostname. DNS answers are checked for public routability, one validated address is pinned for the HTTPS connection, redirects are rejected, and normal TLS certificate/hostname verification remains enabled.
+- The Windows forwarder extracts target/subject identity from event XML through a separately testable PowerShell module. CI runs the parser and syntax checks on Windows; real Security-log access/permissions remain a deployment test.
 
 Redaction is best-effort, not a formal data-loss-prevention guarantee. Review all telemetry fields and provider contracts before enabling remote inference. Prompt-injection resistance is not guaranteed by prompt text alone; schema and evidence validation reduce, but do not eliminate, hallucination risk.
 
@@ -59,7 +60,7 @@ This branch adds or updates regression tests for:
 - SQLite storage-budget enforcement and HTTP 507 behavior;
 - account-aware authentication correlation.
 
-The workflow must complete on the latest branch head before the branch can be called CI-validated. CI audits the remaining installed PyPI dependencies using `pip-audit`, scans maintained and legacy Python source with Bandit and runs CodeQL security-extended analysis. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited that source-built dependency.
+The workflows must complete on the latest branch head before the branch can be called CI-validated. CI audits the remaining installed PyPI dependencies using `pip-audit`, emits a CycloneDX dependency SBOM artifact, scans maintained and legacy Python source with Bandit, runs CodeQL security-extended analysis, and runs a Windows PowerShell identity/syntax job. A separate TruffleHog workflow scans push/PR commit ranges and runs scheduled/manual repository-history scans; its action commit and scanner image digest are pinned. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
 
 ## Explicit product and deployment boundaries
 
@@ -73,15 +74,15 @@ The workflow must complete on the latest branch head before the branch can be ca
 - The API exposes basic aggregate metrics, not full distributed tracing, per-stage ingest latency or queue-lag instrumentation.
 - No Dockerfile, Compose deployment or Kubernetes profile is introduced by this branch. The documented deployment remains the single-host systemd example.
 - The remote AI DNS check and pinning happen in the application process; outbound firewall/egress restrictions are still required.
-- Windows PowerShell forwarder runtime/Pester validation has not been established in this branch.
+- The Windows forwarder has a Windows-runner PowerShell syntax and XML-normalizer test, but it has not been exercised against a real Windows Security Event Log with the intended service account.
 - CI's OT harness is a controlled software lab. It does not validate physical PLC/SCADA equipment, live Zeek/Suricata daemons, production sensor placement, failure recovery on target hardware or sustained production capacity.
 - No automated containment, PLC writes or other OT control-plane actions are implemented.
 
 ## Remaining release gates
 
-1. Run the latest branch-head CI and CodeQL jobs to completion and triage any resulting findings.
-2. Scan the complete Git history and all reachable branches for secrets; review and rotate any discovered credentials.
-3. Generate and review a dependency lock with hashes and a release SBOM. Keep the Pillow source-build exception separately documented.
+1. Run the latest branch-head CI, CodeQL and TruffleHog jobs to completion and triage any resulting findings.
+2. Review the first scheduled/manual full-history TruffleHog report and scan all reachable branches; rotate and revoke any discovered credentials.
+3. Generate and review a fully pinned dependency lock with hashes and reconcile it with the CycloneDX artifact. Keep the Pillow source-build exception separately documented.
 4. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
 5. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
 6. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
