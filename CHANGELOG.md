@@ -22,10 +22,9 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - Analyst console, deployment guidance, security review, and operational runbooks.
 
 ### Validation
-- Ten-phase roadmap and pre-1.0 metadata are in place; local AI advisory API/console tests pass in CI (196 tests on each of Python 3.11, 3.12 and 3.13).
-- GitHub Actions run 51511804792 completed successfully on Python 3.11, 3.12 and 3.13.
-- The latest recorded full test matrix before the documentation-only head update
-  passed 181 tests per Python version, with Ruff passing.
+- Ten-phase roadmap and pre-1.0 metadata are in place.
+- GitHub Actions run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
+- This is automated software validation only; live local Ollama, physical OT, target-hardware and clean-host operational acceptance remain separate gates.
 - Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
   reported zero unexplained loss.
 
@@ -33,7 +32,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - No live Zeek/Suricata daemon on a passive TAP/SPAN feed or physical PLC/SCADA
   acceptance has been performed.
 - Target-hardware sustained capacity, physical sensor failure/recovery and
-  production retention have not been certified.
+  production retention have not been certified. No owner-approved retention policy exists, so automatic event/audit pruning is intentionally absent.
 - SQLite is a single-node/single-site profile; no clustered or multi-tenant profile.
 - TLS is not terminated by the application; remote access requires a hardened
   HTTPS reverse proxy and network controls.
