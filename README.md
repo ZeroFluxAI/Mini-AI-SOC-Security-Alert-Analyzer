@@ -1,5 +1,7 @@
 # Mini SOC Center
 
+**Release status:** preparing the first stable **v1.0.0** release; this version has not yet been published. See the [changelog](CHANGELOG.md) and [v1.0.0 release checklist](docs/RELEASE-CHECKLIST.md).
+
 A local-first defensive security operations platform for small IT/OT environments, with an OT-aware inventory model and passive-by-default design.
 
 **Product boundary:** Mini SOC handles telemetry ingestion, inventory, detections, investigations and reporting. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
@@ -69,6 +71,8 @@ uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 
 ## Delivery status
 
-Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 now includes an 8 MiB streamed API request-body cap, HTTP framing validation, an optional in-process rate limiter, configurable database path, private verified backup/restore files and a read-only deployment preflight; managed scheduling, approved retention enforcement, reverse-proxy validation and target-host sign-off remain open. Work remains on feature branches; `main` is not modified or merged by this work.
+Phase 1 and Phase 2 are complete for their documented scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live sensor-daemon, physical PLC/SCADA and target-hardware acceptance remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 includes an 8 MiB streamed API request-body cap, HTTP framing validation, an optional in-process rate limiter, configurable database path, private verified backup/restore files and a read-only deployment preflight; managed scheduling, approved retention enforcement, reverse-proxy validation and target-host sign-off remain open.
+
+The v1.0.0 release checklist records the remaining publication gates. Work remains on feature branches; `main` is not modified or merged by this work.
 
 See [phase definitions](docs/PHASES.md), [OT physical-lab acceptance plan](docs/OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md), [backup/restore runbook](docs/BACKUP-RESTORE-RUNBOOK.md), [event-retention design](docs/EVENT-RETENTION-POLICY-DESIGN.md), [deployment preflight](docs/DEPLOYMENT-PREFLIGHT.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
