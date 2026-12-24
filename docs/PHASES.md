@@ -81,7 +81,8 @@ Initial implementation:
 - [x] Create verified SQLite snapshot/restore files with owner-only POSIX permissions and test the permission behavior.
 - [x] Document backup scheduling guidance, external encryption, restore verification and safe database-path cutover in the [backup/restore runbook](BACKUP-RESTORE-RUNBOOK.md).
 - [ ] Implement managed backup scheduling/alerting and retention enforcement after operational policy approval; the runbook's cron example is operator-configured, not automatically installed.
-- [ ] Define an evidence-aware event-retention policy, including alert/incident references, holds, auditability and recovery; do not implement deletion before policy approval.
+- [x] Draft an evidence-aware retention design covering event classes, alert/incident references, legal holds, audit-chain preservation, archives and deletion release gates ([design](EVENT-RETENTION-POLICY-DESIGN.md)).
+- [ ] Obtain owner/legal/OT approval for retention periods and implement/test enforcement only after the policy is approved.
 - [ ] Add a repeatable deployment preflight and service-health checklist.
 - [ ] Validate reverse-proxy TLS, network restrictions, backup recovery and capacity on a dedicated target host.
 
