@@ -66,6 +66,15 @@ Run `python -m minisoc.preflight` in the same virtual environment and verify a b
 
 Do not expose port 8765 directly. If remote access is approved, terminate TLS at a hardened reverse proxy, restrict network paths, and enforce proxy-side request-size, rate, connection and concurrency limits. The application does not provide TLS.
 
+An illustrative Nginx server-block template is provided at `deploy/nginx-minisoc.conf.example`. It includes TLS 1.2/1.3, an 8 MiB request-body cap, request/connection limits, a loopback upstream and replacement of client-supplied forwarded-IP headers. Before use:
+- replace the example hostname and certificate paths;
+- load the rate/connection zone directives from Nginx's `http {}` context;
+- restrict ingress using the site firewall and an approved source allowlist;
+- review rate/connection thresholds against expected collector bursts;
+- run `nginx -t`, validate certificates and perform an authorized TLS/proxy test on the target host.
+
+The repository test checks the template's required directives only; it does not run Nginx, validate certificates or prove the deployed proxy configuration is secure. Do not treat the example as a completed proxy acceptance test.
+
 Run Streamlit as a separate service or under an approved process supervisor, bound to loopback. Put both API and console behind an approved TLS reverse proxy with appropriate authentication and access controls. Viewer and analyst API roles remain enforced server-side.
 
 ## 6. Backup, upgrades and rollback
