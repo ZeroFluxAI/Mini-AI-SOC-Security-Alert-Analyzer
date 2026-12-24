@@ -17,7 +17,7 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm README links, install commands and documented environment variables.
 
 ## Automated validation
-- [x] Recorded branch-head CI run 51597422398 (run 844) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, synthetic benchmark, Nginx HTTPS proxy/body-limit validation and systemd unit static verification passed.
+- [x] Recorded branch-head CI run 51598003682 (run 859) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, synthetic benchmark, Nginx HTTPS proxy/body-limit validation and systemd unit static verification passed.
 - [ ] Re-run CI after the current documentation corrections and on the exact reviewed release candidate.
 - [ ] Run the complete CI workflow on the final release-tag commit.
 - [x] Build source and wheel distributions and install the wheel with dependencies into a clean
