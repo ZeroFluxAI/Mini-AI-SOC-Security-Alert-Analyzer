@@ -56,7 +56,10 @@ class ApiKeyAuthenticator:
             key, separator, role = item.partition("=")
             if not separator or not key.strip() or not role.strip():
                 raise ValueError("MINISOC_API_TOKENS entries must use key=role")
-            configured[key.strip()] = role.strip()
+            normalized_key = key.strip()
+            if normalized_key in configured:
+                raise ValueError("MINISOC_API_TOKENS contains a duplicate API key")
+            configured[normalized_key] = role.strip()
         return configured
 
     @property
