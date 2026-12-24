@@ -1,7 +1,6 @@
 from io import BytesIO
 
 import pandas as pd
-import pytest
 
 from src.detections import (
     evaluate_auth_001_repeated_failures,
