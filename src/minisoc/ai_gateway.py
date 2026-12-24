@@ -179,7 +179,7 @@ def request_remote_advisory(
     if not isinstance(advisory, str) or not advisory.strip():
         raise AIAdvisoryError("Remote AI returned no advisory text")
     try:
-        validated = validate_advisory_output(advisory, events)
+        validated = validate_advisory_output(advisory, remote_events)
     except AdvisoryValidationError as exc:
         raise AIAdvisoryError(str(exc)) from exc
     return validated.model_dump_json()
