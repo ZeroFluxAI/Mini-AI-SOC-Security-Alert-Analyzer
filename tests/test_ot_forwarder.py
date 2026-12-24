@@ -71,15 +71,32 @@ def test_ot_forwarder_posts_bounded_batches_without_following_redirects():
                 "discovered_assets": 1, "alerts_created": 1,
             }
 
+    class Session:
+        def __init__(self):
+            self.trust_env = True
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            self.calls.append((url, kwargs))
+            return Response()
+
     observations = [{"flow_id": str(index)} for index in range(5)]
-    with patch.object(forwarder.requests, "post", return_value=Response()) as post:
+    session = Session()
+    with patch.object(forwarder.requests, "Session", return_value=session):
         summary = forwarder.forward_batches(
             observations, "https://soc.example.org", "x" * 32, batch_size=2
         )
+    assert session.trust_env is False
     assert summary == {
         "accepted": 6, "duplicates": 3,
         "discovered_assets": 3, "alerts_created": 3,
     }
-    assert post.call_count == 3
-    assert all(call.kwargs["allow_redirects"] is False for call in post.call_args_list)
-    assert all(len(call.kwargs["json"]["observations"]) <= 2 for call in post.call_args_list)
+    assert len(session.calls) == 3
+    assert all(kwargs["allow_redirects"] is False for _, kwargs in session.calls)
+    assert all(len(kwargs["json"]["observations"]) <= 2 for _, kwargs in session.calls)
