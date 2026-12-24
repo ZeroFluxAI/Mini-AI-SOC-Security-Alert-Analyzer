@@ -76,3 +76,32 @@ def test_verified_backup_and_restore_files_are_private_on_posix(tmp_path):
     restored = restore_verified_backup(backup, tmp_path / "restored" / "restored.db")
     assert stat.S_IMODE(restored.stat().st_mode) == 0o600
     assert EventStore(restored).verify_audit_chain().valid is True
+
+
+def test_verified_restore_rejects_symlink_destination_without_modifying_target(tmp_path):
+    source_db = tmp_path / "source-symlink-test.db"
+    EventStore(source_db).close()
+    backup = create_verified_backup(source_db, tmp_path / "backups-symlink-test")
+
+    unrelated = tmp_path / "unrelated-empty-file"
+    unrelated.write_bytes(b"")
+    destination = tmp_path / "restore-link.db"
+    try:
+        destination.symlink_to(unrelated)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable")
+    with pytest.raises(FileExistsError, match="must not be a symlink"):
+        restore_verified_backup(backup, destination)
+    assert unrelated.read_bytes() == b""
+
+
+def test_verified_restore_rejects_existing_empty_destination(tmp_path):
+    source_db = tmp_path / "source-empty-target.db"
+    EventStore(source_db).close()
+    backup = create_verified_backup(source_db, tmp_path / "backups-empty-target")
+
+    destination = tmp_path / "existing-empty.db"
+    destination.write_bytes(b"")
+    with pytest.raises(FileExistsError, match="already exists"):
+        restore_verified_backup(backup, destination)
+    assert destination.read_bytes() == b""
