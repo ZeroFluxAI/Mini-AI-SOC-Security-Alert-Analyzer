@@ -11,6 +11,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from minisoc.assets import Asset, AssetUpdate
 from minisoc.detection import Alert
+from minisoc.findings import Finding, FindingStatus, FindingUpdate
 from minisoc.models import SecurityEvent
 from minisoc.ot_logs import (
     OTDeviceLogRecord, detect_ot_device_log_alert, to_ot_log_event,
@@ -125,6 +126,19 @@ class EventStore:
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_incidents_updated ON incidents(updated_at)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS findings (
+                finding_id TEXT PRIMARY KEY,
+                asset_id TEXT NOT NULL,
+                category TEXT NOT NULL,
+                status TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                payload TEXT NOT NULL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_asset ON findings(asset_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_category ON findings(category)")
             conn.execute("""CREATE TABLE IF NOT EXISTS audit_log (
                 audit_id TEXT PRIMARY KEY,
                 actor TEXT NOT NULL,
@@ -513,6 +527,106 @@ class EventStore:
                          "status": revised.status.value},
             )
             self._insert_audit(conn, audit)
+        return revised
+
+    def add_finding(self, finding: Finding, actor: str) -> bool:
+        """Insert an asset-linked finding once; imported identities are deterministic."""
+        with self._lock, closing(self._connect()) as conn, conn:
+            asset = conn.execute(
+                "SELECT asset_id FROM assets WHERE asset_id = ?", (str(finding.asset_id),)
+            ).fetchone()
+            if asset is None:
+                raise ValueError("finding references an unknown asset ID")
+            cursor = conn.execute(
+                """INSERT OR IGNORE INTO findings
+                   (finding_id, asset_id, category, status, severity, updated_at, version, payload)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(finding.finding_id), str(finding.asset_id), finding.category.value,
+                    finding.status.value, finding.severity.value, finding.updated_at.isoformat(),
+                    finding.version,
+                    json.dumps(finding.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
+                ),
+            )
+            if cursor.rowcount != 1:
+                return False
+            self._insert_audit(conn, AuditRecord(
+                actor=actor, action="finding.imported", entity_type="finding",
+                entity_id=str(finding.finding_id),
+                details={
+                    "asset_id": str(finding.asset_id), "category": finding.category.value,
+                    "source": finding.source, "severity": finding.severity.value,
+                },
+            ))
+        return True
+
+    def get_finding(self, finding_id: UUID) -> Finding | None:
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM findings WHERE finding_id = ?", (str(finding_id),)
+            ).fetchone()
+        return Finding.model_validate(json.loads(row["payload"])) if row else None
+
+    def list_findings(
+        self,
+        limit: int = 200,
+        status: FindingStatus | None = None,
+        asset_id: UUID | None = None,
+    ) -> list[Finding]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        clauses: list[str] = []
+        params: list[str | int] = []
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(status.value)
+        if asset_id is not None:
+            clauses.append("asset_id = ?")
+            params.append(str(asset_id))
+        query = "SELECT payload FROM findings"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY updated_at DESC LIMIT ?"
+        params.append(limit)
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(query, tuple(params)).fetchall()
+        return [Finding.model_validate(json.loads(row["payload"])) for row in rows]
+
+    def update_finding(
+        self, finding_id: UUID, update: FindingUpdate, actor: str
+    ) -> Finding | None:
+        """Apply a version-checked remediation update and audit it transactionally."""
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT payload, version FROM findings WHERE finding_id = ?",
+                (str(finding_id),),
+            ).fetchone()
+            if row is None or row["version"] != update.expected_version:
+                return None
+            current = Finding.model_validate(json.loads(row["payload"]))
+            changes = update.model_dump(exclude={"expected_version"}, exclude_unset=True)
+            revised = current.model_copy(update={
+                **changes, "updated_at": datetime.now(UTC), "version": current.version + 1,
+            })
+            cursor = conn.execute(
+                """UPDATE findings SET status=?, updated_at=?, version=?, payload=?
+                   WHERE finding_id=? AND version=?""",
+                (
+                    revised.status.value, revised.updated_at.isoformat(), revised.version,
+                    json.dumps(revised.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
+                    str(finding_id), current.version,
+                ),
+            )
+            if cursor.rowcount != 1:
+                return None
+            self._insert_audit(conn, AuditRecord(
+                actor=actor, action="finding.updated", entity_type="finding",
+                entity_id=str(finding_id),
+                details={
+                    "from_version": str(current.version), "to_version": str(revised.version),
+                    "status": revised.status.value, "asset_id": str(revised.asset_id),
+                },
+            ))
         return revised
 
     def record_audit(
