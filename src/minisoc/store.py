@@ -825,57 +825,102 @@ class EventStore:
         return [AuditRecord.model_validate(json.loads(row["payload"])) for row in rows]
 
 
-    def ingest_ot_flow(self, record: OTFlowRecord) -> tuple[bool, bool]:
-        """Persist one passive flow, its canonical event, optional alert and audit atomically."""
-        event = to_event(record)
-        alert = detect_ot_alert(record, event)
-        payload = json.dumps(record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
-        event_payload = json.dumps(
-            event.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
-        )
+    def ingest_ot_flows_batch(
+        self, records: list[OTFlowRecord]
+    ) -> list[tuple[bool, bool]]:
+        """Persist a validated sensor batch in one SQLite transaction.
+
+        Each result is (inserted, alert_created). Any unexpected database error
+        rolls back every flow, event, alert and audit entry in this batch.
+        """
+        if not records:
+            raise ValueError("OT flow batch must not be empty")
+        if len(records) > 250:
+            raise ValueError("OT flow batch is limited to 250 observations")
+
+        staged = []
+        for record in records:
+            event = to_event(record)
+            alert = detect_ot_alert(record, event)
+            payload = json.dumps(
+                record.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+            )
+            event_payload = json.dumps(
+                event.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+            )
+            alert_payload = (
+                json.dumps(
+                    alert.model_dump(mode="json"),
+                    separators=(",", ":"),
+                    sort_keys=True,
+                )
+                if alert is not None else None
+            )
+            staged.append((record, event, alert, payload, event_payload, alert_payload))
+
+        outcomes: list[tuple[bool, bool]] = []
         with self._lock, closing(self._connect()) as conn, conn:
-            cursor = conn.execute(
-                "INSERT OR IGNORE INTO ot_flows VALUES (?, ?, ?, ?, ?)",
-                (str(record.flow.flow_id), record.sensor_id, record.protocol.value,
-                 record.flow.observed_at.isoformat(), payload),
-            )
-            if cursor.rowcount != 1:
-                return False, False
-            conn.execute(
-                "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (str(event.event_id), event.observed_at.isoformat(), event.received_at.isoformat(),
-                 event.source, event.event_type, event.severity.value, event_payload),
-            )
-            alert_created = False
-            if alert is not None:
-                alert_payload = json.dumps(
-                    alert.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
+            for record, event, alert, payload, event_payload, alert_payload in staged:
+                cursor = conn.execute(
+                    "INSERT OR IGNORE INTO ot_flows VALUES (?, ?, ?, ?, ?)",
+                    (
+                        str(record.flow.flow_id), record.sensor_id,
+                        record.protocol.value, record.flow.observed_at.isoformat(), payload,
+                    ),
                 )
-                alert_cursor = conn.execute(
-                    """INSERT OR IGNORE INTO alerts
-                       (alert_id, rule_id, severity, status, payload, created_at, updated_at,
-                        updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
-                    (str(alert.alert_id), alert.rule_id, alert.severity.value, alert_payload,
-                     datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()),
+                if cursor.rowcount != 1:
+                    outcomes.append((False, False))
+                    continue
+
+                event_cursor = conn.execute(
+                    "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        str(event.event_id), event.observed_at.isoformat(),
+                        event.received_at.isoformat(), event.source, event.event_type,
+                        event.severity.value, event_payload,
+                    ),
                 )
-                alert_created = alert_cursor.rowcount == 1
-            self._insert_audit(conn, AuditRecord(
-                actor=record.sensor_id,
-                action="ot.flow_ingested",
-                entity_type="ot_flow",
-                entity_id=str(record.flow.flow_id),
-                details={
-                    "protocol": record.protocol.value,
-                    "source_ip": record.flow.source_ip,
-                    "destination_ip": record.flow.destination_ip,
-                    "zone_boundary_observed": str(
-                        record.flow.source_zone is not None
-                        and record.flow.destination_zone is not None
-                        and record.flow.source_zone != record.flow.destination_zone
-                    ).lower(),
-                },
-            ))
-            return True, alert_created
+                if event_cursor.rowcount != 1:
+                    raise RuntimeError(
+                        "OT flow was inserted but its canonical event ID already exists"
+                    )
+
+                alert_created = False
+                if alert is not None and alert_payload is not None:
+                    now = datetime.now(UTC).isoformat()
+                    alert_cursor = conn.execute(
+                        """INSERT OR IGNORE INTO alerts
+                           (alert_id, rule_id, severity, status, payload, created_at, updated_at,
+                            updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
+                        (
+                            str(alert.alert_id), alert.rule_id, alert.severity.value,
+                            alert_payload, now, now,
+                        ),
+                    )
+                    alert_created = alert_cursor.rowcount == 1
+
+                self._insert_audit(conn, AuditRecord(
+                    actor=record.sensor_id,
+                    action="ot.flow_ingested",
+                    entity_type="ot_flow",
+                    entity_id=str(record.flow.flow_id),
+                    details={
+                        "protocol": record.protocol.value,
+                        "source_ip": record.flow.source_ip,
+                        "destination_ip": record.flow.destination_ip,
+                        "zone_boundary_observed": str(
+                            record.flow.source_zone is not None
+                            and record.flow.destination_zone is not None
+                            and record.flow.source_zone != record.flow.destination_zone
+                        ).lower(),
+                    },
+                ))
+                outcomes.append((True, alert_created))
+        return outcomes
+
+    def ingest_ot_flow(self, record: OTFlowRecord) -> tuple[bool, bool]:
+        """Compatibility wrapper for callers that ingest one passive flow."""
+        return self.ingest_ot_flows_batch([record])[0]
 
     def ingest_ot_device_log(self, record: OTDeviceLogRecord) -> tuple[bool, bool]:
         """Persist a PLC/SCADA/engineering log, optional review alert and audit atomically."""
