@@ -17,16 +17,15 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm README links, install commands and documented environment variables.
 
 ## Automated validation
-- [x] Recorded branch-head CI run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
+- [x] Recorded branch-head CI run 51597422398 (run 844) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, synthetic benchmark, Nginx HTTPS proxy/body-limit validation and systemd unit static verification passed.
 - [ ] Re-run CI after the current documentation corrections and on the exact reviewed release candidate.
 - [ ] Run the complete CI workflow on the final release-tag commit.
-- [ ] Build source and wheel distributions and install the wheel into a clean
-      Python 3.11+ environment.
-- [ ] Smoke-test the installed package: import minisoc, verify the approved release version,
+- [x] Build source and wheel distributions and install the wheel with dependencies into a clean
+      Python 3.11+ environment in CI.
+- [x] Smoke-test the installed package: import minisoc, verify the current development version,
       run python -m minisoc.preflight, start the API on loopback, and exercise
-      health plus authenticated read-only API access.
-- [ ] Confirm optional dashboard and agent extras install and their documented
-      launch commands work in a clean environment.
+      health plus authenticated read-only API access in CI. Re-run on the final release candidate.
+- [x] Confirm optional dashboard and agent extras install and the dashboard test suite passes in CI. Re-run the launch commands on the final release candidate.
 
 ## Security and operational readiness
 - [ ] Complete a final human review of authentication, authorization, secret
@@ -35,6 +34,8 @@ software CI suite does not imply production or industrial OT certification.
       included in the release artifacts.
 - [ ] Confirm remote deployments are documented as requiring TLS termination,
       firewall restrictions and reverse-proxy request/rate/concurrency controls.
+- [x] Validate the Nginx example in CI with `nginx -t`, a temporary self-signed TLS certificate, authenticated proxied API access and an HTTP 413 request-body limit check. This is an ephemeral test, not target-host acceptance.
+- [x] Validate systemd unit syntax with `systemd-analyze verify` in CI after provisioning the expected service account and paths. This does not start the unit.
 - [ ] Confirm the operator understands SQLite is single-node/single-site and
       retention deletion is not automatically enforced.
 - [ ] Keep physical OT acceptance claims explicitly open until an approved lab
