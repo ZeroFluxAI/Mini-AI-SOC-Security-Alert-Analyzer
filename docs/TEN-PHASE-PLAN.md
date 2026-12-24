@@ -75,7 +75,7 @@
 **Exit evidence:** dashboard integration tests, role-based UI tests, empty/error/stale-data handling and representative IT/OT demo datasets.
 
 ## Phase 9 — Enterprise security and reliability
-**Status:** Partial foundations exist; enterprise-grade scope remains open.
+**Status:** Initial API hardening and dependency-maintenance controls implemented; CI passed 210 tests on Python 3.11–3.13. TLS/proxy validation, identity assurance, retention enforcement and multi-process reliability remain open.
 - Reassess identity, authorization boundaries, secret rotation, session/security controls and audit integrity.
 - Complete proxy/TLS deployment guidance and validation, backup/restore drills, retention policy approval and enforcement.
 - Add operational health/metrics, resource bounds, failure recovery, dependency/security scanning and upgrade/rollback tests.
