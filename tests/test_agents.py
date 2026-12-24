@@ -112,3 +112,30 @@ def test_journald_forwarder_ignores_ambient_http_proxy(monkeypatch):
             thread.join(timeout=3)
         target.server_close()
         proxy.server_close()
+
+
+
+def test_journald_authentication_payload_extracts_normalized_account():
+    failed = forwarder.journal_record_to_payload({
+        "MESSAGE": "Failed password for invalid user alice from 192.0.2.10 port 22",
+        "_HOSTNAME": "linux-01",
+        "_CURSOR": "cursor-fail-1",
+    })
+    assert failed["event_type"] == "authentication.failed"
+    assert failed["user_identity"] == "alice"
+
+    succeeded = forwarder.journal_record_to_payload({
+        "MESSAGE": "Accepted publickey for bob from 192.0.2.11 port 22",
+        "_HOSTNAME": "linux-01",
+        "_CURSOR": "cursor-ok-1",
+    })
+    assert succeeded["event_type"] == "authentication.succeeded"
+    assert succeeded["user_identity"] == "bob"
+
+    pam = forwarder.journal_record_to_payload({
+        "MESSAGE": "pam_unix(sshd:auth): authentication failure; user=carol",
+        "_HOSTNAME": "linux-01",
+        "_CURSOR": "cursor-pam-1",
+    })
+    assert pam["event_type"] == "authentication.failed"
+    assert pam["user_identity"] == "carol"
