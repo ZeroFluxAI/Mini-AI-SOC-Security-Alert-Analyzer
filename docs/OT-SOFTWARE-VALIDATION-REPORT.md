@@ -170,3 +170,19 @@ All three Python matrix jobs completed successfully again: Ruff passed and 181 t
 **Verified commit:** `966ddb446ed40a34d3e5c3dcb1868d43db691f0f`
 
 The full matrix passed again after the latest documentation updates: Ruff passed and 181 tests passed on Python 3.11, 3.12 and 3.13. Both generated OT sensor-format software-lab workloads reported zero unexplained loss in every matrix job.
+
+
+## Latest branch-head verification — 2026-12-24
+
+**CI:** [GitHub Actions run 51596385311 (run 830)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51596385311)  
+**Verified commit:** `91ddb09aa257d5dbc470b2776cd293a74430c788`
+
+| Python | Ruff | Pytest |
+|---|---|---:|
+| 3.11 | Passed | 222 passed |
+| 3.12 | Passed | 222 passed |
+| 3.13 | Passed | 222 passed |
+
+All matrix jobs passed source/wheel build, clean-wheel API startup/health/authenticated-read smoke checks, the controlled Zeek-shaped and Suricata-shaped software-lab harness, and the synthetic detection/storage benchmark. The benchmark now reports peak Python-traced allocations of approximately 3.58 MB in these CI jobs. This is `tracemalloc` output, not process RSS and not target-hardware capacity evidence.
+
+The dashboard regression suite includes representative OT flow/zone data, a stale active collector warning, and bounded flow-window filtering. This is UI/software validation only; it does not establish live sensor-daemon or physical PLC/SCADA coverage.
