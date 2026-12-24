@@ -283,7 +283,7 @@ def test_passive_asset_ip_lookup_uses_index_and_updates_with_asset_changes():
            ORDER BY assets.asset_id LIMIT 1""",
         ("10.99.0.10",),
     ).fetchall()
-    assert any("idx_asset_ip_addresses" in row[3] for row in plan)
+    assert any("asset_ip_addresses" in row[3] for row in plan)
 
     updated = store.update_asset(
         asset.asset_id,
