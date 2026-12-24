@@ -5,6 +5,9 @@ semantic versioning; unreleased work is tracked separately from published releas
 
 ## [Unreleased]
 
+### Security
+- Require Pillow `>=13.1.0,<14` in dashboard dependencies to avoid the affected `<=13.0.0` ImageMath integer-division/modulo crash advisory.
+
 Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
 
 ### Added
