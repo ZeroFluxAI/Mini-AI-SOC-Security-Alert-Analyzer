@@ -157,3 +157,24 @@ def test_industrial_tier_validates_remote_configuration_before_local_ai(monkeypa
         request_tiered_advisories(
             alert, events, scale="industrial", remote_evidence_opt_in=True
         )
+
+
+
+def test_industrial_tier_validates_allowlisted_endpoint_before_local_ai(monkeypatch):
+    alert, events = sample()
+    monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_local_advisory",
+        lambda *a, **k: pytest.fail("local AI must not run with an invalid remote endpoint"),
+    )
+    with pytest.raises(ValueError, match="allowlisted"):
+        request_tiered_advisories(
+            alert,
+            events,
+            scale="industrial",
+            remote_evidence_opt_in=True,
+            remote_endpoint="https://attacker.example/v1/chat/completions",
+            remote_allowed_hosts={"api.example.com"},
+            remote_api_key="test-key",
+            remote_model="test-model",
+        )
