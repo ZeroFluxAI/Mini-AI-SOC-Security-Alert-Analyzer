@@ -291,3 +291,34 @@ def test_sigma_parser_rejects_invalid_cidr_and_exists_values():
     )
     with pytest.raises(ValueError, match="one boolean"):
         SigmaRuleParser().parse(invalid_exists)
+
+
+def test_sigma_parser_rejects_yaml_aliases_and_excessive_nesting():
+    alias_document = """
+title: Alias rule
+detection:
+  selection:
+    field: &shared value
+    other_field: *shared
+  condition: selection
+"""
+    with pytest.raises(ValueError, match="aliases are not supported"):
+        SigmaRuleParser().parse(alias_document)
+
+    nested = "[" * 40 + "value" + "]" * 40
+    deep_document = (
+        "title: Deep rule\ndetection:\n  selection:\n    field: "
+        + nested
+        + "\n  condition: selection\n"
+    )
+    with pytest.raises(ValueError, match="nesting exceeds"):
+        SigmaRuleParser().parse(deep_document)
+
+
+def test_sigma_parser_rejects_unhashable_yaml_mapping_keys():
+    document = """
+? [unhashable, mapping, key]
+: value
+"""
+    with pytest.raises(ValueError, match="hashable scalar"):
+        SigmaRuleParser().parse(document)
