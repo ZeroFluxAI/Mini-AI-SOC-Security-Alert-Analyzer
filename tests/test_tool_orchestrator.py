@@ -197,3 +197,24 @@ def test_markdown_report_escapes_untrusted_target_and_ai_html():
     assert "<script>" not in rendered
     assert "&lt;script&gt;" in rendered
     assert "&#96;&#96;&#96;" in rendered
+
+
+
+def test_subprocess_descendant_cannot_hold_report_pipes_open(tmp_path):
+    import sys
+    import time
+
+    program = (
+        "import subprocess, sys; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+        "print('parent finished')"
+    )
+    started = time.monotonic()
+    status, code, stdout, _stderr = runner._execute_command(
+        [sys.executable, "-c", program], 5, tmp_path
+    )
+    elapsed = time.monotonic() - started
+    assert status == "completed"
+    assert code == 0
+    assert "parent finished" in stdout
+    assert elapsed < 4
