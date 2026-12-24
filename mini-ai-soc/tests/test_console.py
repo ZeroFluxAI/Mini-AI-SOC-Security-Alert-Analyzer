@@ -398,3 +398,74 @@ def test_analyst_console_appends_incident_note_and_loads_case_report():
         and payload == {"body": "Confirmed with the system owner."}
         for method, url, payload in calls
     )
+
+
+def test_console_records_playbook_approval_without_executing_action():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    incident_id = "44444444-4444-4444-8444-444444444444"
+    calls = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        calls.append((method, url, kwargs.get("json")))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "playbook-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/incidents?limit=500"):
+            body = [{
+                "incident_id": incident_id, "title": "OT anomaly case",
+                "severity": "high", "status": "investigating",
+                "assigned_to": "engineer", "version": 1, "updated_at": "2026-12-24T09:00:00Z",
+            }]
+        elif url.endswith("/api/v1/playbooks"):
+            body = [{
+                "playbook_id": "ot-anomaly-review", "title": "Industrial OT anomaly review",
+                "summary": "Review passive OT evidence only.",
+                "steps": [{
+                    "step_id": "ot-change-approval", "title": "Consider an OT change",
+                    "guidance": "Only authorized OT staff may consider site changes.",
+                    "approval_required": True, "manual_only": True,
+                }],
+            }]
+        elif url.endswith(f"/api/v1/incidents/{incident_id}/activity"):
+            body = []
+        elif url.endswith(f"/api/v1/incidents/{incident_id}/report"):
+            body = {"incident": {"incident_id": incident_id}, "activity": [], "exported_at": "2026-12-24T09:00:00Z"}
+        elif method == "POST" and url.endswith(f"/api/v1/incidents/{incident_id}/playbook-approvals"):
+            body = {"action": "incident.playbook_approval_recorded", "details": {"decision": "approved"}}
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        rationale = next(item for item in app.text_area if item.label == "Approval rationale")
+        rationale.set_value("Approved for OT engineering review only.")
+        submit = next(item for item in app.button if item.label == "Record approval decision")
+        submit.click().run()
+
+    assert not app.exception
+    assert any(
+        method == "POST" and url.endswith(f"/api/v1/incidents/{incident_id}/playbook-approvals")
+        and payload["decision"] == "approved"
+        for method, url, payload in calls
+    )
+    assert any("no action was executed" in item.value for item in app.success)
