@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sqlite3
+import stat
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,13 +33,17 @@ class OTSpool:
             raise ValueError("max_pending must be at least 1")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Create new databases with owner-only permissions before SQLite opens them.
-        descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
-        os.close(descriptor)
+        # Create private regular files before SQLite opens them. O_NOFOLLOW prevents
+        # a caller-controlled spool path from redirecting writes through a symlink.
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(self.path, flags, 0o600)
         try:
-            self.path.chmod(0o600)
-        except OSError:
-            pass
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise ValueError("OT spool path must be a regular file")
+            if os.name == "posix":
+                os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
         self.max_pending = max_pending
         self.connection = sqlite3.connect(self.path, timeout=30)
         self.connection.execute("PRAGMA busy_timeout=30000")
@@ -52,10 +57,8 @@ class OTSpool:
             )
         """)
         self.connection.commit()
-        try:
-            self.path.chmod(0o600)
-        except OSError:
-            pass
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def enqueue(self, observations: list[dict]) -> int:
         before = self.connection.total_changes
@@ -100,11 +103,12 @@ class OTSpool:
     def acknowledge(self, flow_ids: list[str]) -> int:
         if not flow_ids:
             return 0
+        before = self.connection.total_changes
         self.connection.executemany(
             "DELETE FROM pending_flows WHERE flow_id=?", [(item,) for item in flow_ids]
         )
         self.connection.commit()
-        return self.connection.total_changes
+        return self.connection.total_changes - before
 
     def count(self) -> int:
         return int(self.connection.execute("SELECT COUNT(*) FROM pending_flows").fetchone()[0])
@@ -131,8 +135,15 @@ def flush_spool(
         )
         response.raise_for_status()
         result = response.json()
-        accepted = int(result.get("accepted", 0))
-        duplicates = int(result.get("duplicates", 0))
+        if not isinstance(result, dict):
+            raise RuntimeError("collector acknowledgement must be a JSON object")
+        accepted = result.get("accepted")
+        duplicates = result.get("duplicates")
+        if (
+            type(accepted) is not int or accepted < 0
+            or type(duplicates) is not int or duplicates < 0
+        ):
+            raise RuntimeError("collector acknowledgement counts must be non-negative integers")
         if accepted + duplicates != len(batch):
             raise RuntimeError(
                 "collector acknowledgement count does not match submitted batch; "
