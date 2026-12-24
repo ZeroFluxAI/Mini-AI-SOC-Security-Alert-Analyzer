@@ -67,9 +67,9 @@
 **Exit evidence:** parser validation, duplicate/replay handling, asset linkage, authorization/audit tests and remediation state tests. No claim of comprehensive vulnerability scanning unless separately implemented and validated.
 
 ## Phase 8 — Industrial dashboard
-**Status:** Industrial dashboard includes display-only stale/never-seen/invalid heartbeat classification with analyst-selected thresholds; durable staleness alerting, advanced time windows and topology visualization remain open.
+**Status:** Industrial dashboard includes display-only stale/never-seen/invalid heartbeat classification, analyst-selected thresholds and bounded 1-hour/24-hour/7-day/all-record flow windows; durable staleness alerting, saved filters and topology visualization remain open.
 - Build a coherent IT/OT overview with asset/zone topology, sensor health, protocol observations, alert trends and incident status.
-- Add useful filters, time windows, evidence drill-down and export with bounded queries.
+- Add useful filters, time windows, evidence drill-down and export with bounded queries. Current time windows filter only the latest 500 API-returned flows, not the full database history.
 - Make stale data and collection gaps visible; do not label periodic refresh as real-time. The current heartbeat threshold is a visual aid only, not a configured site SLA or incident trigger.
 - Enforce viewer/analyst/admin affordances consistently and test the user workflows.
 
