@@ -53,6 +53,20 @@ python agents/ot_reliable_forwarder.py \
 
 For Suricata, use `--format suricata --input /var/log/suricata/eve.json`. Protect the spool directory with OS permissions and encrypted host storage. The spool is durable local buffering, not a replicated queue; disk loss, full disks and host loss remain deployment risks. Use one spool file per sensor identity.
 
+## Host-native sensor binaries and offline PCAP replay
+
+On Kali, Parrot, BlackArch or compatible Debian/Arch systems, use the [Linux platform support guide](LINUX-PLATFORM-SUPPORT.md) to inventory the Zeek and Suricata binaries already installed by the operating system. The detector resolves them from `PATH`; the project does not bundle or auto-install operating-system tools.
+
+For a local, approved PCAP file, the native replay tool can run the installed sensors in offline read mode:
+
+```bash
+python tools/ot_native_sensor_replay.py --pcap ./approved-lab-capture.pcap --format both
+```
+
+Suricata replay uses an existing YAML configuration; supply it with `--suricata-config` if it is not in a standard location. Zeek and Suricata output is parsed through the same maintained flow adapters. Non-flow Suricata EVE events (for example alert, DNS and stats records) are ignored by the OT flow forwarder rather than treated as malformed OT flows.
+
+This is a useful real-binary, offline software integration test. It does **not** verify receive-only TAP/SPAN wiring, live daemon operation, PLC/SCADA endpoint behavior or target-hardware capacity. Those remain physical Phase 3 gates.
+
 ## API
 
 - POST /api/v1/ot/flows: collector-only ingestion; maximum 250 observations per request.
