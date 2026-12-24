@@ -1,0 +1,126 @@
+"""Asset-linked vulnerability and configuration findings from trusted imported sources."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from enum import StrEnum
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from minisoc.models import Severity
+
+
+class FindingCategory(StrEnum):
+    VULNERABILITY = "vulnerability"
+    CONFIGURATION = "configuration"
+
+
+class FindingStatus(StrEnum):
+    OPEN = "open"
+    TRIAGED = "triaged"
+    ACCEPTED = "accepted"
+    REMEDIATION_IN_PROGRESS = "remediation_in_progress"
+    REMEDIATED = "remediated"
+    FALSE_POSITIVE = "false_positive"
+
+
+class FindingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: UUID
+    category: FindingCategory
+    source: str = Field(min_length=2, max_length=80)
+    external_id: str | None = Field(default=None, max_length=120)
+    title: str = Field(min_length=3, max_length=180)
+    severity: Severity = Severity.MEDIUM
+    description: str = Field(default="", max_length=4000)
+    remediation: str = Field(default="", max_length=4000)
+
+    @field_validator("source", "title")
+    @classmethod
+    def normalize_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("value must not be blank")
+        return value
+
+    @field_validator("external_id")
+    @classmethod
+    def normalize_external_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("external_id must be omitted rather than blank")
+        return value
+
+    def to_finding(self) -> "Finding":
+        identity = self.external_id or self.title.casefold()
+        stable_id = uuid5(
+            NAMESPACE_URL,
+            f"mini-soc-finding:{self.asset_id}:{self.category.value}:{self.source.casefold()}:{identity.casefold()}",
+        )
+        now = datetime.now(UTC)
+        return Finding(
+            finding_id=stable_id,
+            **self.model_dump(),
+            first_observed=now,
+            last_observed=now,
+        )
+
+
+class Finding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: UUID
+    asset_id: UUID
+    category: FindingCategory
+    source: str
+    external_id: str | None = None
+    title: str
+    severity: Severity
+    description: str = ""
+    remediation: str = ""
+    status: FindingStatus = FindingStatus.OPEN
+    assigned_to: str | None = None
+    first_observed: datetime
+    last_observed: datetime
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    version: int = Field(default=1, ge=1)
+
+
+class FindingImportBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    findings: list[FindingCreate] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def reject_duplicate_items(self) -> "FindingImportBatch":
+        identities = [
+            (
+                item.asset_id, item.category, item.source.casefold(),
+                (item.external_id or item.title).casefold(),
+            )
+            for item in self.findings
+        ]
+        if len(identities) != len(set(identities)):
+            raise ValueError("finding import batch contains duplicate identities")
+        return self
+
+
+class FindingUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: FindingStatus | None = None
+    assigned_to: str | None = Field(default=None, max_length=160)
+    remediation: str | None = Field(default=None, max_length=4000)
+    expected_version: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> "FindingUpdate":
+        changes = self.model_fields_set.intersection({"status", "assigned_to", "remediation"})
+        if not changes:
+            raise ValueError("at least one finding field must be updated")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null")
+        return self
