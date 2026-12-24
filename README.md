@@ -37,7 +37,65 @@ This is flow-metadata visibility, not deep packet inspection. It does not identi
 ### Phase 4 — Detection engineering and correlation
 Phase 4 software implementation is complete for the current scope: the versioned catalog now covers authentication and existing passive OT detections; authentication correlation uses a bounded sliding window; and the authenticated API and analyst console expose evidence-linked alert timelines. Regression tests cover IT/OT event families, authorization, timeline retrieval and a 20,000-event unmatched workload. Deployment-specific capacity benchmarking remains a release gate. See [phase definitions](docs/PHASES.md).
 
-### Phase 5 — Optional local AI analyst\n- Analyst-triggered, authenticated advisory endpoint backed by a loopback-only Ollama service.\n- Disabled by default; bounded to 20 normalized evidence events and excludes raw event payloads.\n- AI output is not persisted and cannot alter alerts, incidents, rules or OT systems.\n- CI passes on Python 3.11–3.13; live local-model validation remains pending. See the [local AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).\n\n### Phase 6 — Incident response and case management\n- Persistent incident lifecycle, assignment, severity and evidence references.\n- Append-only analyst notes in the hash-chained audit log, case activity timeline and JSON case report export.\n- Manual account-compromise, endpoint-malware and OT-anomaly playbooks with audited approval decisions; approval does not execute actions.\n- No automated containment or response actions. See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md). See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md).\n\n### Phase 7 — Vulnerability and configuration management\n- Asset-linked vulnerability and configuration findings can be imported through authenticated bounded JSON and CSV APIs.\n- Deterministic deduplication, severity, source IDs, remediation guidance, assigned owner and versioned remediation status are tracked.\n- No active scanning or endpoint/configuration changes. Scanner connectors and continuous baseline collection remain open. See the [finding import guide](docs/FINDINGS-IMPORT.md).\n\n### Phase 8 — Industrial dashboard\n- API-backed dashboard includes collector heartbeat/status, passive OT protocol distribution, zone communication, OT device logs and OT inventory.\n- Protocol and zone filters help analysts narrow stored OT flow evidence.\n- Manual refresh is explicit; sensor heartbeat is not presented as proof of complete coverage. Advanced time windows, stale-sensor alerting and topology visualization remain open. See the [industrial dashboard guide](docs/INDUSTRIAL-DASHBOARD.md).\n\n### Phase 9 — Enterprise security and reliability\n- Existing RBAC, collector credential lifecycle, audit chain, request limits, optional rate limiting, backup/restore and preflight checks are supplemented by API response security headers.\n- Dependabot checks Python and GitHub Actions dependencies weekly.\n- TLS/reverse-proxy validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.\n\n### Phase 10 — Deployment and operations\n- Added a loopback-only, least-privilege systemd API service example, placeholder-only environment template and installation/rollback runbook.\n- Existing read-only preflight, health checks, verified SQLite backup/restore and clean-wheel CI smoke test support single-node deployment.\n- Clean-host, upgrade/rollback, proxy/TLS and operational monitoring drills remain required before production use. See the [deployment operations guide](docs/DEPLOYMENT-OPERATIONS.md).\n\n### Existing CSV analyst prototype
+### Phase 5 — Optional local AI analyst
+- Analyst-triggered, authenticated advisory endpoint backed by a loopback-only Ollama service.
+- Disabled by default; bounded to 20 normalized evidence events and excludes raw event payloads.
+- AI output is not persisted and cannot alter alerts, incidents, rules or OT systems.
+- CI passes on Python 3.11–3.13; live local-model validation remains pending. See the [local AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).
+
+### Phase 6 — Incident response and case management
+- Persistent incident lifecycle, assignment, severity and evidence references.
+- Append-only analyst notes in the hash-chained audit log, case activity timeline and JSON case report export.
+- Manual account-compromise, endpoint-malware and OT-anomaly playbooks with audited approval decisions; approval does not execute actions.
+- No automated containment or response actions. See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md). See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md).
+
+### Phase 7 — Vulnerability and configuration management
+- Asset-linked vulnerability and configuration findings can be imported through authenticated bounded JSON and CSV APIs.
+- Deterministic deduplication, severity, source IDs, remediation guidance, assigned owner and versioned remediation status are tracked.
+- No active scanning or endpoint/configuration changes. Scanner connectors and continuous baseline collection remain open. See the [finding import guide](docs/FINDINGS-IMPORT.md).
+
+### Phase 8 — Industrial dashboard
+- API-backed dashboard includes collector heartbeat/status, passive OT protocol distribution, zone communication, OT device logs and OT inventory.
+- Protocol and zone filters help analysts narrow stored OT flow evidence.
+- Manual refresh is explicit; sensor heartbeat is not presented as proof of complete coverage. Advanced time windows, stale-sensor alerting and topology visualization remain open. See the [industrial dashboard guide](docs/INDUSTRIAL-DASHBOARD.md).
+
+### Phase 9 — Enterprise security and reliability
+- Existing RBAC, collector credential lifecycle, audit chain, request limits, optional rate limiting, backup/restore and preflight checks are supplemented by API response security headers.
+- Dependabot checks Python and GitHub Actions dependencies weekly.
+- TLS/reverse-proxy validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
+
+### Phase 10 — Deployment and operations
+- Added a loopback-only, least-privilege systemd API service example, placeholder-only environment template and installation/rollback runbook.
+- Existing read-only preflight, health checks, verified SQLite backup/restore and clean-wheel CI smoke test support single-node deployment.
+- Clean-host, upgrade/rollback, proxy/TLS and operational monitoring drills remain required before production use. See the [deployment operations guide](docs/DEPLOYMENT-OPERATIONS.md).
+
+### Linux host-native security tools
+
+Mini SOC now detects Kali Linux, Parrot Security OS, BlackArch and compatible Debian/Arch hosts. It resolves existing Zeek, Suricata, tcpdump, TShark and supporting utilities from the host PATH and can inspect the local apt/dpkg or pacman package database. It does not bundle or silently download/install system tools. See [Linux platform support](docs/LINUX-PLATFORM-SUPPORT.md).
+
+Run the read-only discovery:
+
+```bash
+python -m minisoc.platform_tools
+python -m minisoc.platform_tools --json
+python -m minisoc.platform_tools --require zeek --require suricata
+```
+
+The offline PCAP replay utility invokes the locally installed Zeek and Suricata binaries in read-file mode. It does not open a live capture interface, transmit traffic or connect to the Mini SOC API:
+
+```bash
+python tools/ot_native_sensor_replay.py --pcap ./approved-lab-capture.pcap --format both
+```
+
+A Suricata replay requires an existing local `suricata.yaml`; provide it with `--suricata-config`. The replay validates real local binaries and generated log output, but it is not a physical OT lab acceptance test.
+
+### Task-specific local AI model workspace
+
+The `local-models/` directory separates optional local artifacts and profiles by task: `alert-triage/`, `incident-summaries/`, `log-analysis/`, `detection-review/` and `ot-telemetry/`. Model weights are intentionally excluded from Git. Ollama keeps its own active model store; this workspace does not automatically import or download weights.
+
+Only alert triage is currently connected to the authenticated, analyst-triggered Ollama advisory endpoint. The other task folders are reserved for future integrations and must not be represented as active models. AI remains disabled by default, loopback-only and advisory; deterministic detections stay authoritative. See [local model workspace](local-models/README.md) and [AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).
+
+### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
 ## Safety and deployment boundary
@@ -57,6 +115,7 @@ Python 3.11+:
 python -m venv .venv
 python -m pip install -e ".[dev,dashboard,agents]"
 python -m minisoc.preflight
+python -m minisoc.platform_tools --json
 pytest
 ruff check src tests agents tools
 python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
