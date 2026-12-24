@@ -3,8 +3,9 @@
 Mini SOC can invoke a fixed catalogue of defensive tools on Kali Linux through the PowerShell module in powershell/MiniSOC. It supports SSH to a Kali VM (recommended for VMware) or a WSL Kali distribution.
 
 ## Prepare Kali
-Install Mini SOC in the Kali environment and create a private evidence directory:
+Install the Pillow build prerequisites, then install Mini SOC in an isolated Kali virtual environment and create a private evidence directory:
     
+    sudo apt update && sudo apt install -y libjpeg-dev zlib1g-dev python3-venv git
     git clone --branch feature/kali-tool-orchestration-tiered-ai https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
     python3 -m venv ~/.venvs/minisoc
     ~/.venvs/minisoc/bin/python -m pip install -e ~/Mini-AI-SOC
