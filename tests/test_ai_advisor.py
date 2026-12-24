@@ -62,3 +62,56 @@ def test_request_rejects_invalid_timeout_before_network_access():
 def test_request_rejects_remote_endpoint_before_network_access():
     with pytest.raises(ValueError, match="loopback"):
         request_local_advisory(make_alert(), [], base_url="http://example.com:11434")
+
+def test_api_disables_ai_by_default_and_restricts_viewers(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    monkeypatch.delenv("MINISOC_AI_ENABLED", raising=False)
+    store = EventStore(":memory:")
+    event = make_event()
+    store.add(event)
+    alert = make_alert().model_copy(update={"event_ids": [event.event_id]})
+    store.save_alert(alert)
+    tokens = {"a" * 32: "analyst:analyst-1", "v" * 32: "viewer:viewer-1"}
+    with TestClient(create_app(store, tokens)) as client:
+        path = f"/api/v1/alerts/{alert.alert_id}/ai-advisory"
+        viewer = client.post(path, headers={"X-SOC-Token": "v" * 32})
+        assert viewer.status_code == 403
+        disabled = client.post(path, headers={"X-SOC-Token": "a" * 32})
+        assert disabled.status_code == 503
+    store.close()
+
+
+def test_api_returns_advisory_without_mutating_alert(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from minisoc.api import create_app
+    from minisoc.store import EventStore
+
+    monkeypatch.setenv("MINISOC_AI_ENABLED", "1")
+    monkeypatch.setattr("minisoc.api.request_local_advisory", lambda *args, **kwargs: "Evidence-based advisory")
+    store = EventStore(":memory:")
+    event = make_event()
+    store.add(event)
+    alert = make_alert().model_copy(update={"event_ids": [event.event_id]})
+    store.save_alert(alert)
+    tokens = {"a" * 32: "analyst:analyst-1"}
+    with TestClient(create_app(store, tokens)) as client:
+        response = client.post(
+            f"/api/v1/alerts/{alert.alert_id}/ai-advisory",
+            headers={"X-SOC-Token": "a" * 32},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["advisory"] == "Evidence-based advisory"
+        assert payload["advisory_only"] is True
+        assert payload["evidence_event_count"] == 1
+        persisted = store.get_alert(alert.alert_id)
+        assert persisted is not None
+        assert persisted.status.value == "new"
+        audit = store.list_audit(limit=10)
+        assert any(item.action == "ai.advisory.generated" for item in audit)
+    store.close()
