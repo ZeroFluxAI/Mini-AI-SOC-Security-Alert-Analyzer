@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
 from minisoc.ai_advisor import AIAdvisoryError, request_local_advisory
+from minisoc.ai_limits import AIRequestLimiter
 from minisoc.auth import (
     ApiKeyAuthenticator,
     AuthenticationError,
@@ -124,6 +125,18 @@ def create_app(
     application.state.store = event_store or EventStore(database_path)
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
     application.state.collectors = CollectorRegistry(application.state.store.path)
+    try:
+        ai_requests_per_minute = int(os.getenv("MINISOC_AI_RATE_LIMIT_PER_MINUTE", "5"))
+        ai_max_concurrent = int(os.getenv("MINISOC_AI_MAX_CONCURRENT", "2"))
+    except ValueError as exc:
+        raise RuntimeError("Mini SOC AI rate-limit settings must be integers") from exc
+    if ai_requests_per_minute < 1 or ai_max_concurrent < 1:
+        raise RuntimeError("Mini SOC AI rate-limit settings must be positive")
+    application.state.ai_limiter = AIRequestLimiter(
+        requests_per_window=ai_requests_per_minute,
+        max_concurrent=ai_max_concurrent,
+        max_concurrent_per_principal=1,
+    )
 
     @application.get("/health")
     def health() -> dict[str, str | bool]:
@@ -628,20 +641,30 @@ def create_app(
         if record is None:
             raise HTTPException(status_code=404, detail="alert not found")
         events = request.app.state.store.get_events_by_ids(record.alert.event_ids)
+        retry_after = request.app.state.ai_limiter.acquire(principal.subject)
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="AI advisory rate or concurrency limit exceeded",
+                headers={"Retry-After": str(retry_after)},
+            )
         model = os.getenv("MINISOC_OLLAMA_MODEL", "minisoc-ai")
         try:
-            timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
-            advisory = request_local_advisory(
-                record.alert, events,
-                base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
-                model=model,
-                timeout=timeout,
-            )
-        except (ValueError, AIAdvisoryError) as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Local AI advisory is unavailable or its configuration is invalid",
-            ) from exc
+            try:
+                timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
+                advisory = request_local_advisory(
+                    record.alert, events,
+                    base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
+                    model=model,
+                    timeout=timeout,
+                )
+            except (ValueError, AIAdvisoryError) as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Local AI advisory is unavailable or its configuration is invalid",
+                ) from exc
+        finally:
+            request.app.state.ai_limiter.release(principal.subject)
         request.app.state.store.record_audit(
             principal.subject, "ai.advisory.generated", "alert", str(alert_id),
             {"model": model[:100], "evidence_events": str(min(len(events), 20))},
