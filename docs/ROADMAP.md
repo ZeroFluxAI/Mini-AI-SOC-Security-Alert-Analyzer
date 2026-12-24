@@ -31,7 +31,7 @@ Delivered benchmark tooling:
 
 Remaining release gates:
 - Deployment-specific sustained throughput and storage-retention certification on target hardware.
-- Define and approve an evidence-aware retention policy before implementing any event pruning/deletion workflow.
+- Approve the [evidence-aware retention design](EVENT-RETENTION-POLICY-DESIGN.md) with data, legal/compliance and OT owners before implementing any event pruning/deletion workflow.
 
 ## Phase 5 focus — API boundary hardening and deployment readiness
 
