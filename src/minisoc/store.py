@@ -39,6 +39,8 @@ class EventStore:
         else:
             database_path = Path(self.path)
             database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if database_path.is_symlink():
+                raise ValueError("Mini SOC database path must not be a symlink")
             if os.name == "posix":
                 # SOC telemetry and credentials are sensitive. Secure the database
                 # before SQLite opens it, and reject symlink/non-regular targets.
