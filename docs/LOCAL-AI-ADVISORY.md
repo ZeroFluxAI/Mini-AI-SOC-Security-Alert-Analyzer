@@ -29,4 +29,4 @@ The endpoint is `POST /api/v1/alerts/{alert_id}/ai-advisory` and requires the an
 
 ## Validation boundary
 
-Automated tests cover endpoint restrictions, evidence minimization, analyst authorization, disabled-by-default behavior, advisory-only response semantics and audit logging. A live local-model acceptance test is still required on an operator-controlled machine before claiming end-to-end model validation.
+Automated tests cover endpoint restrictions, evidence minimization, analyst authorization, disabled-by-default behavior, advisory-only response semantics and audit logging. A loopback HTTP test server exercises the Ollama request/response protocol, request bounds and oversized-response rejection; it is a protocol stub, not an Ollama model. A live local-model acceptance test is still required on an operator-controlled machine before claiming end-to-end model validation.
