@@ -33,7 +33,7 @@ jobs:
           python -m build
           python -m venv .venv-release
           .venv-release/bin/python -m pip install --no-deps dist/*.whl
-          .venv-release/bin/python -c "import minisoc; assert minisoc.__version__ == '1.0.0'; print(minisoc.__version__)"
+          .venv-release/bin/python -c "import minisoc; assert minisoc.__version__ == '0.5.0.dev0'; print(minisoc.__version__)"
           MINISOC_API_TOKENS="release-smoke-test-key-000000000000=admin:release-smoke" MINISOC_DB_PATH="/tmp/minisoc-release-smoke.db" .venv-release/bin/python -m minisoc.preflight
       - name: Lint maintained API, tests, agents and lab harness
         run: ruff check src tests agents tools mini-ai-soc/console.py mini-ai-soc/tests/test_console.py
