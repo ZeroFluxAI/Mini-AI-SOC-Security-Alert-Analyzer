@@ -32,6 +32,10 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
   replay, and controlled software-lab validation.
 - API request-body and framing protections, optional in-process rate limiting,
   verified SQLite backup/restore, and read-only deployment preflight.
+- Loopback Ollama clients and API/host/OT forwarders now disable ambient proxy use and reject redirects; response sizes/timeouts and collector acknowledgements are bounded and validated.
+- POSIX SQLite databases and durable OT spools are created owner-only; symlink paths are rejected, and restore publishes verified snapshots atomically without overwriting existing paths.
+- Atomic JSON/CSV/SARIF finding imports, bounded YAML/SARIF parsing, streamed audit-chain verification and safe bounded Markdown incident reports.
+- CI security gates for dependency advisories (`pip-audit`), Python static analysis (Bandit) and scheduled/pull-request CodeQL analysis.
 - Analyst console, deployment guidance, security review, and operational runbooks.
 
 ### Validation
