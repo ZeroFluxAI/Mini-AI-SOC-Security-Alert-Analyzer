@@ -33,6 +33,7 @@ class SecurityEvent(BaseModel):
     severity: Severity = Severity.INFO
     asset_id: str | None = Field(default=None, max_length=256)
     host: str | None = Field(default=None, max_length=255)
+    user_identity: str | None = Field(default=None, max_length=256)
     message: str = Field(default="", max_length=16_384)
     raw: dict[str, Any] = Field(default_factory=dict)
     tags: list[str] = Field(default_factory=list, max_length=64)
@@ -51,7 +52,7 @@ class SecurityEvent(BaseModel):
             raise ValueError("value must not be blank")
         return value.strip()
 
-    @field_validator("asset_id", "host")
+    @field_validator("asset_id", "host", "user_identity")
     @classmethod
     def normalize_optional_identity(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
