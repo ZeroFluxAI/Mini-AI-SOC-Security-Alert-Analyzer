@@ -94,3 +94,24 @@ def test_sensitive_text_redaction_covers_common_credentials_and_direct_identifie
     assert "abcdefghijklmnop" not in redacted
     assert "analyst@example.com" not in redacted
     assert "10.12.3.4" not in redacted
+
+
+
+def test_advisory_rejects_indicator_with_wrong_declared_type():
+    event = _event()
+    payload = _output(event.event_id)
+    payload["indicators"][0]["kind"] = "sha256"
+    with pytest.raises(AdvisoryValidationError, match="declared type"):
+        validate_advisory_output(json.dumps(payload), [event])
+
+
+def test_advisory_rejects_invalid_domain_indicator():
+    event = _event("contacted evil..example")
+    payload = _output(event.event_id)
+    payload["indicators"] = [{
+        "kind": "domain",
+        "value": "evil..example",
+        "evidence_event_id": str(event.event_id),
+    }]
+    with pytest.raises(AdvisoryValidationError, match="declared type"):
+        validate_advisory_output(json.dumps(payload), [event])
