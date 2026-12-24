@@ -61,6 +61,10 @@ def read_observations(
                 record = json.loads(line)
                 if not isinstance(record, dict):
                     raise ValueError("JSON line must contain an object")
+                # Suricata EVE contains alert, DNS, stats and other event types.
+                # The OT adapter intentionally ingests flow metadata only.
+                if sensor_format == "suricata" and record.get("event_type") != "flow":
+                    continue
                 observations.append(parser(
                     record,
                     source_zone=source_zone,
