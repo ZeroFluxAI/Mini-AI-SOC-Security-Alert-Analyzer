@@ -18,6 +18,7 @@ from minisoc.auth import (
 from minisoc.collectors import CollectorIdentity, SyslogAdapter, SyslogPayload
 from minisoc.collector_registry import CollectorCreate, CollectorEnrollment, CollectorRecord, CollectorRegistry
 from minisoc.detection import Alert, FailedAuthenticationBurstRule
+from minisoc.findings import FindingImportBatch, FindingStatus, FindingUpdate
 from minisoc.correlation import FailedThenSuccessfulAuthenticationRule
 from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_catalog
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
@@ -725,6 +726,64 @@ def create_app(
                 "execution": "not_performed",
             },
         )
+
+    @application.post("/api/v1/findings/import", status_code=status.HTTP_202_ACCEPTED)
+    def import_findings(
+        batch: FindingImportBatch,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        accepted = duplicates = 0
+        finding_ids: list[str] = []
+        try:
+            for item in batch.findings:
+                finding = item.to_finding()
+                inserted = request.app.state.store.add_finding(finding, principal.subject)
+                accepted += int(inserted)
+                duplicates += int(not inserted)
+                finding_ids.append(str(finding.finding_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "accepted": accepted,
+            "duplicates": duplicates,
+            "finding_ids": finding_ids,
+        }
+
+    @application.get("/api/v1/findings")
+    def get_findings(
+        request: Request,
+        limit: int = Query(default=200, ge=1, le=1000),
+        finding_status: FindingStatus | None = Query(default=None, alias="status"),
+        asset_id: UUID | None = None,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> list[dict[str, object]]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.VIEWER, Role.ANALYST)
+        return [
+            item.model_dump(mode="json")
+            for item in request.app.state.store.list_findings(limit, finding_status, asset_id)
+        ]
+
+    @application.patch("/api/v1/findings/{finding_id}")
+    def update_finding(
+        finding_id: UUID,
+        update: FindingUpdate,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        finding = request.app.state.store.update_finding(
+            finding_id, update, principal.subject
+        )
+        if finding is None:
+            if request.app.state.store.get_finding(finding_id) is None:
+                raise HTTPException(status_code=404, detail="finding not found")
+            raise HTTPException(status_code=409, detail="finding version conflict; reload before updating")
+        return finding.model_dump(mode="json")
 
     @application.get("/metrics", response_class=Response)
     def get_metrics(
