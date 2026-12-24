@@ -32,6 +32,7 @@ from minisoc.models import SecurityEvent, SecurityEventSummary
 from minisoc.request_limits import DEFAULT_MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
 from minisoc.security_headers import SecurityHeadersMiddleware
 from minisoc.rate_limits import RequestRateLimitMiddleware
+from minisoc.observability import RequestMetrics, RequestObservabilityMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
 )
@@ -102,6 +103,7 @@ def create_app(
 ) -> FastAPI:
     """Build an API instance; secrets are injected or read from environment."""
     application = FastAPI(title="Mini SOC Center API", version="0.2.0")
+    application.state.request_metrics = RequestMetrics()
     try:
         rate_limit_per_minute = int(os.getenv("MINISOC_RATE_LIMIT_PER_MINUTE", "0"))
         burst_default = (
@@ -123,6 +125,10 @@ def create_app(
         burst=rate_limit_burst,
     )
     application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(
+        RequestObservabilityMiddleware,
+        metrics=application.state.request_metrics,
+    )
     database_path = os.getenv("MINISOC_DB_PATH", "data/minisoc.db")
     application.state.store = event_store or EventStore(database_path)
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
@@ -942,6 +948,7 @@ def create_app(
         snapshot = request.app.state.store.metrics_snapshot()
         audit_integrity = request.app.state.store.verify_audit_chain()
         lines = [
+            *request.app.state.request_metrics.prometheus_lines(),
             "# HELP minisoc_events_total Persisted event records.",
             "# TYPE minisoc_events_total gauge",
             f"minisoc_events_total {snapshot['events']}",
