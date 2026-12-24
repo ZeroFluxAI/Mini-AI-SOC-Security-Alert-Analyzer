@@ -3,9 +3,9 @@
 All notable changes to Mini SOC Center are documented here. This project uses
 semantic versioning; unreleased work is tracked separately from published releases.
 
-## [1.0.0] - Unreleased
+## [Unreleased]
 
-First planned stable public release.
+Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
 
 ### Added
 - Local-first FastAPI SOC service with versioned event ingestion and SQLite persistence.
@@ -39,5 +39,3 @@ First planned stable public release.
 - Optional rate limiting is in-process and not distributed across workers.
 - Sigma support is a documented subset, not full official Sigma compatibility.
 - No active OT scanning, PLC writes, packet injection or automated containment.
-
-[1.0.0]: https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/releases/tag/v1.0.0
