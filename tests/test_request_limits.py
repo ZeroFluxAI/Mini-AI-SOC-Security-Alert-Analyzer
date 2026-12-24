@@ -75,3 +75,44 @@ def test_request_body_middleware_rejects_invalid_length_and_non_http_scope():
     sent.clear()
     asyncio.run(middleware({"type": "lifespan"}, receive, send))
     assert sent == [{"type": "app.called"}]
+
+
+def test_request_body_middleware_rejects_ambiguous_framing_headers():
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def app(scope, receive, send):
+        sent.append({"type": "app.called"})
+
+    middleware = RequestBodyLimitMiddleware(app, max_bytes=8)
+    ambiguous_scopes = [
+        {
+            "type": "http", "method": "POST", "path": "/",
+            "headers": [
+                (b"content-length", b"1"),
+                (b"content-length", b"8"),
+            ],
+        },
+        {
+            "type": "http", "method": "POST", "path": "/",
+            "headers": [
+                (b"content-length", b"1"),
+                (b"transfer-encoding", b"chunked"),
+            ],
+        },
+        {
+            "type": "http", "method": "POST", "path": "/",
+            "headers": [(b"content-length", b"+1")],
+        },
+    ]
+    for scope in ambiguous_scopes:
+        sent.clear()
+        asyncio.run(middleware(scope, receive, send))
+        assert sent[0]["type"] == "http.response.start"
+        assert sent[0]["status"] == 400
+        assert not any(item.get("type") == "app.called" for item in sent)
