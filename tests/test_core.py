@@ -396,5 +396,5 @@ def test_file_backed_event_store_rejects_database_symlink_on_posix(tmp_path):
     EventStore(target).close()
     link = tmp_path / "linked.db"
     link.symlink_to(target)
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="must not be a symlink"):
         EventStore(link)
