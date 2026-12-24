@@ -182,6 +182,10 @@ class EventStore:
                 "CREATE INDEX IF NOT EXISTS idx_alerts_created "
                 "ON alerts(created_at DESC)"
             )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_alerts_rule_host_created "
+                "ON alerts(rule_id, json_extract(payload, '$.host'), created_at DESC)"
+            )
             conn.execute("""CREATE TABLE IF NOT EXISTS sigma_rules (
                 rule_id TEXT PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 1,
@@ -380,16 +384,92 @@ class EventStore:
         )
 
     def save_alert(self, alert: Alert) -> bool:
-        """Persist a detection once; stable alert IDs make repeated evaluations idempotent."""
+        """Persist once and merge same-rule/entity evidence into a recent open alert."""
+        now = datetime.now(UTC)
+        now_text = now.isoformat()
+        cutoff = (now - timedelta(minutes=10)).isoformat()
         payload = alert.model_dump(mode="json")
+        encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         with self._lock, closing(self._connect()) as conn, conn:
+            exact = conn.execute(
+                "SELECT 1 FROM alerts WHERE alert_id=?",
+                (str(alert.alert_id),),
+            ).fetchone()
+            if exact is not None:
+                return False
+
+            existing = None
+            if alert.host or alert.asset_id:
+                existing = conn.execute(
+                    """SELECT alert_id, payload, version
+                       FROM alerts
+                       WHERE rule_id=?
+                         AND status IN ('new', 'acknowledged')
+                         AND created_at >= ?
+                         AND json_extract(payload, '$.host') IS ?
+                         AND json_extract(payload, '$.asset_id') IS ?
+                       ORDER BY created_at DESC
+                       LIMIT 1""",
+                    (alert.rule_id, cutoff, alert.host, alert.asset_id),
+                ).fetchone()
+
+            if existing is not None:
+                current = Alert.model_validate(json.loads(existing["payload"]))
+                merged_ids = list(dict.fromkeys(
+                    [str(item) for item in current.event_ids]
+                    + [str(item) for item in alert.event_ids]
+                ))
+                if len(merged_ids) == len(current.event_ids):
+                    return False
+                revised = current.model_copy(update={
+                    "event_ids": merged_ids,
+                    "severity": (
+                        alert.severity
+                        if alert.severity.value in {"critical"}
+                        else current.severity
+                    ),
+                })
+                revised_payload = json.dumps(
+                    revised.model_dump(mode="json"),
+                    separators=(",", ":"),
+                    sort_keys=True,
+                )
+                next_version = existing["version"] + 1
+                cursor = conn.execute(
+                    """UPDATE alerts
+                       SET payload=?, updated_at=?, updated_by='detection-engine',
+                           version=?
+                       WHERE alert_id=? AND version=?""",
+                    (
+                        revised_payload, now_text, next_version,
+                        existing["alert_id"], existing["version"],
+                    ),
+                )
+                if cursor.rowcount == 1:
+                    self._insert_audit(conn, AuditRecord(
+                        actor="detection-engine",
+                        action="alert.evidence_merged",
+                        entity_type="alert",
+                        entity_id=existing["alert_id"],
+                        details={
+                            "rule_id": alert.rule_id,
+                            "added_event_count": str(
+                                len(merged_ids) - len(current.event_ids)
+                            ),
+                            "total_event_count": str(len(merged_ids)),
+                            "version": str(next_version),
+                        },
+                    ))
+                return False
+
             cursor = conn.execute(
                 """INSERT OR IGNORE INTO alerts
                    (alert_id, rule_id, severity, status, payload, created_at, updated_at,
                     updated_by, version) VALUES (?, ?, ?, 'new', ?, ?, ?, '', 1)""",
-                (str(alert.alert_id), alert.rule_id, alert.severity.value,
-                 json.dumps(payload, separators=(",", ":"), sort_keys=True),
-                 datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()),
+                (
+                    str(alert.alert_id), alert.rule_id, alert.severity.value,
+                    encoded, now_text, now_text,
+                ),
             )
             return cursor.rowcount == 1
 
