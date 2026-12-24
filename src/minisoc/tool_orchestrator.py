@@ -1,6 +1,12 @@
 """Safe, allowlisted local security-tool orchestration for Mini SOC."""
 from __future__ import annotations
-import argparse, html, json, os, shutil, subprocess, sys
+import argparse
+import html
+import json
+import os
+import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -134,8 +140,10 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
     target_path = _safe_child_path(target, profile in DIRECTORY_PROFILES) if target else None
     destination = Path(output_dir).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try: destination.chmod(0o700)
-    except OSError: pass
+    try:
+        destination.chmod(0o700)
+    except OSError:
+        pass
     results = []
     for spec in PROFILES[profile]:
         binary = shutil.which(spec["binary"])
@@ -143,7 +151,8 @@ def run_profile(profile: str, output_dir: str, target: str | None = None, timeou
             result = {"tool": spec["name"], "status": "not_installed", "exit_code": None, "stdout": "", "stderr": ""}
         else:
             command = [binary, *spec["args"]]
-            if target_path: command.append(str(target_path))
+            if target_path:
+                command.append(str(target_path))
             status, exit_code, stdout, stderr = _execute_command(
                 command, min(timeout, spec.get("timeout", timeout)), destination,
             )
@@ -199,10 +208,16 @@ def main(argv: list[str] | None = None) -> int:
         for name, tools in PROFILES.items():
             print(name + ": " + ", ".join(f"{x['name']}={'available' if shutil.which(x['binary']) else 'missing'}" for x in tools))
         return 0
-    if not args.profile: parser.error("--profile is required unless --list is used")
-    try: report = run_profile(args.profile, args.output_dir, args.target, args.timeout, args.ai_tier, args.allow_remote_evidence)
+    if not args.profile:
+        parser.error("--profile is required unless --list is used")
+    try:
+        report = run_profile(
+            args.profile, args.output_dir, args.target, args.timeout,
+            args.ai_tier, args.allow_remote_evidence,
+        )
     except (OSError, ValueError) as exc:
-        print(f"Mini SOC: {exc}", file=sys.stderr); return 2
+        print(f"Mini SOC: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(report["summary"], indent=2))
     print(f"Report: {Path(args.output_dir).expanduser().resolve() / 'minisoc-tool-report.md'}")
     return 0 if report["summary"]["errors"] == 0 else 1
