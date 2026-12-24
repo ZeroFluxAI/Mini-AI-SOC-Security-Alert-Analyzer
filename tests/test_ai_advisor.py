@@ -189,7 +189,6 @@ def test_local_http_ollama_protocol_integration_uses_bounded_advisory_request():
         thread.join(timeout=3)
         server.server_close()
 
-    import json
     assert json.loads(result)["summary"] == "Check the linked evidence before escalation."
     assert captured["path"] == "/api/generate"
     assert captured["payload"]["model"] == "test-local-model"
