@@ -5,6 +5,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -46,9 +47,27 @@ def journal_record_to_payload(record: dict) -> dict:
         event_type = "authentication.failed"
         event_code = "auth.failure"
         severity = "high"
-    elif "authentication succeeded" in lowered:
+    elif (
+        "authentication succeeded" in lowered
+        or "accepted password" in lowered
+        or "accepted publickey" in lowered
+    ):
         event_type = "authentication.succeeded"
         event_code = "auth.success"
+
+    user_identity = None
+    user_match = re.search(
+        r"(?i)\\b(?:failed password|accepted (?:password|publickey|keyboard-interactive/\\S+)) "
+        r"for (?:invalid user )?([A-Za-z0-9._$@-]{1,128})\\b",
+        message,
+    )
+    if user_match is None:
+        user_match = re.search(
+            r"(?i)\\buser=([A-Za-z0-9._$@-]{1,128})\\b",
+            message,
+        )
+    if user_match is not None:
+        user_identity = user_match.group(1)
 
     observed_at = None
     timestamp = record.get("__REALTIME_TIMESTAMP")
@@ -81,6 +100,7 @@ def journal_record_to_payload(record: dict) -> dict:
         "observed_at": observed_at,
         "severity": severity,
         "message": message,
+        "user_identity": user_identity,
         "raw": raw,
     }
 
