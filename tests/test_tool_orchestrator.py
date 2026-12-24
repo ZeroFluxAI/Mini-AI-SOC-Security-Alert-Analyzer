@@ -46,3 +46,30 @@ def test_filesystem_profile_requires_directory(tmp_path, monkeypatch):
 def test_timeout_is_bounded(tmp_path):
     with pytest.raises(ValueError, match="timeout"):
         runner.run_profile("host-audit", str(tmp_path), timeout=9999)
+
+def test_local_ai_receives_tool_output_and_report_includes_advisory(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.shutil, "which", lambda binary: f"/usr/bin/{binary}")
+    monkeypatch.setattr(
+        runner.subprocess, "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "", ""),
+    )
+    seen = {}
+    def fake_advisory(alert, events, **kwargs):
+        seen["title"] = alert.title
+        seen["events"] = events
+        seen["scale"] = kwargs["scale"]
+        return {"mode": "local_ai", "local_advisory": "Review this evidence", "remote_advisory": None}
+    monkeypatch.setattr(runner, "request_tiered_advisories", fake_advisory)
+    report = runner.run_profile("host-audit", str(tmp_path), ai_tier="local")
+    assert seen["scale"] == "local"
+    assert seen["title"] == "Security tool output review"
+    assert len(seen["events"]) == 3
+    assert report["ai_analysis"]["local_advisory"] == "Review this evidence"
+    assert "Review this evidence" in (tmp_path / "minisoc-tool-report.md").read_text()
+
+
+def test_industrial_ai_does_not_send_evidence_without_explicit_consent(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.shutil, "which", lambda _binary: None)
+    monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
+    report = runner.run_profile("host-audit", str(tmp_path), ai_tier="industrial")
+    assert "explicit operator opt-in" in report["ai_analysis"]["error"]
