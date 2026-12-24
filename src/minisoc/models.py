@@ -95,6 +95,7 @@ class SecurityEventSummary(BaseModel):
 
     event_id: UUID
     observed_at: datetime
+    source: str
     source_type: str
     event_type: str
     severity: Severity
@@ -105,6 +106,7 @@ class SecurityEventSummary(BaseModel):
         return cls(
             event_id=event.event_id,
             observed_at=event.observed_at,
+            source=event.source,
             source_type=event.source_type,
             event_type=event.event_type,
             severity=event.severity,
