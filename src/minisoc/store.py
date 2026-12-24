@@ -707,22 +707,24 @@ class EventStore:
         with self._lock, closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT payload, previous_hash, record_hash FROM audit_log ORDER BY rowid"
-            ).fetchall()
-        previous_hash = ""
-        for index, row in enumerate(rows, start=1):
-            expected_hash = hashlib.sha256(
-                (previous_hash + row["payload"]).encode("utf-8")
-            ).hexdigest()
-            if (
-                row["previous_hash"] != previous_hash
-                or not hmac.compare_digest(row["record_hash"], expected_hash)
-            ):
-                return AuditIntegrity(
-                    valid=False, entries=len(rows), latest_hash=row["record_hash"]
-                )
-            previous_hash = row["record_hash"]
+            )
+            previous_hash = ""
+            entries = 0
+            for row in rows:
+                entries += 1
+                expected_hash = hashlib.sha256(
+                    (previous_hash + row["payload"]).encode("utf-8")
+                ).hexdigest()
+                if (
+                    row["previous_hash"] != previous_hash
+                    or not hmac.compare_digest(row["record_hash"], expected_hash)
+                ):
+                    return AuditIntegrity(
+                        valid=False, entries=entries, latest_hash=row["record_hash"]
+                    )
+                previous_hash = row["record_hash"]
         return AuditIntegrity(
-            valid=True, entries=len(rows), latest_hash=previous_hash
+            valid=True, entries=entries, latest_hash=previous_hash
         )
 
     def list_audit(self, limit: int = 200, entity_type: str | None = None,
