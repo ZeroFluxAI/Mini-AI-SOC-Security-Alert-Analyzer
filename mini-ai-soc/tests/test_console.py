@@ -854,3 +854,60 @@ def test_console_renders_representative_ot_inventory_and_stale_sensor_warning():
     assert not app.exception
     assert any("1 active collector(s)" in item.value for item in app.warning)
     assert any("latest 2 flow records" in item.value for item in app.caption)
+
+
+def test_console_api_request_ignores_ambient_http_proxy(monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    target_hits = []
+    proxy_hits = []
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            target_hits.append(self.path)
+            body = b'{"ok":true}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    class ProxyHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            proxy_hits.append(self.path)
+            self.send_response(502)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return
+
+    target = ThreadingHTTPServer(("127.0.0.1", 0), TargetHandler)
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), ProxyHandler)
+    threads = [
+        Thread(target=target.serve_forever, daemon=True),
+        Thread(target=proxy.serve_forever, daemon=True),
+    ]
+    for thread in threads:
+        thread.start()
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_port}")
+    monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{proxy.server_port}")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setenv("no_proxy", "")
+    try:
+        result = CONSOLE.api_request(
+            f"http://127.0.0.1:{target.server_port}", "x" * 32,
+            "GET", "/api/v1/me",
+        )
+        assert result == {"ok": True}
+        assert target_hits == ["/api/v1/me"]
+        assert proxy_hits == []
+    finally:
+        target.shutdown()
+        proxy.shutdown()
+        for thread in threads:
+            thread.join(timeout=3)
+        target.server_close()
+        proxy.server_close()
