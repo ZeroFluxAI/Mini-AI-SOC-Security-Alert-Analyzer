@@ -1,6 +1,6 @@
-# Phase 2–5 Code-Level Security Review
+# Phase 2–9 Code-Level Security Review
 
-**Review scope:** repository code and automated tests for the Phase 2–5 implementation.
+**Review scope:** repository code and automated tests for the Phase 2–9 implementation.
 This is a code-level review, not an independent penetration test, production security
 certification or physical OT assessment.
 
@@ -22,6 +22,8 @@ certification or physical OT assessment.
 | Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, online backup and verified non-destructive restore. |
 | Console/forwarders | API key sent in a header, redirects disabled, response size cap and remote HTTPS requirement. |
 | API request boundary | ASGI middleware rejects declared or streamed request bodies above 8 MiB and invalid/ambiguous request framing. |
+| Browser response hardening | API responses add no-store, nosniff, frame-denial, restrictive CSP, referrer, permissions and same-origin resource policy headers. |
+| Dependency maintenance | Dependabot checks Python dependencies and GitHub Actions weekly; updates still require review and CI. |
 | Rate limiting | Optional bounded in-process token bucket can be enabled with MINISOC_RATE_LIMIT_PER_MINUTE and MINISOC_RATE_LIMIT_BURST. It is disabled by default and is not distributed across workers. |
 | CI | Ruff and automated API, CSV, dashboard, host/OT forwarder, OT flow/log, backup, audit, asset, incident and Sigma tests run across Python 3.11–3.13. |
 
