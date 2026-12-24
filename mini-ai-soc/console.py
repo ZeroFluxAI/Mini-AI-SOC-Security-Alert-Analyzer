@@ -345,6 +345,23 @@ def main() -> None:
                         st.warning("The alert references evidence that is no longer present in the event store.")
                 except Exception as exc:
                     show_api_error(exc)
+                if can_write and st.button(
+                    "Generate local AI advisory",
+                    key="generate_alert_ai_advisory",
+                    help="Sends bounded alert evidence to the configured loopback Ollama service.",
+                ):
+                    try:
+                        result = api_request(
+                            safe_url, token, "POST",
+                            f'/api/v1/alerts/{quote(alert_choices[selected_alert_label], safe="")}/ai-advisory',
+                        )
+                        st.caption(
+                            f"Optional local model: {result['model']} · "
+                            f"{result['evidence_event_count']} evidence events · advisory only"
+                        )
+                        st.markdown(result["advisory"])
+                    except Exception as exc:
+                        show_api_error(exc)
         else:
             st.info("No alerts have been generated.")
         with st.form("alert_status_form"):
