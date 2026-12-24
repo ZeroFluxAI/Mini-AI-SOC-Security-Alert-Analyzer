@@ -90,6 +90,12 @@ def test_api_console_connects_and_loads_read_only_dashboard():
         status_code = 200
         headers = {}
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
         @staticmethod
         def iter_content(chunk_size=4096):
             yield b'{"authentication_configured":true}'
@@ -131,6 +137,12 @@ def test_analyst_console_enables_and_submits_asset_write_action():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
@@ -188,6 +200,12 @@ def test_console_loads_passive_ot_flows_and_zone_topology():
         status_code = 200
         headers = {}
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
         @staticmethod
         def iter_content(chunk_size=4096):
             yield b'{"authentication_configured":true}'
@@ -235,6 +253,12 @@ def test_console_loads_detection_catalog_and_selected_alert_timeline():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
@@ -301,6 +325,12 @@ def test_analyst_console_requests_optional_local_ai_advisory():
         status_code = 200
         headers = {}
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
         @staticmethod
         def iter_content(chunk_size=4096):
             yield b'{"authentication_configured":true}'
@@ -366,6 +396,12 @@ def test_analyst_console_appends_incident_note_and_loads_case_report():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
@@ -436,6 +472,12 @@ def test_console_records_playbook_approval_without_executing_action():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
@@ -513,6 +555,12 @@ def test_analyst_console_imports_asset_linked_finding():
         status_code = 200
         headers = {}
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
         @staticmethod
         def iter_content(chunk_size=4096):
             yield b'{"authentication_configured":true}'
@@ -574,6 +622,12 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
@@ -720,6 +774,12 @@ def test_console_renders_representative_ot_inventory_and_stale_sensor_warning():
     class HealthResponse:
         status_code = 200
         headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
 
         @staticmethod
         def iter_content(chunk_size=4096):
