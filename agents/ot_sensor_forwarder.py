@@ -20,6 +20,11 @@ from minisoc.ot_sensors import suricata_eve_to_flow, zeek_conn_to_flow
 MAX_SENSOR_FILE_BYTES = 16 * 1024 * 1024
 MAX_SENSOR_RECORDS = 10_000
 DEFAULT_BATCH_SIZE = 100
+SURICATA_NON_FLOW_EVENT_TYPES = frozenset({
+    "alert", "anomaly", "dhcp", "dcerpc", "dns", "drop", "fileinfo", "ftp",
+    "http", "ike", "krb5", "metadata", "modbus", "mqtt", "netflow", "nfs",
+    "rdp", "sip", "smb", "smtp", "ssh", "stats", "tftp", "tls",
+})
 
 
 def validate_endpoint(value: str) -> str:
@@ -61,10 +66,15 @@ def read_observations(
                 record = json.loads(line)
                 if not isinstance(record, dict):
                     raise ValueError("JSON line must contain an object")
-                # Suricata EVE contains alert, DNS, stats and other event types.
-                # The OT adapter intentionally ingests flow metadata only.
-                if sensor_format == "suricata" and record.get("event_type") != "flow":
-                    continue
+                # Suricata EVE contains several documented non-flow event types.
+                # Ignore those, but reject unknown event types rather than silently
+                # treating malformed input as a valid empty feed.
+                if sensor_format == "suricata":
+                    event_type = record.get("event_type")
+                    if event_type in SURICATA_NON_FLOW_EVENT_TYPES:
+                        continue
+                    if event_type != "flow":
+                        raise ValueError("unsupported Suricata EVE event type")
                 observations.append(parser(
                     record,
                     source_zone=source_zone,
