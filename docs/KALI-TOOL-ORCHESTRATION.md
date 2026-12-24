@@ -5,7 +5,9 @@ Mini SOC can invoke a fixed catalogue of defensive tools on Kali Linux through t
 ## Prepare Kali
 Install Mini SOC in the Kali environment and create a private evidence directory:
     
-    python3 -m pip install -e .
+    git clone --branch feature/kali-tool-orchestration-tiered-ai https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
+    python3 -m venv ~/.venvs/minisoc
+    ~/.venvs/minisoc/bin/python -m pip install -e ~/Mini-AI-SOC
     mkdir -p ~/minisoc-evidence
     chmod 700 ~/minisoc-evidence
 
@@ -15,9 +17,9 @@ For offline packet captures or filesystem audits, place the input under ~/miniso
 From the repository root:
 
     Import-Module .\powershell\MiniSOC\MiniSOC.psd1 -Force
-    Get-MiniSOCKaliToolStatus -Transport SSH -ComputerName 192.0.2.20 -User kali
+    Get-MiniSOCKaliToolStatus -Transport SSH -ComputerName 192.0.2.20 -User kali -PythonExecutable /home/kali/.venvs/minisoc/bin/python
     Open-MiniSOCKali -Transport SSH -ComputerName 192.0.2.20 -User kali
-    Invoke-MiniSOCKali -Profile host-audit -Transport SSH -ComputerName 192.0.2.20 -User kali
+    Invoke-MiniSOCKali -Profile host-audit -Transport SSH -ComputerName 192.0.2.20 -User kali -PythonExecutable /home/kali/.venvs/minisoc/bin/python
 
 Replace the documentation-only address with your authorized Kali VM address. SSH keys are recommended; passwords are not collected or stored. For WSL, use -Transport WSL -Distro kali-linux.
 
