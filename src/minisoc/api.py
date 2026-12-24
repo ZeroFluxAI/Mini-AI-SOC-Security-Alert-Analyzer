@@ -388,14 +388,24 @@ def create_app(
     ) -> OTIngestResult:
         principal = _principal(request, x_soc_token)
         _require(principal, Role.COLLECTOR)
+        records = [
+            OTFlowRecord(
+                flow=flow,
+                sensor_id=principal.subject,
+                protocol=identify_protocol(flow),
+            )
+            for flow in batch.observations
+        ]
+        try:
+            outcomes = request.app.state.store.ingest_ot_flows_batch(records)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
         accepted = duplicates = discovered_assets = alerts_created = 0
         protocols: dict[str, int] = {}
-        for flow in batch.observations:
-            protocol = identify_protocol(flow)
-            record = OTFlowRecord(
-                flow=flow, sensor_id=principal.subject, protocol=protocol,
-            )
-            inserted, alert_created = request.app.state.store.ingest_ot_flow(record)
+        for record, (inserted, alert_created) in zip(records, outcomes, strict=True):
+            flow = record.flow
+            protocol = record.protocol
             if not inserted:
                 duplicates += 1
                 continue
@@ -405,8 +415,14 @@ def create_app(
             if protocol.value != "unknown":
                 service_ip = service_endpoint_ip(flow)
                 service_is_destination = service_ip == flow.destination_ip
-                segment = flow.destination_segment if service_is_destination else flow.source_segment
-                zone = flow.destination_zone if service_is_destination else flow.source_zone
+                segment = (
+                    flow.destination_segment
+                    if service_is_destination else flow.source_segment
+                )
+                zone = (
+                    flow.destination_zone
+                    if service_is_destination else flow.source_zone
+                )
                 _, created = request.app.state.store.upsert_passive_ot_asset(
                     service_ip, protocol, segment, zone, principal.subject,
                 )
