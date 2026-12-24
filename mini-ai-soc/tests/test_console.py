@@ -272,3 +272,64 @@ def test_console_loads_detection_catalog_and_selected_alert_timeline():
     assert not app.exception
     assert any(url.endswith(f"/api/v1/alerts/{alert_id}/timeline") for url in requested)
     assert any("Original evidence events linked to this alert" in item.value for item in app.markdown)
+
+
+def test_analyst_console_requests_optional_local_ai_advisory():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    alert_id = "11111111-1111-4111-8111-111111111111"
+    calls = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        calls.append((method, url))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "ai-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/alerts?limit=500"):
+            body = [{
+                "alert": {
+                    "alert_id": alert_id, "rule_id": "MINISOC-AUTH-001",
+                    "title": "Repeated failed authentication attempts",
+                    "severity": "high", "host": "workstation-01", "event_ids": [],
+                },
+                "status": "new", "version": 1, "updated_by": "",
+            }]
+        elif url.endswith(f"/api/v1/alerts/{alert_id}/timeline"):
+            body = []
+        elif url.endswith(f"/api/v1/alerts/{alert_id}/ai-advisory"):
+            body = {
+                "alert_id": alert_id, "model": "minisoc-ai",
+                "advisory": "Observed evidence: repeated failures. Data gaps: none supplied.",
+                "evidence_event_count": 0, "advisory_only": True,
+            }
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        button = next(item for item in app.button if item.label == "Generate local AI advisory")
+        assert button.disabled is False
+        button.click().run()
+
+    assert not app.exception
+    assert any(url.endswith(f"/api/v1/alerts/{alert_id}/ai-advisory") for _, url in calls)
+    assert any("Observed evidence: repeated failures" in item.value for item in app.markdown)
