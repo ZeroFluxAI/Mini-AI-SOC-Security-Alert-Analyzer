@@ -106,6 +106,27 @@ class SyslogAdapter:
             "failed password", "authentication failure", "login failed",
         )):
             event_type = "authentication.failed"
+        elif any(marker in lowered for marker in (
+            "accepted password", "accepted publickey",
+            "authentication succeeded", "login succeeded",
+        )):
+            event_type = "authentication.succeeded"
+
+        # Populate a normalized identity only when the collector payload contains
+        # an explicit account token. Do not infer identity from unrelated text.
+        user_identity = None
+        account_match = re.search(
+            r"(?i)\\b(?:failed password|accepted (?:password|publickey|keyboard-interactive/\\S+))"
+            r"\\s+for\\s+(?:invalid user\\s+)?([A-Za-z0-9._$@-]{1,128})\\b",
+            body,
+        )
+        if account_match is None:
+            account_match = re.search(
+                r"(?i)\\buser=([A-Za-z0-9._$@-]{1,128})\\b",
+                body,
+            )
+        if account_match is not None:
+            user_identity = account_match.group(1).strip()
 
         return SecurityEvent(
             observed_at=observed,
@@ -115,6 +136,7 @@ class SyslogAdapter:
             event_type=event_type,
             severity=severity,
             host=host,
+            user_identity=user_identity,
             message=body[:16_384],
             raw=raw,
             tags=tags,
