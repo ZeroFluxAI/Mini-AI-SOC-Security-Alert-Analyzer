@@ -114,31 +114,35 @@ def api_request(base_url: str, token: str, method: str, path: str, payload=None)
     if payload is not None:
         headers["Content-Type"] = "application/json"
     try:
-        with requests.request(
-            method,
-            url,
-            headers=headers,
-            json=payload,
-            timeout=REQUEST_TIMEOUT,
-            allow_redirects=False,
-            stream=True,
-        ) as response:
-            content_length = response.headers.get("Content-Length")
-            if content_length and int(content_length) > MAX_RESPONSE_BYTES:
-                raise ValueError("API response exceeds the 8 MiB console limit.")
-            chunks = []
-            total = 0
-            for chunk in response.iter_content(chunk_size=65_536):
-                total += len(chunk)
-                if total > MAX_RESPONSE_BYTES:
+        # The console commonly talks to a loopback HTTP API. Ignore ambient proxy
+        # variables so API keys and local telemetry cannot be sent to a proxy.
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.request(
+                method,
+                url,
+                headers=headers,
+                json=payload,
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=False,
+                stream=True,
+            ) as response:
+                content_length = response.headers.get("Content-Length")
+                if content_length and int(content_length) > MAX_RESPONSE_BYTES:
                     raise ValueError("API response exceeds the 8 MiB console limit.")
-                chunks.append(chunk)
-            body = b"".join(chunks)
-            data = json.loads(body) if body else None
-            if response.status_code >= 400:
-                detail = data.get("detail", response.reason) if isinstance(data, dict) else response.reason
-                raise RuntimeError(f"API returned HTTP {response.status_code}: {detail}")
-            return data
+                chunks = []
+                total = 0
+                for chunk in response.iter_content(chunk_size=65_536):
+                    total += len(chunk)
+                    if total > MAX_RESPONSE_BYTES:
+                        raise ValueError("API response exceeds the 8 MiB console limit.")
+                    chunks.append(chunk)
+                body = b"".join(chunks)
+                data = json.loads(body) if body else None
+                if not 200 <= response.status_code < 300:
+                    detail = data.get("detail", response.reason) if isinstance(data, dict) else response.reason
+                    raise RuntimeError(f"API returned HTTP {response.status_code}: {detail}")
+                return data
     except requests.RequestException as exc:
         raise RuntimeError(f"API connection failed: {exc}") from exc
     except json.JSONDecodeError as exc:
@@ -202,9 +206,14 @@ def main() -> None:
 
     try:
         safe_url = validate_api_url(base_url)
-        health = requests.get(safe_url + "/health", timeout=REQUEST_TIMEOUT, allow_redirects=False)
-        health.raise_for_status()
-        health_data = health.json()
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get(
+                safe_url + "/health", timeout=REQUEST_TIMEOUT, allow_redirects=False,
+                stream=True,
+            ) as health:
+                health.raise_for_status()
+                health_data = health.json()
         if not health_data.get("authentication_configured"):
             st.error("The API has no configured keys. Set MINISOC_API_TOKENS and restart it.")
             return
