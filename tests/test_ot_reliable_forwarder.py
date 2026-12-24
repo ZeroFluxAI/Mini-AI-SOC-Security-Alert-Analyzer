@@ -185,3 +185,25 @@ def test_main_reports_sqlite_open_failure_without_traceback(tmp_path, monkeypatc
     assert "SQLite" not in error
     assert "unknown record(s)" in error
     assert "database is full" in error
+
+
+def test_spool_rejects_missing_or_invalid_flow_identity(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "identity.sqlite3")
+    with pytest.raises(ValueError, match="non-empty string flow_id"):
+        spool.enqueue([{"flow_id": ""}])
+    with pytest.raises(ValueError, match="JSON object"):
+        spool.enqueue(["not-an-object"])
+    assert spool.count() == 0
+    spool.close()
+
+
+def test_spool_primary_key_is_authoritative_when_replaying(tmp_path):
+    spool = reliable.OTSpool(tmp_path / "identity-authority.sqlite3")
+    spool.enqueue([observation("canonical-flow-id")])
+    spool.connection.execute(
+        "UPDATE pending_flows SET payload=? WHERE flow_id=?",
+        ('{"flow_id":"different-flow-id","value":1}', "canonical-flow-id"),
+    )
+    spool.connection.commit()
+    assert spool.pending()[0]["flow_id"] == "canonical-flow-id"
+    spool.close()
