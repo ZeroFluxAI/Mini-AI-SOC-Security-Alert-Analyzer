@@ -1,0 +1,142 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+
+from minisoc.ai_gateway import (
+    request_remote_advisory,
+    request_tiered_advisories,
+    validate_remote_ai_url,
+)
+from minisoc.detection import Alert
+from minisoc.models import SecurityEvent, Severity
+
+
+def sample():
+    alert = Alert(
+        rule_id="TEST-001", title="Test alert", severity=Severity.HIGH,
+        description="Repeated failures", event_ids=[uuid4()], host="host-01",
+    )
+    event = SecurityEvent(
+        source="test", source_type="unit", event_type="authentication.failed",
+        observed_at=datetime.now(UTC), message="failed login", raw={"sensitive": "not forwarded"},
+    )
+    return alert, [event]
+
+
+@pytest.mark.parametrize("url", [
+    "http://example.com/v1/chat/completions",
+    "https://example.com/v1/chat/completions?redirect=1",
+    "https://user:pass@example.com/v1/chat/completions",
+    "https://example.com/v1/other",
+    "https://127.0.0.1/v1/chat/completions",
+    "https://10.0.0.8/v1/chat/completions",
+])
+def test_remote_url_rejects_untrusted_endpoint_shapes(url):
+    with pytest.raises(ValueError):
+        validate_remote_ai_url(url, {"example.com"})
+
+
+def test_remote_url_requires_exact_allowlisted_hostname():
+    assert validate_remote_ai_url(
+        "https://api.example.com/v1/chat/completions", {"api.example.com"}
+    ) == "https://api.example.com/v1/chat/completions"
+    with pytest.raises(ValueError, match="allowlisted"):
+        validate_remote_ai_url(
+            "https://api.example.com.evil.test/v1/chat/completions",
+            {"api.example.com"},
+        )
+
+
+def test_small_tier_never_calls_ai(monkeypatch):
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_local_advisory",
+        lambda *args, **kwargs: pytest.fail("AI must not run in small tier"),
+    )
+    alert, events = sample()
+    result = request_tiered_advisories(alert, events, scale="small")
+    assert result == {
+        "mode": "deterministic_only", "local_advisory": None, "remote_advisory": None,
+    }
+
+
+def test_local_tier_uses_only_local_ollama(monkeypatch):
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_local_advisory",
+        lambda *args, **kwargs: "local analysis",
+    )
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.request_remote_advisory",
+        lambda *args, **kwargs: pytest.fail("remote AI must not run in local tier"),
+    )
+    alert, events = sample()
+    result = request_tiered_advisories(alert, events, scale="local")
+    assert result["mode"] == "local_ai"
+    assert result["local_advisory"] == "local analysis"
+    assert result["remote_advisory"] is None
+
+
+def test_industrial_tier_requires_explicit_remote_enable_and_consent(monkeypatch):
+    alert, events = sample()
+    monkeypatch.setattr("minisoc.ai_gateway.request_local_advisory", lambda *a, **k: "local")
+    monkeypatch.delenv("MINISOC_REMOTE_AI_ENABLED", raising=False)
+    with pytest.raises(Exception, match="disabled"):
+        request_tiered_advisories(alert, events, scale="industrial")
+    monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
+    with pytest.raises(Exception, match="opt-in"):
+        request_tiered_advisories(alert, events, scale="industrial")
+
+
+def test_industrial_tier_runs_local_and_remote_advisory(monkeypatch):
+    alert, events = sample()
+    monkeypatch.setenv("MINISOC_REMOTE_AI_ENABLED", "true")
+    monkeypatch.setattr("minisoc.ai_gateway.request_local_advisory", lambda *a, **k: "local result")
+    monkeypatch.setattr("minisoc.ai_gateway.request_remote_advisory", lambda *a, **k: "remote result")
+    result = request_tiered_advisories(
+        alert, events, scale="industrial", remote_evidence_opt_in=True,
+        remote_endpoint="https://api.example.com/v1/chat/completions",
+        remote_allowed_hosts={"api.example.com"}, remote_api_key="test-key",
+        remote_model="test-model",
+    )
+    assert result == {
+        "mode": "local_and_remote_ai",
+        "local_advisory": "local result",
+        "remote_advisory": "remote result",
+    }
+
+
+def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
+    import io
+    import json
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return json.dumps({
+                "choices": [{"message": {"content": "Validated remote advice"}}]
+            }).encode()
+
+    captured = {}
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["url"] = request.full_url
+            captured["authorization"] = request.get_header("Authorization")
+            captured["payload"] = json.loads(request.data)
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+    monkeypatch.setattr("minisoc.ai_gateway.build_opener", lambda *a: FakeOpener())
+    alert, events = sample()
+    result = request_remote_advisory(
+        alert, events, endpoint="https://api.example.com/v1/chat/completions",
+        allowed_hosts={"api.example.com"}, api_key="secret-test-key",
+        model="test-model",
+    )
+    assert result == "Validated remote advice"
+    assert captured["authorization"] == "Bearer secret-test-key"
+    prompt = captured["payload"]["messages"][1]["content"]
+    assert "not forwarded" not in prompt
+    assert "untrusted data" in prompt
