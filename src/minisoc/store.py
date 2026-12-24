@@ -63,6 +63,14 @@ class EventStore:
                 payload TEXT NOT NULL
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_observed ON events(observed_at)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_events_observed_event_id "
+                "ON events(observed_at DESC, event_id DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_events_ot_device_logs "
+                "ON events(event_type, json_extract(payload, '$.source_type'))"
+            )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_source ON events(source)")
             conn.execute("""CREATE TABLE IF NOT EXISTS assets (
                 asset_id TEXT PRIMARY KEY,
@@ -101,6 +109,37 @@ class EventStore:
                     )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_environment ON assets(environment)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_name_nocase ON assets(name COLLATE NOCASE)")
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS asset_ip_addresses (
+                    ip_address TEXT NOT NULL,
+                    asset_id TEXT NOT NULL,
+                    PRIMARY KEY (ip_address, asset_id)
+                )"""
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_asset_ip_addresses_asset "
+                "ON asset_ip_addresses(asset_id)"
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS schema_metadata (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )"""
+            )
+            ip_index_migrated = conn.execute(
+                "SELECT 1 FROM schema_metadata WHERE key='asset-ip-index-v1'"
+            ).fetchone()
+            if ip_index_migrated is None:
+                conn.execute(
+                    """INSERT OR IGNORE INTO asset_ip_addresses(ip_address, asset_id)
+                       SELECT ip.value, assets.asset_id
+                       FROM assets, json_each(assets.payload, '$.ip_addresses') AS ip
+                       WHERE ip.type='text' AND ip.value <> ''"""
+                )
+                conn.execute(
+                    "INSERT INTO schema_metadata(key, value) VALUES('asset-ip-index-v1', '1')"
+                )
             conn.execute("""CREATE TABLE IF NOT EXISTS alerts (
                 alert_id TEXT PRIMARY KEY,
                 rule_id TEXT NOT NULL,
@@ -123,6 +162,14 @@ class EventStore:
                 if column not in alert_columns:
                     conn.execute(f"ALTER TABLE alerts ADD COLUMN {column} {definition}")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_alerts_status_created "
+                "ON alerts(status, created_at DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_alerts_created "
+                "ON alerts(created_at DESC)"
+            )
             conn.execute("""CREATE TABLE IF NOT EXISTS sigma_rules (
                 rule_id TEXT PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 1,
@@ -155,6 +202,14 @@ class EventStore:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_asset ON findings(asset_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_findings_category ON findings(category)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_findings_status_updated "
+                "ON findings(status, updated_at DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_findings_asset_updated "
+                "ON findings(asset_id, updated_at DESC)"
+            )
             conn.execute("""CREATE TABLE IF NOT EXISTS audit_log (
                 audit_id TEXT PRIMARY KEY,
                 actor TEXT NOT NULL,
@@ -192,6 +247,14 @@ class EventStore:
                     )
                     previous_hash = record_hash
             conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_entity_recent "
+                "ON audit_log(entity_type, entity_id, occurred_at DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_occurred "
+                "ON audit_log(occurred_at DESC)"
+            )
             conn.execute("""CREATE TABLE IF NOT EXISTS ot_flows (
                 flow_id TEXT PRIMARY KEY,
                 sensor_id TEXT NOT NULL,
@@ -200,6 +263,10 @@ class EventStore:
                 payload TEXT NOT NULL
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_ot_flows_observed ON ot_flows(observed_at)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_ot_flows_observed_flow_id "
+                "ON ot_flows(observed_at DESC, flow_id DESC)"
+            )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_ot_flows_protocol ON ot_flows(protocol)")
             if self._keeper is None:
                 conn.execute("PRAGMA journal_mode=WAL")
@@ -896,15 +963,14 @@ class EventStore:
         normalized_ip = str(ipaddress.ip_address(address))
         stable_id = uuid5(NAMESPACE_URL, f"minisoc-passive-ot-asset:{normalized_ip}")
         with self._lock, closing(self._connect()) as conn, conn:
-            rows = conn.execute(
-                "SELECT asset_id, payload FROM assets"
-            ).fetchall()
-            current = None
-            for row in rows:
-                candidate = Asset.model_validate(json.loads(row["payload"]))
-                if normalized_ip in candidate.ip_addresses:
-                    current = candidate
-                    break
+            row = conn.execute(
+                """SELECT assets.payload FROM asset_ip_addresses
+                   JOIN assets ON assets.asset_id = asset_ip_addresses.asset_id
+                   WHERE asset_ip_addresses.ip_address = ?
+                   ORDER BY assets.asset_id LIMIT 1""",
+                (normalized_ip,),
+            ).fetchone()
+            current = Asset.model_validate(json.loads(row["payload"])) if row else None
             now = datetime.now(UTC)
             if current is None:
                 asset = Asset(
@@ -927,19 +993,35 @@ class EventStore:
                 payload = json.dumps(
                     asset.model_dump(mode="json"), separators=(",", ":"), sort_keys=True
                 )
-                conn.execute(
+                cursor = conn.execute(
                     """INSERT OR IGNORE INTO assets
                        (asset_id, name, hostname, environment, criticality, payload, version, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (str(asset.asset_id), asset.name, asset.hostname, asset.environment,
                      asset.criticality, payload, asset.version, asset.updated_at.isoformat()),
                 )
-                self._insert_audit(conn, AuditRecord(
-                    actor=sensor_id, action="asset.passively_discovered",
-                    entity_type="asset", entity_id=str(asset.asset_id),
-                    details={"ip": normalized_ip, "protocol": protocol.value},
-                ))
-                return asset, True
+                if cursor.rowcount == 1:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO asset_ip_addresses(ip_address, asset_id) VALUES (?, ?)",
+                        (normalized_ip, str(asset.asset_id)),
+                    )
+                    self._insert_audit(conn, AuditRecord(
+                        actor=sensor_id, action="asset.passively_discovered",
+                        entity_type="asset", entity_id=str(asset.asset_id),
+                        details={"ip": normalized_ip, "protocol": protocol.value},
+                    ))
+                    return asset, True
+                existing = conn.execute(
+                    "SELECT payload FROM assets WHERE asset_id = ?", (str(stable_id),)
+                ).fetchone()
+                if existing is None:
+                    raise RuntimeError("passive asset insert conflicted without a matching asset")
+                existing_asset = Asset.model_validate(json.loads(existing["payload"]))
+                conn.execute(
+                    "INSERT OR IGNORE INTO asset_ip_addresses(ip_address, asset_id) VALUES (?, ?)",
+                    (normalized_ip, str(existing_asset.asset_id)),
+                )
+                return existing_asset, False
 
             updates = {}
             protocols = list(dict.fromkeys([*current.protocols, protocol.value]))
@@ -1025,7 +1107,13 @@ class EventStore:
                     asset.version, asset.updated_at.isoformat(),
                 ),
             )
-            return cursor.rowcount == 1
+            inserted = cursor.rowcount == 1
+            if inserted:
+                conn.executemany(
+                    "INSERT OR IGNORE INTO asset_ip_addresses(ip_address, asset_id) VALUES (?, ?)",
+                    [(address, str(asset.asset_id)) for address in asset.ip_addresses],
+                )
+            return inserted
 
     def update_asset(
         self, asset_id: UUID, update: AssetUpdate, actor: str
@@ -1056,6 +1144,13 @@ class EventStore:
             )
             if cursor.rowcount != 1:
                 return None
+            conn.execute(
+                "DELETE FROM asset_ip_addresses WHERE asset_id = ?", (str(asset_id),)
+            )
+            conn.executemany(
+                "INSERT OR IGNORE INTO asset_ip_addresses(ip_address, asset_id) VALUES (?, ?)",
+                [(address, str(asset_id)) for address in revised.ip_addresses],
+            )
             self._insert_audit(conn, AuditRecord(
                 actor=actor, action="asset.updated", entity_type="asset",
                 entity_id=str(asset_id),
