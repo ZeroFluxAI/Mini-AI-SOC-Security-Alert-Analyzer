@@ -52,3 +52,63 @@ def test_read_journal_uses_argument_list_and_parses_json():
 def test_read_journal_rejects_excessive_line_limit():
     with pytest.raises(ValueError, match="between 1 and 500"):
         forwarder.read_journal("10 minutes ago", 501)
+
+
+def test_journald_forwarder_ignores_ambient_http_proxy(monkeypatch):
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    target_hits = []
+    proxy_hits = []
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            target_hits.append(self.path)
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = json.dumps({"inserted": True}).encode()
+            self.send_response(202)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    class ProxyHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            proxy_hits.append(self.path)
+            self.send_response(502)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return
+
+    target = ThreadingHTTPServer(("127.0.0.1", 0), TargetHandler)
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), ProxyHandler)
+    threads = [
+        Thread(target=target.serve_forever, daemon=True),
+        Thread(target=proxy.serve_forever, daemon=True),
+    ]
+    for thread in threads:
+        thread.start()
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_port}")
+    monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{proxy.server_port}")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setenv("no_proxy", "")
+    try:
+        accepted, duplicates = forwarder.forward(
+            [{"MESSAGE": "Failed password", "_HOSTNAME": "linux-01"}],
+            f"http://127.0.0.1:{target.server_port}",
+            "x" * 32,
+        )
+        assert (accepted, duplicates) == (1, 0)
+        assert target_hits == ["/api/v1/collectors/host"]
+        assert proxy_hits == []
+    finally:
+        target.shutdown()
+        proxy.shutdown()
+        for thread in threads:
+            thread.join(timeout=3)
+        target.server_close()
+        proxy.server_close()
