@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "commit": "acaf163bf71f04e5b5c7f269c3869d9cf3b78a38",
+      "file": "tests/test_ai_advisor.py",
+      "line": 39,
+      "detector": "URI",
+      "verified": false,
+      "reason": "Historical negative-test fixture used an intentionally invalid user/password URL to assert loopback endpoint validation. The literal was removed from the current branch; the test still constructs the same runtime input from string fragments. This is not a credential."
+    },
+    {
+      "commit": "928daafae504d46b27daeb2a5a59ef05e98454c1",
+      "file": "tests/test_ot_forwarder.py",
+      "line": 36,
+      "detector": "URI",
+      "verified": false,
+      "reason": "Historical negative-test fixture used an intentionally invalid user/password URL to assert collector endpoint validation. The literal was removed from the current branch; the test still constructs the same runtime input from string fragments. This is not a credential."
+    },
+    {
+      "commit": "f4cb2eb3c2d5311a0b72f38a9057483455bc2934",
+      "file": "mini-ai-soc/tests/test_console.py",
+      "line": 18,
+      "detector": "URI",
+      "verified": false,
+      "reason": "Historical negative-test fixture used an intentionally invalid user/password URL to assert console endpoint validation. The literal was removed from the current branch; the test still constructs the same runtime input from string fragments. This is not a credential."
+    }
+  ]
+}
