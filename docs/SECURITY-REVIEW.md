@@ -16,16 +16,16 @@ certification or physical OT assessment.
 | Passive OT flow pipeline | Bounded batches, authenticated collector identity, stable flow IDs, idempotent persistence and no packet/control payload fields. |
 | OT sensor adapters | Zeek conn.log and Suricata EVE format adapters; remote API endpoints require HTTPS. Adapters are fixture/software-harness validated, not live-daemon validated. |
 | PLC/SCADA/engineering logs | Strict event schemas, stable event IDs, collector identity binding and read-only review visibility. |
-| Sigma rules | Safe YAML loader, duplicate-key rejection, bounded rule documents/conditions and explicit condition parsing; supported scope is a documented subset. |
+| Sigma rules | Safe YAML loader, duplicate-key rejection, alias rejection, maximum nesting depth, hashable scalar mapping keys, bounded rule documents/conditions and explicit condition parsing; supported scope is a documented subset. |
 | Incident/alert workflows | Optimistic concurrency, evidence-reference checks and transactional audit entries. |
 | Audit | SHA-256 hash chain and administrator verification endpoint. This is tamper-evident, not tamper-proof against a privileged database operator. |
-| Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, online backup and verified non-destructive restore. |
+| Storage | SQLite parameterized statements, busy timeout, WAL, full synchronous setting, schema migration tests, streaming audit-chain verification, private file permissions, online backup and verified atomic no-clobber restore. |
 | Local database confidentiality | File-backed SQLite databases are created owner-only (`0600`) on POSIX; symlink and non-regular database paths are rejected before SQLite opens them. Existing database permissions are tightened at startup. |
 | Backup/restore path integrity | Backup/restore validates Mini SOC schema before migration-capable access; restore rejects existing destinations and symlinks, verifies a private temporary snapshot, then publishes with an atomic no-clobber link. |
 | OT spool integrity | Durable forwarder spool is owner-only on POSIX, rejects symlink/non-regular targets, validates acknowledgement shape/counts, and reports per-call deletion counts. |
-| Finding import consistency | JSON, CSV and SARIF batches validate asset references and persist all findings plus audit records in one SQLite transaction. |
+| Finding import consistency | JSON, CSV and SARIF batches validate asset references and persist all findings plus audit records in one SQLite transaction. SARIF parser rejects excessive JSON nesting. |
 | Local AI data boundary | Both maintained and legacy Ollama clients disable environment proxies and reject HTTP redirects; responses and timeouts are bounded. Evidence is not forwarded to redirected hosts. |
-| Console/forwarders | API key sent in a header, redirects disabled, response size cap and remote HTTPS requirement. |
+| Console/forwarders | API key sent in a header, redirects disabled, bounded response reads and remote HTTPS requirement. Python console, Linux/OT forwarders and Ollama clients disable ambient proxy environment settings; the Windows forwarder uses a direct `HttpClientHandler` with proxy and auto-redirect disabled. Collector acknowledgements are validated before spool deletion. |
 | API request boundary | ASGI middleware rejects declared or streamed request bodies above 8 MiB and invalid/ambiguous request framing. |
 | Browser response hardening | API responses add no-store, nosniff, frame-denial, restrictive CSP, referrer, permissions and same-origin resource policy headers. |
 | Dependency maintenance | Dependabot checks Python dependencies and GitHub Actions weekly; updates still require review and CI. |
