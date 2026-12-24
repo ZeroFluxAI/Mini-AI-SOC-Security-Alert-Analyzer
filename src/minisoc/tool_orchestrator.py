@@ -10,7 +10,7 @@ import signal
 import stat
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -130,13 +130,29 @@ def _execute_command(
                 process.kill()
             process.wait()
             exit_code, status = None, "timeout"
-        return status, exit_code, stdout_future.result(), stderr_future.result()
+        try:
+            stdout = stdout_future.result(timeout=1)
+            stderr = stderr_future.result(timeout=1)
+        except FutureTimeoutError:
+            # A tool may exit while a child keeps inherited pipes open. Do not let
+            # an orphaned descendant hold the investigation open indefinitely.
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            stdout = stdout_future.result()
+            stderr = stderr_future.result()
+        return status, exit_code, stdout, stderr
 
 
 def _write_private_file(path: Path, content: str) -> None:
     """Write owner-only regular files and refuse symlink redirection."""
+    if path.is_symlink():
+        raise ValueError(f"refusing symlink output file: {path.name}")
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
     flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0)
     descriptor = os.open(path, flags, 0o600)
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
