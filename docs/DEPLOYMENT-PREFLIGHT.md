@@ -25,7 +25,7 @@ For an existing database, create a verified snapshot before upgrades or restore 
 
 ```bash
 python -m minisoc.backup \
-  --database "$MINISOC_DB_PATH" \
+  --database "${MINISOC_DB_PATH:-data/minisoc.db}" \
   --output-dir /secure/backup-staging
 ```
 
