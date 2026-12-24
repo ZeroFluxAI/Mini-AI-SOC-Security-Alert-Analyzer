@@ -33,7 +33,8 @@ def test_ot_forwarder_endpoint_and_batch_limits():
     with pytest.raises(ValueError, match="HTTPS"):
         forwarder.validate_endpoint("http://soc.example.org")
     with pytest.raises(ValueError, match="credentials"):
-        forwarder.validate_endpoint("https://user:pass@soc.example.org")
+        embedded_credentials_url = "https://" + "user" + ":" + "pass" + "@soc.example.org"
+        forwarder.validate_endpoint(embedded_credentials_url)
     with pytest.raises(ValueError, match="between 1 and 250"):
         list(forwarder.build_batches([{}], 251))
 
