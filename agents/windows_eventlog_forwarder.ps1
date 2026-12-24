@@ -63,12 +63,45 @@ foreach ($event in $events) {
         $message = "Event message unavailable."
     }
 
+    # Prefer the target account for logon events and the subject account for
+    # audit events. These values are normalized evidence fields, not credentials.
+    $userIdentity = $null
+    try {
+        [xml]$eventXml = $event.ToXml()
+        $eventData = @{}
+        foreach ($entry in @($eventXml.Event.EventData.Data)) {
+            if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace([string]$entry.Name)) {
+                $eventData[[string]$entry.Name] = [string]$entry.InnerText
+            }
+        }
+        $userName = [string]$eventData["TargetUserName"]
+        $userDomain = [string]$eventData["TargetDomainName"]
+        if ([string]::IsNullOrWhiteSpace($userName) -or $userName -in @("-", "ANONYMOUS LOGON", "SYSTEM")) {
+            $userName = [string]$eventData["SubjectUserName"]
+            $userDomain = [string]$eventData["SubjectDomainName"]
+        }
+        if (-not [string]::IsNullOrWhiteSpace($userName) -and $userName -notin @("-", "ANONYMOUS LOGON", "SYSTEM")) {
+            $userIdentity = if ([string]::IsNullOrWhiteSpace($userDomain) -or $userDomain -eq "-") {
+                $userName
+            }
+            else {
+                "$userDomain\\$userName"
+            }
+        }
+    }
+    catch {
+        # Some providers do not expose EventData. Leave the identity absent rather
+        # than infer an account from the process owner or untrusted message text.
+        $userIdentity = $null
+    }
+
     $payload = @{
         platform = "windows"
         host = [string]$event.MachineName
         event_code = [string]$event.Id
         event_id = $eventGuid.ToString()
         observed_at = $event.TimeCreated.ToUniversalTime().ToString("o")
+        user_identity = $userIdentity
         message = $message.Substring(0, [Math]::Min($message.Length, 16384))
         raw = @{
             record_id = [string]$event.RecordId
