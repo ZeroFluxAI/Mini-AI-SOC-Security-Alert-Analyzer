@@ -94,6 +94,8 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
     """Restore a verified snapshot to a new, absent path without following or replacing links."""
     source_path = Path(backup_path)
     target_path = Path(destination)
+    if source_path.is_symlink():
+        raise ValueError("restore source must not be a symlink")
     if not source_path.is_file():
         raise FileNotFoundError(f"backup file does not exist: {source_path}")
     if source_path.resolve() == target_path.resolve():
@@ -116,6 +118,8 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
     if not source.verify_audit_chain().valid:
         raise RuntimeError("source backup audit hash chain verification failed")
 
+    if target_path.parent.is_symlink():
+        raise ValueError("restore parent directory must not be a symlink")
     target_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target_path.name}.restore-",
@@ -126,7 +130,11 @@ def restore_verified_backup(backup_path: str | Path, destination: str | Path) ->
     try:
         if os.name == "posix":
             os.fchmod(descriptor, 0o600)
-    finally:
+    except Exception:
+        os.close(descriptor)
+        temporary_path.unlink(missing_ok=True)
+        raise
+    else:
         os.close(descriptor)
 
     try:
