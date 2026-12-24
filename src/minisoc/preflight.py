@@ -20,16 +20,18 @@ class PreflightCheck:
 def _audit_chain_valid(connection: sqlite3.Connection) -> tuple[bool, int, str]:
     rows = connection.execute(
         "SELECT payload, previous_hash, record_hash FROM audit_log ORDER BY rowid"
-    ).fetchall()
+    )
     previous_hash = ""
+    entries = 0
     for row in rows:
+        entries += 1
         expected = hashlib.sha256(
             (previous_hash + row[0]).encode("utf-8")
         ).hexdigest()
         if row[1] != previous_hash or not hmac.compare_digest(row[2], expected):
-            return False, len(rows), row[2]
+            return False, entries, row[2]
         previous_hash = row[2]
-    return True, len(rows), previous_hash
+    return True, entries, previous_hash
 
 
 def run_preflight(database_path: str | Path | None = None) -> list[PreflightCheck]:
