@@ -60,10 +60,18 @@ class OTSpool:
     def enqueue(self, observations: list[dict]) -> int:
         before = self.connection.total_changes
         now = datetime.now(UTC).isoformat()
-        rows = [
-            (str(item["flow_id"]), json.dumps(item, separators=(",", ":"), sort_keys=True), now)
-            for item in observations
-        ]
+        rows = []
+        for item in observations:
+            if not isinstance(item, dict):
+                raise ValueError("each spooled flow must be a JSON object")
+            flow_id = item.get("flow_id")
+            if not isinstance(flow_id, str) or not flow_id.strip():
+                raise ValueError("each spooled flow must have a non-empty string flow_id")
+            rows.append((
+                flow_id,
+                json.dumps(item, separators=(",", ":"), sort_keys=True),
+                now,
+            ))
         # The capacity check and inserts share one transaction: a full spool never
         # accepts only a prefix of a source file.
         with self.connection:
@@ -87,7 +95,7 @@ class OTSpool:
         rows = self.connection.execute(
             "SELECT flow_id,payload FROM pending_flows ORDER BY rowid LIMIT ?", (limit,)
         ).fetchall()
-        return [{"flow_id": row[0], **json.loads(row[1])} for row in rows]
+        return [{**json.loads(row[1]), "flow_id": row[0]} for row in rows]
 
     def acknowledge(self, flow_ids: list[str]) -> int:
         if not flow_ids:
