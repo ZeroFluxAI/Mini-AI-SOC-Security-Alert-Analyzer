@@ -14,12 +14,14 @@ TOKEN = "test-analyst-token-with-32-bytes-minimum"
 
 
 def make_event(kind: str, second: int, host: str = "it-host-01",
-               source_type: str = "syslog") -> SecurityEvent:
+               source_type: str = "syslog",
+               user_identity: str | None = "alice") -> SecurityEvent:
     return SecurityEvent(
         source="test-collector",
         source_type=source_type,
         event_type=kind,
         host=host,
+        user_identity=user_identity,
         observed_at=datetime(2026, 12, 22, tzinfo=UTC) + timedelta(seconds=second),
     )
 
