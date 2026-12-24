@@ -73,7 +73,7 @@ An illustrative Nginx server-block template is provided at `deploy/nginx-minisoc
 - review rate/connection thresholds against expected collector bursts;
 - run `nginx -t`, validate certificates and perform an authorized TLS/proxy test on the target host.
 
-The repository test checks the template's required directives only; it does not run Nginx, validate certificates or prove the deployed proxy configuration is secure. Do not treat the example as a completed proxy acceptance test.
+CI now installs Nginx on an ephemeral Ubuntu runner, substitutes a temporary self-signed certificate, runs `nginx -t`, proxies authenticated API traffic over HTTPS to the loopback service and verifies the configured 8 MiB edge body limit returns HTTP 413. CI also runs `systemd-analyze verify` against the service unit after creating the expected service account, paths and placeholder environment file. These checks validate template syntax and a temporary local proxy path; they do not start the systemd unit, verify production certificates/firewall/allowlists, or prove the target host is secure. Do not treat them as a completed production deployment acceptance test.
 
 Run Streamlit as a separate service or under an approved process supervisor, bound to loopback. Put both API and console behind an approved TLS reverse proxy with appropriate authentication and access controls. Viewer and analyst API roles remain enforced server-side.
 
