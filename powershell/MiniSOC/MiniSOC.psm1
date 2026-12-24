@@ -48,10 +48,10 @@ function Invoke-MiniSOCKali {
     )
 
     $connection = Resolve-MiniSOCKaliTransport -Transport $Transport -ComputerName $ComputerName -User $User -Distro $Distro
-    if ($Profile -eq 'host-audit' -and $Target) {
-        throw 'host-audit does not accept -Target.'
+    if ($Profile -in @('host-audit','endpoint-audit') -and $Target) {
+        throw "$Profile does not accept -Target."
     }
-    if ($Profile -ne 'host-audit' -and -not $Target) {
+    if ($Profile -notin @('host-audit','endpoint-audit') -and -not $Target) {
         throw "$Profile requires -Target."
     }
     foreach ($value in @($Target, $OutputDirectory)) {
