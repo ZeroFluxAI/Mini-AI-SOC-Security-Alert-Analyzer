@@ -26,11 +26,23 @@ from minisoc.workflows import (
 )
 
 
+class StorageBudgetExceeded(RuntimeError):
+    """Raised when the configured SQLite storage ceiling has been reached."""
+
+
 class EventStore:
     """Single-node store; use PostgreSQL for multi-process or shared deployments."""
 
     def __init__(self, path: str | Path = "data/minisoc.db") -> None:
         self.path = str(path)
+        try:
+            self.max_database_bytes = int(
+                os.getenv("MINISOC_MAX_DB_BYTES", str(5 * 1024 * 1024 * 1024))
+            )
+        except ValueError as exc:
+            raise ValueError("MINISOC_MAX_DB_BYTES must be an integer") from exc
+        if self.max_database_bytes < 0:
+            raise ValueError("MINISOC_MAX_DB_BYTES must not be negative")
         self._lock = RLock()
         self._keeper: sqlite3.Connection | None = None
         if self.path == ":memory:":
@@ -276,6 +288,16 @@ class EventStore:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA busy_timeout=10000")
         conn.execute("PRAGMA synchronous=FULL")
+        if self.max_database_bytes > 0:
+            page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+            max_pages = max(1, self.max_database_bytes // page_size)
+            current_pages = conn.execute("PRAGMA page_count").fetchone()[0]
+            if current_pages > max_pages:
+                conn.close()
+                raise StorageBudgetExceeded(
+                    "Mini SOC database already exceeds MINISOC_MAX_DB_BYTES"
+                )
+            conn.execute(f"PRAGMA max_page_count={max_pages}")
         return conn
 
     def close(self) -> None:
