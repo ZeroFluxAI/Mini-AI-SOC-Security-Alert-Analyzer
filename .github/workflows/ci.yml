@@ -127,7 +127,24 @@ jobs:
         run: pytest -q tests/test_pillow_security.py
       - name: Remove VCS-only Pillow from the PyPI audit environment
         run: python -m pip uninstall -y Pillow
-      - name: Audit remaining installed dependencies
-        run: pip-audit --strict --local
+      - name: Audit dependencies and generate CycloneDX SBOM
+        id: dependency_audit
+        continue-on-error: true
+        run: |
+          pip-audit --strict --local --format cyclonedx-json \
+            --output "$RUNNER_TEMP/minisoc-dependency-sbom.cdx.json"
+      - name: Upload dependency SBOM
+        if: always() && hashFiles('${{ runner.temp }}/minisoc-dependency-sbom.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minisoc-dependency-sbom
+          path: ${{ runner.temp }}/minisoc-dependency-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Scan maintained and legacy Python source
         run: bandit -r src agents tools mini-ai-soc/app.py mini-ai-soc/console.py mini-ai-soc/src -ll
+      - name: Enforce dependency audit result
+        if: steps.dependency_audit.outcome == 'failure'
+        run: |
+          echo "pip-audit reported a dependency advisory or resolution error."
+          exit 1
