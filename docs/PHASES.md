@@ -75,7 +75,8 @@ Initial implementation:
 - [x] Add an 8 MiB ASGI request-body cap that checks declared content length before route parsing and counts streamed/chunked body bytes.
 - [x] Add regression tests for declared oversized bodies, streamed overflow, invalid content-length and non-HTTP ASGI scopes.
 - [x] Reject duplicate Content-Length and conflicting Content-Length/Transfer-Encoding framing headers before route parsing.
-- [ ] Add configurable abuse/rate controls appropriate to the documented single-node deployment; document reverse-proxy enforcement for remote access.
+- [x] Add optional bounded in-process token-bucket rate limiting keyed by the ASGI peer address, with configurable per-minute rate and burst; do not trust forwarded client-IP headers.
+- [x] Document reverse-proxy rate/concurrency enforcement for remote access; the in-process limiter is single-process and is not a substitute for proxy controls.
 - [ ] Define operational backup scheduling, restore drills and encrypted backup handling.
 - [ ] Define an evidence-aware event-retention policy, including alert/incident references, holds, auditability and recovery; do not implement deletion before policy approval.
 - [ ] Add a repeatable deployment preflight and service-health checklist.
