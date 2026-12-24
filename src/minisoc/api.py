@@ -26,6 +26,7 @@ from minisoc.detection_catalog import DetectionCatalogEntry, list_detection_cata
 from minisoc.host_telemetry import HostTelemetryAdapter, HostTelemetryPayload
 from minisoc.models import SecurityEvent
 from minisoc.request_limits import DEFAULT_MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
+from minisoc.security_headers import SecurityHeadersMiddleware
 from minisoc.rate_limits import RequestRateLimitMiddleware
 from minisoc.ot_logs import (
     OTDeviceLogBatch, OTDeviceLogRecord, OTLogIngestResult,
@@ -110,6 +111,7 @@ def create_app(
         requests_per_minute=rate_limit_per_minute,
         burst=rate_limit_burst,
     )
+    application.add_middleware(SecurityHeadersMiddleware)
     database_path = os.getenv("MINISOC_DB_PATH", "data/minisoc.db")
     application.state.store = event_store or EventStore(database_path)
     application.state.authenticator = ApiKeyAuthenticator(api_tokens)
