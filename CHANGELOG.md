@@ -22,6 +22,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - Analyst console, deployment guidance, security review, and operational runbooks.
 
 ### Validation
+- Ten-phase roadmap and pre-1.0 metadata are in place; local AI advisory API/console tests pass in CI (196 tests on each of Python 3.11, 3.12 and 3.13).
 - GitHub Actions run 51511804792 completed successfully on Python 3.11, 3.12 and 3.13.
 - The latest recorded full test matrix before the documentation-only head update
   passed 181 tests per Python version, with Ruff passing.
