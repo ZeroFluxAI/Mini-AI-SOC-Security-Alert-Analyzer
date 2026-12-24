@@ -38,6 +38,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - Ten-phase roadmap and pre-1.0 metadata are in place.
 - GitHub Actions run 51560558381 (run 727) passed 212 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build and clean-wheel install smoke test passed.
 - GitHub Actions run 51595972958 (run 824) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation and synthetic detection/storage benchmark passed.
+- GitHub Actions run 51596385311 (run 830) passed 222 tests on each of Python 3.11, 3.12 and 3.13 on the branch head after dashboard time-window integration and representative OT UI regression coverage.
 - This is automated software validation only; live local Ollama, physical OT, target-hardware and clean-host operational acceptance remain separate gates.
 - Controlled generated Zeek-shaped and Suricata-shaped software-lab workloads
   reported zero unexplained loss.
