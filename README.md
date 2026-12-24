@@ -93,7 +93,11 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 - The API rejects request bodies larger than 8 MiB and ambiguous Content-Length / Transfer-Encoding framing. An optional in-process token-bucket limiter can be enabled with environment settings; remote deployments still require proxy-level rate/concurrency controls and TLS.
 - The API does not provide TLS. Keep it bound to loopback or place it behind a correctly configured TLS reverse proxy and network firewall.
 - SQLite is for local single-node use. Shared/multi-site deployments require a separately tested PostgreSQL profile.
+- This release line is single-customer/single-site. Do not place multiple customers in one shared instance; tenant isolation is not implemented.
+- SQLite growth is capped by `MINISOC_MAX_DB_BYTES` (default 5 GiB; set to `0` only to disable). This is a storage ceiling, not a retention policy or per-collector quota.
+- Viewer event and timeline responses omit host/message/raw evidence. Analysts/admins use the audited single-event evidence endpoint when full evidence is required.
 - Do not upload customer logs, secrets, API keys or environment files to source control.
+- See the [security product gate](docs/SECURITY-PRODUCT-GATE.md) for applied hardening, verification limits and remaining release blockers.
 
 ## Development
 
