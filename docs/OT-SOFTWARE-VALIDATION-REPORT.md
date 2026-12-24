@@ -154,3 +154,11 @@ The backup runbook documents operator-managed scheduling, external encryption, o
 The new `python -m minisoc.preflight` command runs read-only checks for Python compatibility, database directory access, SQLite integrity, audit hash-chain validity, API credential configuration, and rate-limit environment settings. Tests verify it does not create a missing database, detects a tampered audit chain, and reports missing credentials or invalid rate settings. It is an operator preflight, not a production certification or live service/proxy test.
 
 The controlled OT software-lab harness also completed in all three matrix jobs with zero unexplained loss for both generated sensor formats. No physical OT equipment or production network was involved.
+
+
+## Latest branch-head confirmation — 2026-12-24
+
+**CI:** [GitHub Actions run 51511409867 (run 563)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51511409867)  
+**Verified branch head:** `e972a70f7f8b0d794cb86ac09f874d85b3e69e8e`
+
+All three Python matrix jobs completed successfully again: Ruff passed and 181 tests passed on Python 3.11, 3.12 and 3.13. Both generated OT sensor-format software-lab workloads reported zero unexplained loss. This run also includes the read-only preflight module and its tests. The branch-head README command documentation is included in this run.
