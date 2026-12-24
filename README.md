@@ -47,7 +47,7 @@ Phase 4 software implementation is complete for the current scope: the versioned
 - Persistent incident lifecycle, assignment, severity and evidence references.
 - Append-only analyst notes in the hash-chained audit log, case activity timeline and JSON case report export.
 - Manual account-compromise, endpoint-malware and OT-anomaly playbooks with audited approval decisions; approval does not execute actions.
-- No automated containment or response actions. See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md). See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md).
+- No automated containment or response actions. See the [incident case management guide](docs/INCIDENT-CASE-MANAGEMENT.md).
 
 ### Phase 7 — Vulnerability and configuration management
 - Asset-linked vulnerability and configuration findings can be imported through authenticated bounded JSON, CSV and SARIF 2.1.0 APIs; SARIF artifacts require an explicit URI-to-asset mapping.
@@ -62,7 +62,11 @@ Phase 4 software implementation is complete for the current scope: the versioned
 
 ### Phase 9 — Enterprise security and reliability
 - Existing RBAC, collector credential lifecycle, audit chain, request limits, optional rate limiting, backup/restore and preflight checks are supplemented by API response security headers.
-- Dependabot checks Python and GitHub Actions dependencies weekly.
+- Dependabot checks root Python dependencies, the legacy dashboard requirements and GitHub Actions weekly.
+- CI audits installed dependencies with `pip-audit`, scans maintained and legacy Python source with Bandit, and runs CodeQL `security-extended` analysis on pushes and pull requests.
+- File-backed SQLite databases and OT forwarder spools are created with owner-only POSIX permissions; database/spool symlink paths are rejected. Verified restore rejects existing destination paths and publishes a validated temporary database atomically.
+- JSON, CSV and SARIF finding imports are committed as a single transaction with their audit records.
+- Both Ollama clients disable environment proxies, refuse HTTP redirects and enforce bounded responses so local evidence is not forwarded to redirected endpoints.
 - Added an illustrative Nginx TLS reverse-proxy template with edge request/connection limits; CI validates Nginx syntax, temporary-certificate HTTPS proxying and the 8 MiB edge limit. Production TLS/firewall validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
 
 ### Phase 10 — Deployment and operations
