@@ -153,7 +153,6 @@ def test_tool_launch_error_is_recorded_and_other_tools_continue(tmp_path, monkey
 
 
 def test_subprocess_does_not_inherit_mini_soc_secrets(tmp_path, monkeypatch):
-    import os
     import sys
 
     monkeypatch.setenv("MINISOC_API_TOKEN", "must-not-reach-child")
