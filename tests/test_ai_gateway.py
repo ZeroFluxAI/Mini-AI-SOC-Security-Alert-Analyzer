@@ -114,11 +114,10 @@ def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
 
     alert, events = sample()
     captured = {}
+
     class FakeResponse:
-        def __enter__(self):
-            return self
-        def __exit__(self, *args):
-            return False
+        status = 200
+
         def read(self, limit):
             advisory = {
                 "schema_version": 1,
@@ -139,25 +138,110 @@ def test_remote_request_uses_bearer_auth_and_minimized_prompt(monkeypatch):
                 "choices": [{"message": {"content": json.dumps(advisory)}}]
             }).encode()
 
-    class FakeOpener:
-        def open(self, request, timeout):
-            captured["url"] = request.full_url
-            captured["authorization"] = request.get_header("Authorization")
-            captured["payload"] = json.loads(request.data)
+    class FakeConnection:
+        def __init__(self, host, port, address, timeout):
+            captured["host"] = host
+            captured["port"] = port
+            captured["address"] = address
             captured["timeout"] = timeout
+
+        def request(self, method, path, body, headers):
+            captured["method"] = method
+            captured["path"] = path
+            captured["payload"] = json.loads(body)
+            captured["headers"] = headers
+
+        def getresponse(self):
             return FakeResponse()
 
-    monkeypatch.setattr("minisoc.ai_gateway.build_opener", lambda *a: FakeOpener())
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._resolve_public_addresses",
+        lambda host, port: ["93.184.216.34"],
+    )
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._PinnedHTTPSConnection", FakeConnection
+    )
     result = request_remote_advisory(
         alert, events, endpoint="https://api.example.com/v1/chat/completions",
         allowed_hosts={"api.example.com"}, api_key="secret-test-key",
         model="test-model",
     )
     assert json.loads(result)["summary"] == "Validated remote advice"
-    assert captured["authorization"] == "Bearer secret-test-key"
+    assert captured["headers"]["Authorization"] == "Bearer secret-test-key"
+    assert captured["headers"]["Host"] == "api.example.com"
+    assert captured["host"] == "api.example.com"
+    assert captured["address"] == "93.184.216.34"
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/v1/chat/completions"
+    assert captured["closed"] is True
     prompt = captured["payload"]["messages"][1]["content"]
     assert "not forwarded" not in prompt
     assert "untrusted data" in prompt
+
+
+def test_remote_dns_resolution_rejects_private_answers(monkeypatch):
+    import socket
+
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.socket.getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))
+        ],
+    )
+    from minisoc.ai_gateway import _resolve_public_addresses
+
+    with pytest.raises(ValueError, match="non-public"):
+        _resolve_public_addresses("api.example.com", 443)
+
+
+def test_remote_dns_resolution_returns_validated_public_addresses(monkeypatch):
+    import socket
+
+    monkeypatch.setattr(
+        "minisoc.ai_gateway.socket.getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+        ],
+    )
+    from minisoc.ai_gateway import _resolve_public_addresses
+
+    assert _resolve_public_addresses("api.example.com", 443) == ["93.184.216.34"]
+
+
+def test_remote_ai_redirect_is_rejected(monkeypatch):
+    class RedirectResponse:
+        status = 307
+
+    class FakeConnection:
+        def __init__(self, *args):
+            pass
+        def request(self, *args, **kwargs):
+            return None
+        def getresponse(self):
+            return RedirectResponse()
+        def close(self):
+            return None
+
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._resolve_public_addresses",
+        lambda *args: ["93.184.216.34"],
+    )
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._PinnedHTTPSConnection", FakeConnection
+    )
+    alert, events = sample()
+    with pytest.raises(AIAdvisoryError, match="redirects"):
+        request_remote_advisory(
+            alert, events,
+            endpoint="https://api.example.com/v1/chat/completions",
+            allowed_hosts={"api.example.com"},
+            api_key="secret-test-key",
+            model="test-model",
+        )
 
 
 
