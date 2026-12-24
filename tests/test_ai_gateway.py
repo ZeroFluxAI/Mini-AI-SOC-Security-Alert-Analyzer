@@ -277,3 +277,76 @@ def test_industrial_tier_validates_allowlisted_endpoint_before_local_ai(monkeypa
             remote_api_key="test-key",
             remote_model="test-model",
         )
+
+
+
+def test_remote_ai_never_receives_raw_security_tool_output(monkeypatch):
+    import json
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    event = SecurityEvent(
+        event_id=uuid4(),
+        source="minisoc-tool-runner",
+        source_type="security_tool",
+        event_type="security.tool_output",
+        observed_at=datetime.now(UTC),
+        host="10.20.30.40",
+        message="Trivy secret output API_KEY=super-secret-value",
+        raw={"stdout": "private report containing super-secret-value"},
+    )
+    alert = Alert(
+        rule_id="MINISOC-TOOL-REVIEW",
+        title="Security tool output review",
+        severity=Severity.MEDIUM,
+        description="Review bounded output from a defensive tool.",
+        event_ids=[event.event_id],
+        host="10.20.30.40",
+    )
+    captured = {}
+
+    class FakeResponse:
+        status = 200
+        def read(self, limit):
+            advisory = {
+                "schema_version": 1,
+                "summary": "A security tool completed and reported output for local review.",
+                "claims": [],
+                "indicators": [],
+                "uncertainty": ["Raw findings were not transmitted to the remote model."],
+                "benign_alternatives": [],
+                "safe_validation_steps": ["Review the local report on the authorized host."],
+                "data_gaps": [],
+            }
+            return json.dumps({
+                "choices": [{"message": {"content": json.dumps(advisory)}}]
+            }).encode()
+
+    class FakeConnection:
+        def __init__(self, *args):
+            pass
+        def request(self, method, path, body, headers):
+            captured["body"] = body.decode()
+        def getresponse(self):
+            return FakeResponse()
+        def close(self):
+            pass
+
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._resolve_public_addresses",
+        lambda *args: ["93.184.216.34"],
+    )
+    monkeypatch.setattr(
+        "minisoc.ai_gateway._PinnedHTTPSConnection", FakeConnection
+    )
+    result = request_remote_advisory(
+        alert, [event],
+        endpoint="https://api.example.com/v1/chat/completions",
+        allowed_hosts={"api.example.com"},
+        api_key="test-api-key",
+        model="test-model",
+    )
+    assert json.loads(result)["summary"].startswith("A security tool completed")
+    assert "super-secret-value" not in captured["body"]
+    assert "10.20.30.40" not in captured["body"]
+    assert "Raw security-tool output is retained locally" in captured["body"]
