@@ -469,3 +469,60 @@ def test_console_records_playbook_approval_without_executing_action():
         for method, url, payload in calls
     )
     assert any("no action was executed" in item.value for item in app.success)
+
+
+def test_analyst_console_imports_asset_linked_finding():
+    from unittest.mock import patch
+
+    class HealthResponse:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"authentication_configured": True}
+
+    asset_id = "55555555-5555-4555-8555-555555555555"
+    calls = []
+
+    def request_mock(method, url, **kwargs):
+        import json
+
+        calls.append((method, url, kwargs.get("json")))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "findings-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/assets?limit=500"):
+            body = [{
+                "asset_id": asset_id, "name": "Linux server", "environment": "it",
+                "criticality": "high",
+            }]
+        elif method == "POST" and url.endswith("/api/v1/findings/import"):
+            body = {"accepted": 1, "duplicates": 0, "finding_ids": ["66666666-6666-4666-8666-666666666666"]}
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests, "request", side_effect=request_mock
+    ):
+        app.run()
+        title = next(item for item in app.text_input if item.label == "Finding title")
+        title.set_value("SSH configuration baseline deviation")
+        submit = next(item for item in app.button if item.label == "Import finding")
+        assert submit.disabled is False
+        submit.click().run()
+
+    assert not app.exception
+    assert any(
+        method == "POST" and url.endswith("/api/v1/findings/import")
+        and payload["findings"][0]["asset_id"] == asset_id
+        for method, url, payload in calls
+    )
+    assert any("Finding import accepted: 1 new" in item.value for item in app.success)
