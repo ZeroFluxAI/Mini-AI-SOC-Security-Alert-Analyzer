@@ -91,7 +91,7 @@ def _tool_environment() -> dict[str, str]:
     """Do not expose Mini SOC/API/AI secrets to child security-tool processes."""
     allowed = (
         "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR",
-        "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "LD_LIBRARY_PATH",
     )
     environment = {key: os.environ[key] for key in allowed if key in os.environ}
     environment["NO_COLOR"] = "1"
