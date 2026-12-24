@@ -57,7 +57,7 @@ Bind to loopback for local operation:
 uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 ```
 
-The SQLite database is created at `data/minisoc.db`. Protect that directory with operating-system permissions.
+The SQLite database defaults to `data/minisoc.db`. Set `MINISOC_DB_PATH` in the service environment to select an explicit path; protect that directory with operating-system permissions. The API reads this setting at startup.
 
 ## 4. Start the analyst console
 
