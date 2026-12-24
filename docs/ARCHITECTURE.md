@@ -21,6 +21,7 @@ Keys are held in process memory after startup and are not persisted in the datab
 - Syslog input is bounded and parsed as message text. Collector identity comes from the authenticated API key, not a client-supplied source field.
 - Raw event text is evidence, not executable instruction. Optional AI receives a small evidence excerpt and is restricted to loopback Ollama endpoints.
 - AI output is untrusted advisory text. It cannot create detections or execute response actions.
+- Kali tool orchestration uses fixed, named profiles with shell-free subprocess execution, evidence-root path validation, execution timeouts and bounded output. It is a local operator-triggered tool runner, not an autonomous agent.
 - OT visibility accepts bounded metadata from a separate passive network sensor. It does not capture packets, probe OT endpoints, issue protocol commands or write to PLCs. Sensor identity comes from the authenticated collector credential.
 - API TLS termination, rate limiting, tenant/site isolation and a full user identity lifecycle are not implemented. Keep the API on loopback or behind a hardened TLS reverse proxy and firewall.
 
@@ -43,3 +44,9 @@ The syslog adapter parses RFC5424 and RFC3164 message text and provides an authe
 - Persistent analyst dashboard over the API, with safe session handling.
 - Live sensor lab integration and representative OT capacity/failure-mode benchmarks; code-level Zeek/Suricata adapters are fixture-tested only.
 - Metrics, rate limits, retention, backup scheduling, recovery drills and deployment hardening.
+
+## Tool orchestration and AI scale tiers
+
+The optional PowerShell bridge in `powershell/MiniSOC` connects to a Kali VM over SSH or a Kali WSL distribution. The Python runner exposes named host-audit, filesystem-audit and offline-PCAP profiles; it does not accept arbitrary command strings or perform active network/OT probing. Tool output is preserved as local JSON, Markdown and bounded stdout/stderr evidence artifacts. Analysts must validate tool output before importing findings.
+
+Small installations use deterministic detections and reports without AI. Larger local installations may enable the loopback-only Ollama advisor. An industrial deployment can later add a tenant-aware enterprise AI gateway alongside local inference, but external API egress, tenant isolation, retention and audit controls are not implemented by the current runner.
