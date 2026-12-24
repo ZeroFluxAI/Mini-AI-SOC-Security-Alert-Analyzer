@@ -52,3 +52,35 @@ def test_read_journal_uses_argument_list_and_parses_json():
 def test_read_journal_rejects_excessive_line_limit():
     with pytest.raises(ValueError, match="between 1 and 500"):
         forwarder.read_journal("10 minutes ago", 501)
+
+
+
+def test_suricata_forwarder_skips_non_flow_eve_events(tmp_path):
+    flow_record = {
+        "timestamp": "2026-12-22T09:00:00+00:00",
+        "flow_id": 98765,
+        "event_type": "flow",
+        "src_ip": "10.20.1.10",
+        "src_port": 41000,
+        "dest_ip": "10.30.1.20",
+        "dest_port": 502,
+        "proto": "TCP",
+        "app_proto": "modbus",
+        "flow": {"pkts_toserver": 3, "pkts_toclient": 4,
+                 "bytes_toserver": 120, "bytes_toclient": 240},
+    }
+    records = [
+        {"event_type": "alert", "alert": {"signature": "ignored non-flow event"}},
+        flow_record,
+        {"event_type": "stats", "stats": {"uptime": 12}},
+    ]
+    source = tmp_path / "eve.json"
+    source.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+
+    observations = forwarder.read_observations(source, "suricata")
+
+    assert len(observations) == 1
+    assert observations[0]["destination_port"] == 502
