@@ -6,7 +6,7 @@ semantic versioning; unreleased work is tracked separately from published releas
 ## [Unreleased]
 
 ### Security
-- Pin Pillow to upstream merged fix commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08` because the patched 13.1.0 release is not yet available from the package index used by CI.
+- Pin Pillow to upstream commit `f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`, which contains the ImageMath INT32_MIN / -1 overflow fix. The VCS build reports `13.1.0.dev0` and is separately regression-tested because PyPI-based `pip-audit` cannot resolve that development build.
 
 Work toward the first stable public release is in progress. Version 1.0.0 will not be assigned until all ten product phases and their applicable validation gates are complete.
 
@@ -38,7 +38,7 @@ Work toward the first stable public release is in progress. Version 1.0.0 will n
 - Loopback Ollama clients and API/host/OT forwarders now disable ambient proxy use and reject redirects; response sizes/timeouts and collector acknowledgements are bounded and validated.
 - POSIX SQLite databases and durable OT spools are created owner-only; symlink paths are rejected, and restore publishes verified snapshots atomically without overwriting existing paths.
 - Atomic JSON/CSV/SARIF finding imports, bounded YAML/SARIF parsing, streamed audit-chain verification and safe bounded Markdown incident reports.
-- CI security gates for dependency advisories (`pip-audit`), Python static analysis (Bandit) and scheduled/pull-request CodeQL analysis.
+- CI security gates for PyPI-resolvable dependency advisories (`pip-audit`), Python static analysis (Bandit), a separate Pillow ImageMath overflow regression test and scheduled/pull-request CodeQL analysis.\n- Kali tool orchestration now strips Mini SOC secrets from child environments, terminates subprocess groups on timeout, records tool-launch failures without aborting the profile, and stores reports in owner-only files while rejecting output symlinks.\n- Industrial AI configuration, remote-processing enablement and operator consent are validated before local or remote model processing.\n- OT spool and backup output directories are tightened to owner-only permissions on POSIX and symlinked directories are rejected.
 - Analyst console, deployment guidance, security review, and operational runbooks.
 
 ### Validation
