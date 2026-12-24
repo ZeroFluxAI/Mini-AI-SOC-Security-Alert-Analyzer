@@ -18,7 +18,7 @@ A local-first defensive security operations platform for small IT/OT environment
 - API-key authentication with viewer, analyst, collector and administrator roles.
 - Persistent alerts and incidents with lifecycle controls, version checks and audit records.
 - RFC5424/RFC3164 syslog and normalized Windows/Linux host telemetry ingestion.
-- Bounded Sigma-style YAML subset, versioned rule registry and evidence-linked evaluation.
+- Bounded Sigma-style YAML subset, versioned rule registry and evidence-linked evaluation; imported rules reject YAML aliases and excessive nesting.
 - Hash-chained audit log, administrator-only metrics, managed collector enrollment/rotation/revocation and verified SQLite backup/restore.
 - API-backed Streamlit analyst console.
 
@@ -66,7 +66,7 @@ Phase 4 software implementation is complete for the current scope: the versioned
 - CI audits installed dependencies with `pip-audit`, scans maintained and legacy Python source with Bandit, and runs CodeQL `security-extended` analysis on pushes and pull requests.
 - File-backed SQLite databases and OT forwarder spools are created with owner-only POSIX permissions; database/spool symlink paths are rejected. Verified restore rejects existing destination paths and publishes a validated temporary database atomically.
 - JSON, CSV and SARIF finding imports are committed as a single transaction with their audit records.
-- Both Ollama clients disable environment proxies, refuse HTTP redirects and enforce bounded responses so local evidence is not forwarded to redirected endpoints.
+- Both Ollama clients disable environment proxies, refuse HTTP redirects and enforce bounded responses so local evidence is not forwarded to redirected endpoints. The Streamlit API console and Python Linux/OT forwarders also bypass ambient proxies; the Windows forwarder uses a direct HTTP client with proxy and redirect handling disabled.
 - Added an illustrative Nginx TLS reverse-proxy template with edge request/connection limits; CI validates Nginx syntax, temporary-certificate HTTPS proxying and the 8 MiB edge limit. Production TLS/firewall validation, SSO/MFA, retention enforcement, distributed rate limiting and multi-process database reliability remain open.
 
 ### Phase 10 — Deployment and operations
