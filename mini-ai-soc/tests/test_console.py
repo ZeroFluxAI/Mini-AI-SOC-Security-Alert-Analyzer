@@ -52,7 +52,7 @@ def test_api_request_keeps_key_in_header_and_disables_redirects():
 
     body = b'{"subject":"soc-analyst","role":"analyst"}'
     with patch.object(
-        CONSOLE.requests, "request", return_value=FakeResponse(body)
+        CONSOLE.requests.Session, "request", return_value=FakeResponse(body)
     ) as request:
         result = CONSOLE.api_request(
             "http://127.0.0.1:8765", "a" * 32, "GET", "/api/v1/me"
@@ -69,14 +69,14 @@ def test_api_request_rejects_oversized_responses_and_http_errors():
     oversized = FakeResponse(
         b"", headers={"Content-Length": str(CONSOLE.MAX_RESPONSE_BYTES + 1)}
     )
-    with patch.object(CONSOLE.requests, "request", return_value=oversized):
+    with patch.object(CONSOLE.requests.Session, "request", return_value=oversized):
         with pytest.raises(ValueError, match="8 MiB"):
             CONSOLE.api_request(
                 "http://127.0.0.1:8765", "a" * 32, "GET", "/api/v1/events"
             )
 
     denied = FakeResponse(b'{"detail":"insufficient role"}', status_code=403)
-    with patch.object(CONSOLE.requests, "request", return_value=denied):
+    with patch.object(CONSOLE.requests.Session, "request", return_value=denied):
         with pytest.raises(RuntimeError, match="HTTP 403"):
             CONSOLE.api_request(
                 "http://127.0.0.1:8765", "v" * 32, "GET", "/api/v1/assets"
@@ -111,8 +111,8 @@ def test_api_console_connects_and_loads_read_only_dashboard():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("v" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
     assert not app.exception
@@ -152,8 +152,8 @@ def test_analyst_console_enables_and_submits_asset_write_action():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("n" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         asset_name = next(item for item in app.text_input if item.label == "Asset name")
@@ -201,8 +201,8 @@ def test_console_loads_passive_ot_flows_and_zone_topology():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("v" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
 
@@ -264,8 +264,8 @@ def test_console_loads_detection_catalog_and_selected_alert_timeline():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("a" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
 
@@ -322,8 +322,8 @@ def test_analyst_console_requests_optional_local_ai_advisory():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("a" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         button = next(item for item in app.button if item.label == "Generate local AI advisory")
@@ -381,8 +381,8 @@ def test_analyst_console_appends_incident_note_and_loads_case_report():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("a" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         note = next(item for item in app.text_area if item.label == "Add an analyst case note")
@@ -453,8 +453,8 @@ def test_console_records_playbook_approval_without_executing_action():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("a" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         rationale = next(item for item in app.text_area if item.label == "Approval rationale")
@@ -509,8 +509,8 @@ def test_analyst_console_imports_asset_linked_finding():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("a" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         title = next(item for item in app.text_input if item.label == "Finding title")
@@ -576,8 +576,8 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("v" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
         protocol = next(item for item in app.selectbox if item.label == "Filter OT flows by protocol")
@@ -736,8 +736,8 @@ def test_console_renders_representative_ot_inventory_and_stale_sensor_warning():
     app.session_state["minisoc_connected"] = True
     app.text_input[0].set_value("http://127.0.0.1:8765")
     app.text_input[1].set_value("v" * 32)
-    with patch.object(CONSOLE.requests, "get", return_value=HealthResponse()), patch.object(
-        CONSOLE.requests, "request", side_effect=request_mock
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
     ):
         app.run()
 
