@@ -9,7 +9,7 @@ This document records the code changes made in this branch and the controls that
 ## Applied code changes
 
 ### API evidence access
-- Viewer event-list, alert-timeline and OT-log responses use `SecurityEventSummary`, which deliberately omits host, user identity, message and raw payload.
+- Viewer event-list, alert-timeline and OT-log responses use `SecurityEventSummary`, which deliberately omits host, user identity, message, raw payload and collector-supplied tags.
 - Analyst/admin access to one full event is available through `GET /api/v1/events/{event_id}/evidence`.
 - The raw-evidence endpoint appends an `event.evidence.read` audit entry.
 - Regression tests verify viewer denial and analyst/admin access.
@@ -37,7 +37,7 @@ Redaction is best-effort, not a formal data-loss-prevention guarantee. Review al
 - API responses carry a server-generated request ID. Structured access logs and `/metrics` expose low-cardinality method/status counts and request-duration aggregates; request bodies, headers, query strings, peer addresses and exception messages are excluded from access logs. These metrics are process-local; distributed tracing and queue-lag metrics remain unimplemented.
 - Replayed flow/log IDs are idempotent.
 - New detections for the same rule and host/asset merge evidence into a recent open alert for a ten-minute window. Evidence IDs are unioned, versions increment, the highest severity is retained, and an audit entry records the merge. Closed/suppressed alerts are not reopened.
-- Authentication correlation now requires the same normalized `user_identity` and host/source context. Events without an explicit normalized account are not cross-event correlated; this avoids combining several users' failures on a shared workstation. Host telemetry supports this field; other collectors must populate it before benefiting from this rule.
+- Authentication correlation now requires the same normalized `user_identity` and host/source context. Events without an explicit normalized account are not cross-event correlated; this avoids combining several users' failures on a shared workstation. Host telemetry, syslog, Linux journald and Windows event XML adapters populate this field when the source record contains an explicit account; events without one are left uncorrelated.
 
 ### Storage capacity guard
 - SQLite database growth is bounded by `MINISOC_MAX_DB_BYTES`, defaulting to 5 GiB.
