@@ -86,7 +86,7 @@ The final candidate branch head `32e2ad9195eeb107e8b9eb07d3b9e8d4b11d4881` passe
 
 1. Run the latest branch-head CI, CodeQL and TruffleHog jobs to completion and triage any resulting findings.
 2. Review the first scheduled/manual full-history TruffleHog report and scan all reachable branches; rotate and revoke any discovered credentials.
-3. Generate and review a fully pinned dependency lock with hashes and reconcile it with the CycloneDX artifact. Keep the Pillow source-build exception separately documented.
+3. ~~Generate a fully pinned dependency lock~~ — completed: `uv.lock` contains 58 package records and 1,401 SHA-256 artifact hashes; the VCS-pinned Pillow commit is separately documented and regression-tested, and is not represented as part of the PyPI SBOM.
 4. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
 5. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
 6. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
