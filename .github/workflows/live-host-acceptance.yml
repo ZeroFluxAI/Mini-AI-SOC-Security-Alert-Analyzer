@@ -1,0 +1,75 @@
+name: Live host acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      ollama_model:
+        description: Exact Ollama model tag already installed on the self-hosted runner
+        required: true
+        type: string
+      benign_pcap_path:
+        description: Absolute path to an approved benign PCAP on the runner
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minisoc-live-acceptance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-acceptance:
+    # Register a dedicated, isolated runner on each Kali, Parrot or BlackArch host.
+    # Do not use a general-purpose runner or one connected to production OT.
+    runs-on: [self-hosted, linux, minisoc-acceptance]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify required local prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v python3
+          command -v zeek
+          command -v suricata
+          command -v ollama
+          ollama list
+          python3 --version
+          zeek --version
+          suricata --build-info | head -n 8
+      - name: Install candidate and development dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install -e ".[dev,dashboard,agents]"
+      - name: Run live local Ollama model acceptance
+        env:
+          MINISOC_OLLAMA_URL: http://127.0.0.1:11434
+          MINISOC_OLLAMA_MODEL: ${{ inputs.ollama_model }}
+          MINISOC_AI_TIMEOUT_SECONDS: "60"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/live-acceptance
+          python3 tools/live_ollama_acceptance.py | tee artifacts/live-acceptance/ollama.json
+      - name: Run real Zeek and Suricata offline replay
+        env:
+          MINISOC_ACCEPTANCE_PCAP: ${{ inputs.benign_pcap_path }}
+          MINISOC_ACCEPTANCE_OUTPUT: artifacts/live-acceptance/sensor-replay
+          MINISOC_ACCEPTANCE_TIMEOUT: "900"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/linux_host_acceptance.py | tee artifacts/live-acceptance/linux-host.json
+      - name: Upload sanitized acceptance results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minisoc-live-acceptance-${{ runner.name }}-${{ github.run_id }}
+          path: artifacts/live-acceptance/*.json
+          if-no-files-found: warn
+          retention-days: 30
