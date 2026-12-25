@@ -1,0 +1,34 @@
+# Example task-to-model profile mapping.
+# This file is documentation/configuration only; no model is downloaded or activated.
+
+[profiles.alert_triage]
+status = "implemented"
+provider = "ollama"
+model_tag = "minisoc-ai"
+workspace = "alert-triage"
+environment_variable = "MINISOC_OLLAMA_MODEL"
+requires_explicit_enable = "MINISOC_AI_ENABLED=1"
+
+[profiles.incident_summaries]
+status = "reserved"
+provider = "ollama"
+model_tag = ""
+workspace = "incident-summaries"
+
+[profiles.log_analysis]
+status = "reserved"
+provider = "ollama"
+model_tag = ""
+workspace = "log-analysis"
+
+[profiles.detection_review]
+status = "reserved"
+provider = "ollama"
+model_tag = ""
+workspace = "detection-review"
+
+[profiles.ot_telemetry]
+status = "reserved"
+provider = "ollama"
+model_tag = ""
+workspace = "ot-telemetry"
