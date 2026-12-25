@@ -9,6 +9,8 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm the release tag points to the exact reviewed commit.
 - [ ] Assign the final package/runtime version only after phase closure and release approval. Current development metadata is 0.5.0.dev0.
 - [x] Add the initial changelog and document known limitations.
+- [x] Add read-only Linux-native tool discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu families, plus offline PCAP replay tooling; CI validates discovery, CLI contract and unit tests.
+- [x] Add task-specific local model workspaces for alert triage, incident summaries, log analysis, detection review and OT telemetry; only alert triage is API-integrated, and model weights/caches are excluded from Git.
 - [ ] Choose and approve an open-source license; add the corresponding LICENSE
       file and verify third-party dependency/license obligations. Do not publish
       with an assumed or invented license.
@@ -17,9 +19,10 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm README links, install commands and documented environment variables.
 
 ## Automated validation
-- [x] Latest reviewed candidate `hardening/security-product-gate-20261224` at `744ae37840737ccf3bf35db3b90f212bbe87dcf6`: CI run [51646489820 (run 1136)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489820) passed 333 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, and synthetic detection/storage benchmark passed. Dependency audit reported no known vulnerabilities; Bandit reported no medium/high-severity findings. CodeQL run [51646489916](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489916) and push-triggered secret-history scan [51646489918](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489918) completed successfully. CodeQL alert counts and full-history/all-ref secret review remain unverified.
+- [x] Re-audit candidate `integration/ten-phase-reaudit-20261225` at code commit `82e681b9cd16ce13112ea09014d38704e8e0589d`: CI run [51771976165 (run 1163)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51771976165) passed 351 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, Linux platform discovery, offline replay CLI, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 bridge validation, dependency audit and Bandit all passed. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL and full-history TruffleHog still need to run on the final `hardening/**` candidate branch; no zero-alert or all-ref secret-clean claim is made.
 - [ ] Re-run CI after the current documentation corrections and on the exact reviewed release candidate.
 - [ ] Run the complete CI workflow on the final release-tag commit.
+- [ ] Execute native Zeek/Suricata offline replay with real binaries on the supported Kali/Parrot/BlackArch hosts and retain sanitized output; CI currently validates the replay command contract and parser tests, not those installed host binaries.
 - [x] Build source and wheel distributions and install the wheel with dependencies into a clean
       Python 3.11+ environment in CI.
 - [x] Smoke-test the installed package: import minisoc, verify the current development version,
