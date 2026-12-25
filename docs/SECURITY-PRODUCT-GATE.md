@@ -82,6 +82,16 @@ The final candidate branch head `6954025e456730a1f7fcc8d1e95af405f3d30ecd` passe
 - CI's OT harness is a controlled software lab. It does not validate physical PLC/SCADA equipment, live Zeek/Suricata daemons, production sensor placement, failure recovery on target hardware or sustained production capacity.
 - No automated containment, PLC writes or other OT control-plane actions are implemented.
 
+## Live acceptance tooling added on the re-audit branch
+
+- `tools/live_ollama_acceptance.py` tests a real, already-installed local Ollama model using synthetic evidence, validates the expected JSON/no-action contract and reports inference time. It never pulls model weights. This is a model-runtime probe, not full product endpoint acceptance.
+- `tools/linux_host_acceptance.py` runs the platform discovery module and real Zeek/Suricata offline replay against an operator-supplied benign PCAP. It performs no package installation or live capture.
+- `.github/workflows/live-host-acceptance.yml` is a manual-only workflow for a dedicated self-hosted runner labelled `minisoc-acceptance`. It requires both sensors and Ollama already installed. It has not been run as part of this code change.
+- `docs/FINAL-ACCEPTANCE-PLAYBOOK.md` documents the actual model, supported Linux host, target deployment recovery, retention approval and independent assessment procedures.
+- `docs/RETENTION-OWNER-APPROVAL.md` is an unfilled approval record. Automatic deletion remains intentionally disabled; no retention values were guessed.
+- `docs/PENETRATION-TEST-SCOPE.md` defines independent assessor scope and safe rules of engagement. It is not a penetration-test report.
+- No root `LICENSE` was added because the repository owner has not selected/approved a licence or copyright holder.
+
 ## Remaining release gates
 
 1. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
@@ -90,5 +100,11 @@ The final candidate branch head `6954025e456730a1f7fcc8d1e95af405f3d30ecd` passe
 4. Complete independent penetration testing and production security sign-off.
 
 Completed checks: latest branch-head CI, CodeQL execution, candidate secret-history scan, all-ref aggregate secret-history scan, Windows PowerShell 5.1/7 bridge tests, and hash-pinned dependency-lock generation/verification. CodeQL alert counts are not available through this interface; manual source/provenance review remains separate.
+
+5. Run the live Ollama model probe for every intended model and test the Mini SOC API workflows against the real local service.
+6. Run native Zeek/Suricata replay on each supported Kali, Parrot and BlackArch target host.
+7. Obtain signed retention-policy approval, then implement and independently review deletion/hold enforcement; preserve the hash-chained audit log until a checkpoint/archive design is approved.
+8. Obtain owner licence approval, add the exact canonical LICENSE text and complete source/dependency provenance review.
+9. Complete independent penetration testing and remediation/retest.
 
 Until these gates are complete, the accurate release status remains **pilot-only / conditional ship**, not production certification.
