@@ -1,6 +1,8 @@
 # Security Product Gate — December 2026
 
-**Branch:** `hardening/security-product-gate-20261224`
+**Reviewed candidate branch:** `hardening/reaudit-20261225`
+
+**Base branch:** `hardening/security-product-gate-20261224`
 
 **Release decision:** pilot-only / conditional ship. Do not mark this branch production-certified and do not publish a stable v1 release solely on the basis of CI.
 
@@ -20,6 +22,7 @@ This document records the code changes made in this branch and the controls that
 - AI advisory requests have a per-principal sliding-window quota and bounded global/per-principal concurrency. Defaults are five requests per minute, two concurrent requests process-wide and one in-flight request per principal. These limits are in-process and must be complemented by reverse-proxy/API-gateway controls in multi-worker deployments.
 
 ### AI trust boundary
+- Alert explanations, incident summaries and analyst evidence queries share the same loopback-only, disabled-by-default advisory path, per-principal rate/concurrency limiter and evidence-ID validation. Incident/query output is not persisted; audit records retain model and evidence counts, not question text.
 - Local and remote model responses must satisfy a strict Pydantic JSON contract.
 - Every factual claim must cite event IDs from the transmitted evidence.
 - Every IOC must identify its declared type, pass syntax validation and occur in the cited event's message or host.
@@ -61,7 +64,7 @@ This branch adds or updates regression tests for:
 - SQLite storage-budget enforcement and HTTP 507 behavior;
 - account-aware authentication correlation.
 
-The earlier hardening branch CI run 51646489820 (run 1136) passed 333 tests on each of Python 3.11, 3.12 and 3.13. The subsequent integration candidate code commit `82e681b9cd16ce13112ea09014d38704e8e0589d` passed CI run 51771976165 (run 1163): 351 tests on each of Python 3.11, 3.12 and 3.13, Ruff, package build/clean-wheel smoke checks, read-only native Linux tool discovery, offline replay CLI validation, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 Kali bridge tests and dependency/static security audit. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL and full-history TruffleHog are to be rerun on the final `hardening/**` candidate branch; no zero CodeQL alerts or all-ref secret-clean claim is made. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
+The re-audited candidate code commit `fbbb23a9d108076499da18499fbdcb112b4d5c36` passed CI run 51773113294 (run 1202): 357 tests on each of Python 3.11, 3.12 and 3.13; Ruff, package build/clean-wheel smoke checks, read-only native Linux tool discovery, offline replay CLI validation, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 Kali bridge tests, analyst-only alert/incident/query AI API and console tests, and dependency/static security audit. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL run 51773113284 (run 261) completed successfully; alert counts are not available through this interface. Candidate full-history TruffleHog run 51773108908 (run 96) and all-ref aggregate scan run 51773275988 (run 99) each reported zero verified secrets and four unverified findings matching exact documented test-fixture exceptions. This is not a claim of zero CodeQL alerts or a substitute for manual provenance review. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
 
 ## Explicit product and deployment boundaries
 
