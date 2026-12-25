@@ -161,3 +161,9 @@ jobs:
       - name: Validate Windows account extraction and PowerShell syntax
         shell: pwsh
         run: ./tests/windows/test-forwarder.ps1
+      - name: Validate Kali SSH/WSL bridge with PowerShell 7
+        shell: pwsh
+        run: ./tests/windows/test-kali-module.ps1
+      - name: Validate Kali SSH/WSL bridge with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/windows/test-kali-module.ps1
