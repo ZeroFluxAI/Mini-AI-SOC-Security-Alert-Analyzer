@@ -8,6 +8,8 @@ AI is disabled unless `MINISOC_AI_ENABLED=1` is set in the API service environme
 
 - `MINISOC_OLLAMA_URL`: loopback endpoint only; default `http://127.0.0.1:11434`.
 - `MINISOC_OLLAMA_MODEL`: local model name; default `minisoc-ai`.
+- `MINISOC_OLLAMA_INCIDENT_MODEL`: optional incident-summary model tag; falls back to `MINISOC_OLLAMA_MODEL`.
+- `MINISOC_OLLAMA_QUERY_MODEL`: optional analyst-query model tag; falls back to `MINISOC_OLLAMA_MODEL`.
 - `MINISOC_AI_TIMEOUT_SECONDS`: integer from 1 to 30; default 20.
 
 The API accepts only plain HTTP localhost or loopback IP endpoints. It bypasses environment HTTP proxies for this request. Remote Ollama hosts and HTTPS URLs are rejected; expose no Ollama listener to an untrusted network.
