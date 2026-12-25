@@ -98,7 +98,11 @@ jobs:
           fi
       - name: Lint maintained API, tests, agents and lab harness
         run: ruff check src tests agents tools mini-ai-soc/app.py mini-ai-soc/src mini-ai-soc/console.py mini-ai-soc/tests
-      - name: Test API and CSV analysis pipelines
+      - name: Verify read-only native Linux tool discovery
+        run: python -m minisoc.platform_tools --json
+      - name: Verify offline sensor replay CLI contract
+        run: python tools/ot_native_sensor_replay.py --help
+      - name: Test API, Linux platform tooling and CSV analysis pipelines
         run: pytest
       - name: Run controlled OT software-lab validation
         run: python tools/ot_lab_harness.py --records 1000 --batch-size 25 --format both
