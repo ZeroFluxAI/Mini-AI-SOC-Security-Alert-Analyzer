@@ -8,6 +8,7 @@ This directory contains operator-managed, task-specific local AI profiles. **Mod
 |---|---|---|
 | `alert-triage/` | Explain one selected alert using minimized evidence | Implemented through the optional analyst-triggered Ollama advisory |
 | `incident-summaries/` | Summarize an incident timeline and linked evidence | Implemented through analyst-triggered `POST /api/v1/incidents/{id}/ai-summary` |
+| `analyst-queries/` | Ask a bounded question about explicitly selected events | Implemented through analyst-triggered `POST /api/v1/ai/analyst-query` |
 | `log-analysis/` | Explain normalized host/syslog records and collection gaps | Reserved; no API endpoint yet |
 | `detection-review/` | Review detection logic and false-positive cases | Reserved; cannot publish rules |
 | `ot-telemetry/` | Explain passive OT flow metadata and protocol uncertainty | Reserved; cannot issue controller commands |
