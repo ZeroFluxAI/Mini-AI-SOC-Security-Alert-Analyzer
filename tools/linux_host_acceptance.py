@@ -23,17 +23,26 @@ def main() -> int:
     if not path.is_file():
         print("FAIL: acceptance PCAP does not exist.", file=sys.stderr)
         return 2
+    os_release = platform.freedesktop_os_release()
+    distro_id = os_release.get("ID", "").casefold()
+    supported_ids = {"kali", "parrot", "blackarch", "arch"}
+    if distro_id not in supported_ids:
+        print(f"FAIL: expected Kali, Parrot, BlackArch or Arch; detected {distro_id or 'unknown'}.", file=sys.stderr)
+        return 1
+    zeek_path = shutil.which("zeek")
+    suricata_path = shutil.which("suricata")
     print(json.dumps({
         "host": platform.node(),
-        "system": platform.system(),
-        "release": platform.release(),
+        "distribution": os_release.get("PRETTY_NAME", distro_id),
+        "distribution_id": distro_id,
+        "kernel": platform.release(),
         "machine": platform.machine(),
         "python": platform.python_version(),
-        "zeek": shutil.which("zeek"),
-        "suricata": shutil.which("suricata"),
+        "zeek": zeek_path,
+        "suricata": suricata_path,
         "tshark": shutil.which("tshark"),
     }, indent=2))
-    if not shutil.which("zeek") or not shutil.which("suricata"):
+    if not zeek_path or not suricata_path:
         print("FAIL: both Zeek and Suricata must already be installed.", file=sys.stderr)
         return 1
 
@@ -45,6 +54,20 @@ def main() -> int:
         print(discovery.stdout)
         print(discovery.stderr, file=sys.stderr)
         return discovery.returncode
+    print(discovery.stdout)
+    zeek_version = subprocess.run(
+        [zeek_path, "--version"], check=False, capture_output=True, text=True, timeout=15
+    )
+    suricata_version = subprocess.run(
+        [suricata_path, "--build-info"], check=False, capture_output=True, text=True, timeout=15
+    )
+    if zeek_version.returncode or suricata_version.returncode:
+        print("FAIL: could not obtain native sensor version/build information.", file=sys.stderr)
+        return 1
+    print(json.dumps({
+        "zeek_version": zeek_version.stdout.strip() or zeek_version.stderr.strip(),
+        "suricata_build": "\\n".join(suricata_version.stdout.splitlines()[:8]),
+    }, indent=2))
     print("Native tool discovery: PASS")
     try:
         from ot_native_sensor_replay import run_replay
