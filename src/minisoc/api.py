@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from minisoc.assets import Asset, AssetCreate, AssetUpdate
 from minisoc.ai_advisor import AIAdvisoryError, request_local_advisory
+from minisoc.ai_requests import AnalystAIQuery
 from minisoc.ai_limits import AIRequestLimiter
 from minisoc.auth import (
     ApiKeyAuthenticator,
@@ -95,6 +96,67 @@ def _present_event(principal: Principal, event: SecurityEvent) -> SecurityEvent 
     if principal.role == Role.VIEWER:
         return SecurityEventSummary.from_event(event)
     return event
+
+
+def _generate_local_ai_advisory(
+    request: Request,
+    principal: Principal,
+    alert: Alert,
+    events: list[SecurityEvent],
+    *,
+    action: str,
+    entity_type: str,
+    entity_id: str,
+    model_environment_variable: str = "MINISOC_OLLAMA_MODEL",
+) -> dict[str, object]:
+    """Run a bounded local advisory and audit metadata without persisting model output."""
+    if os.getenv("MINISOC_AI_ENABLED", "0").casefold() not in {"1", "true", "yes"}:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local AI advisory is disabled; set MINISOC_AI_ENABLED=1 to enable it",
+        )
+    bounded_events = events[:20]
+    model = os.getenv(
+        model_environment_variable,
+        os.getenv("MINISOC_OLLAMA_MODEL", "minisoc-ai"),
+    )
+    retry_after = request.app.state.ai_limiter.acquire(principal.subject)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="AI advisory rate or concurrency limit exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
+    try:
+        try:
+            timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
+            advisory = request_local_advisory(
+                alert,
+                bounded_events,
+                base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
+                model=model,
+                timeout=timeout,
+            )
+        except (ValueError, AIAdvisoryError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI advisory is unavailable or its configuration is invalid",
+            ) from exc
+    finally:
+        request.app.state.ai_limiter.release(principal.subject)
+    request.app.state.store.record_audit(
+        principal.subject,
+        action,
+        entity_type,
+        entity_id,
+        {"model": model[:100], "evidence_events": str(len(bounded_events))},
+    )
+    return {
+        "model": model,
+        "advisory": advisory,
+        "evidence_event_count": len(bounded_events),
+        "advisory_only": True,
+    }
 
 
 def create_app(
@@ -683,53 +745,97 @@ def create_app(
         request: Request,
         x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
     ) -> dict[str, object]:
-        """Generate an optional local advisory; it never changes alerts or incidents."""
+        """Generate an optional local alert explanation without changing SOC state."""
         principal = _principal(request, x_soc_token)
         _require(principal, Role.ANALYST)
-        if os.getenv("MINISOC_AI_ENABLED", "0").casefold() not in {"1", "true", "yes"}:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Local AI advisory is disabled; set MINISOC_AI_ENABLED=1 to enable it",
-            )
         record = request.app.state.store.get_alert(alert_id)
         if record is None:
             raise HTTPException(status_code=404, detail="alert not found")
         events = request.app.state.store.get_events_by_ids(record.alert.event_ids)
-        retry_after = request.app.state.ai_limiter.acquire(principal.subject)
-        if retry_after is not None:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="AI advisory rate or concurrency limit exceeded",
-                headers={"Retry-After": str(retry_after)},
-            )
-        model = os.getenv("MINISOC_OLLAMA_MODEL", "minisoc-ai")
-        try:
-            try:
-                timeout = int(os.getenv("MINISOC_AI_TIMEOUT_SECONDS", "20"))
-                advisory = request_local_advisory(
-                    record.alert, events,
-                    base_url=os.getenv("MINISOC_OLLAMA_URL", "http://127.0.0.1:11434"),
-                    model=model,
-                    timeout=timeout,
-                )
-            except (ValueError, AIAdvisoryError) as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Local AI advisory is unavailable or its configuration is invalid",
-                ) from exc
-        finally:
-            request.app.state.ai_limiter.release(principal.subject)
-        request.app.state.store.record_audit(
-            principal.subject, "ai.advisory.generated", "alert", str(alert_id),
-            {"model": model[:100], "evidence_events": str(min(len(events), 20))},
+        result = _generate_local_ai_advisory(
+            request, principal, record.alert, events,
+            action="ai.advisory.generated",
+            entity_type="alert",
+            entity_id=str(alert_id),
         )
-        return {
-            "alert_id": str(alert_id),
-            "model": model,
-            "advisory": advisory,
-            "evidence_event_count": min(len(events), 20),
-            "advisory_only": True,
-        }
+        return {"alert_id": str(alert_id), **result}
+
+    @application.post("/api/v1/incidents/{incident_id}/ai-summary")
+    def create_incident_ai_summary(
+        incident_id: UUID,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Summarize only the selected incident's linked event evidence; do not mutate it."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        incident = request.app.state.store.get_incident(incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="incident not found")
+
+        evidence_ids = list(incident.event_ids)
+        for linked_alert_id in incident.alert_ids:
+            linked_alert = request.app.state.store.get_alert(linked_alert_id)
+            if linked_alert is not None:
+                evidence_ids.extend(linked_alert.alert.event_ids)
+        evidence_ids = list(dict.fromkeys(evidence_ids))[:20]
+        events = request.app.state.store.get_events_by_ids(evidence_ids)
+        if not events:
+            raise HTTPException(
+                status_code=422,
+                detail="incident has no available linked event evidence to summarize",
+            )
+        summary_alert = Alert(
+            rule_id="MINISOC-INCIDENT-SUMMARY",
+            title=incident.title,
+            severity=incident.severity,
+            description=incident.description or "Summarize the linked incident evidence.",
+            event_ids=[event.event_id for event in events],
+        )
+        result = _generate_local_ai_advisory(
+            request, principal, summary_alert, events,
+            action="ai.incident_summary.generated",
+            entity_type="incident",
+            entity_id=str(incident_id),
+            model_environment_variable="MINISOC_OLLAMA_INCIDENT_MODEL",
+        )
+        return {"incident_id": str(incident_id), **result}
+
+    @application.post("/api/v1/ai/analyst-query")
+    def create_analyst_ai_query(
+        payload: AnalystAIQuery,
+        request: Request,
+        x_soc_token: str | None = Header(default=None, alias="X-SOC-Token"),
+    ) -> dict[str, object]:
+        """Answer an analyst's bounded question using only explicitly selected events."""
+        principal = _principal(request, x_soc_token)
+        _require(principal, Role.ANALYST)
+        events = request.app.state.store.get_events_by_ids(payload.event_ids)
+        if len(events) != len(payload.event_ids):
+            raise HTTPException(
+                status_code=422,
+                detail="one or more selected evidence events do not exist",
+            )
+        query_alert = Alert(
+            rule_id="MINISOC-ANALYST-QUERY",
+            title="Analyst evidence question",
+            severity=events[0].severity,
+            description=payload.question,
+            event_ids=[event.event_id for event in events],
+        )
+        query_id = str(uuid5(
+            NAMESPACE_URL,
+            "MINISOC-ANALYST-QUERY:" + principal.subject + ":"
+            + ":".join(str(event_id) for event_id in payload.event_ids),
+        ))
+        result = _generate_local_ai_advisory(
+            request, principal, query_alert, events,
+            action="ai.analyst_query.generated",
+            entity_type="ai_query",
+            entity_id=query_id,
+            model_environment_variable="MINISOC_OLLAMA_QUERY_MODEL",
+        )
+        return {"query_id": query_id, **result}
 
     @application.get("/api/v1/incidents/{incident_id}/activity", response_model=list[AuditRecord])
     def get_incident_activity(
