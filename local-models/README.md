@@ -1,23 +1,23 @@
 # Local model workspace
 
-This directory is reserved for operator-managed local AI model artifacts and task profiles. Model weights are intentionally not committed to GitHub: they can be large, licensed differently, and may contain custom fine-tuning data.
+This directory contains operator-managed, task-specific local AI profiles. **Model weights are not stored in GitHub.** They can be large, have separate licence terms, and may contain custom training data.
 
-## Task-specific layout
+## Task-specific directories
 
-| Directory | Intended work | Current status |
+| Directory | Intended task | Integration status |
 |---|---|---|
-| \`alert-triage/\` | Explain a selected alert from minimized evidence | Implemented through the optional Phase 5 Ollama advisory endpoint |
-| \`incident-summaries/\` | Summarize an incident timeline and evidence references | Reserved; not wired to an API endpoint |
-| \`log-analysis/\` | Explain normalized host/syslog records and identify data gaps | Reserved; not wired to an API endpoint |
-| \`detection-review/\` | Help analysts review proposed detection logic and false-positive cases | Reserved; must never auto-publish rules |
-| \`ot-telemetry/\` | Explain passive OT flow metadata and protocol uncertainty | Reserved; must never issue controller commands |
+| `alert-triage/` | Explain one selected alert using minimized evidence | Implemented through the optional analyst-triggered Ollama advisory |
+| `incident-summaries/` | Summarize an incident timeline and evidence references | Reserved; no API endpoint yet |
+| `log-analysis/` | Explain normalized host/syslog records and collection gaps | Reserved; no API endpoint yet |
+| `detection-review/` | Review detection logic and false-positive cases | Reserved; cannot publish rules |
+| `ot-telemetry/` | Explain passive OT flow metadata and protocol uncertainty | Reserved; cannot issue controller commands |
 
-Put operator-approved model files or Ollama Modelfiles in the relevant task directory. Keep model files local; the repository ignores common weight formats such as GGUF and Safetensors. Do not place customer logs, credentials, API keys or other evidence in this directory.
+Place only operator-approved Modelfiles, profile notes or local model artifacts in the relevant directory. Keep weights in local storage; common model formats and task-local weight/cache directories are ignored by Git. Do not store customer telemetry, evidence, secrets or API keys here.
 
-## Current integration
+## Current Ollama integration
 
-The active alert-advisory endpoint calls a locally managed Ollama service only when \`MINISOC_AI_ENABLED=1\`. It defaults to loopback \`http://127.0.0.1:11434\`, uses the model tag from \`MINISOC_OLLAMA_MODEL\` (default \`minisoc-ai\`), and remains disabled by default. Ollama manages its own model store; this workspace organizes optional source artifacts and task-specific Modelfiles. Placing a weight file here does not automatically load or activate it.
+The active alert-advisory endpoint uses the local Ollama service only when `MINISOC_AI_ENABLED=1`. It defaults to `http://127.0.0.1:11434` and uses `MINISOC_OLLAMA_MODEL` (default `minisoc-ai`). Ollama manages the actual model store; placing a GGUF or other weight file in this workspace does not automatically import or activate it.
 
-Use separate local Ollama model tags per task when those future task endpoints are implemented. AI output remains advisory, evidence-bounded and analyst-reviewed; it cannot create or close incidents, modify detections, execute commands, or control OT equipment.
+Use separate Ollama model tags for other task profiles only when their corresponding endpoints are implemented and tested. AI output remains advisory, evidence-bounded and analyst-reviewed; it cannot create or close incidents, modify detections, execute commands or control OT equipment.
 
-See [the local AI advisory safety guide](../docs/LOCAL-AI-ADVISORY.md) for the existing endpoint's trust and privacy boundaries.
+See [the local AI advisory safety guide](../docs/LOCAL-AI-ADVISORY.md).
