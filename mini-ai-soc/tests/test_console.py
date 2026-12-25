@@ -618,6 +618,7 @@ def test_analyst_console_imports_asset_linked_finding():
 
 
 def test_console_renders_collector_health_and_filters_ot_flow_records():
+    from datetime import datetime, timezone
     from unittest.mock import patch
 
     class HealthResponse:
@@ -654,7 +655,7 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
             body = [{
                 "sensor_id": "sensor-01", "protocol": "modbus_tcp",
                 "flow": {
-                    "observed_at": "2026-12-24T08:00:00Z",
+                    "observed_at": datetime.now(timezone.utc).isoformat(),
                     "source_ip": "192.0.2.10", "source_port": 50000,
                     "destination_ip": "192.0.2.20", "destination_port": 502,
                     "source_zone": "IT", "destination_zone": "OT",
