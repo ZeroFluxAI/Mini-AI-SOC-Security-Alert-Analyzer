@@ -32,6 +32,8 @@ The Sigma evaluator intentionally supports a documented subset; it is not full o
 - Controlled software-lab harness for Zeek/Suricata-shaped records, authenticated API ingestion, simulated outage/recovery, duplicate replay and zero-loss assertions.
 - Read-only OT visibility tab in the API-backed Streamlit console.
 
+Linux host integration also detects Kali Linux, Parrot Security OS, BlackArch/Arch and Debian/Ubuntu families, resolves already-installed native tools, and can replay a local PCAP through the host's Zeek/Suricata binaries in offline-read mode. It never installs packages, starts live capture, transmits packets or contacts PLCs. See the [Linux platform support guide](docs/LINUX-PLATFORM-SUPPORT.md).
+
 This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See the [OT visibility guide](docs/OT-VISIBILITY.md), [software-lab validation report](docs/OT-SOFTWARE-VALIDATION-REPORT.md), and [detection/storage benchmark methodology](docs/DETECTION-BENCHMARKING.md).
 
 ### Phase 4 — Detection engineering and correlation
@@ -42,6 +44,8 @@ Phase 4 software implementation is complete for the current scope: the versioned
 - Disabled by default; bounded to 20 normalized evidence events and excludes raw event payloads.
 - AI output is not persisted and cannot alter alerts, incidents, rules or OT systems.
 - CI includes loopback HTTP protocol-stub tests for request bounds and oversized-response rejection; live local-model validation remains pending. See the [local AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).
+
+Task-specific local model workspace directories are provided under `local-models/` for alert triage, incident summaries, log analysis, detection review and OT telemetry. Only alert triage is currently connected to the API. Model weights and caches are ignored by Git; Ollama manages its own model store. See [local model workspace guidance](local-models/README.md).
 
 ### Phase 6 — Incident response and case management
 - Persistent incident lifecycle, assignment, severity and evidence references.
@@ -78,13 +82,13 @@ Phase 4 software implementation is complete for the current scope: the versioned
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
-### Kali tool orchestration (new feature branch)
+### Kali tool orchestration
 - A PowerShell module can open a Kali session over SSH or WSL, list available tools and run named defensive profiles.
 - Initial profiles cover read-only host posture (Lynis, ss, journalctl), endpoint inventory (osquery), ClamAV detection-only malware scanning, Trivy filesystem scanning, and offline PCAP analysis (Zeek, Suricata, TShark).
 - Tool execution uses fixed argument templates, no shell invocation, evidence-root path checks, timeouts and bounded output artifacts. Tools are not silently installed.
 - Small deployments remain deterministic and AI-free; larger local deployments can use loopback-only Ollama; industrial deployments can opt into local-plus-remote AI using an HTTPS allowlisted OpenAI-compatible endpoint and explicit evidence-transfer consent.
 - The AI reviews bounded tool-output excerpts and remains advisory; autonomous browsing, model-generated shell commands and remediation are intentionally not enabled.
-- See [Kali tool orchestration guide](docs/KALI-TOOL-ORCHESTRATION.md). The implementation is in progress and has not yet passed its CI/runtime validation gates.
+- See [Kali tool orchestration guide](docs/KALI-TOOL-ORCHESTRATION.md). The PowerShell orchestration module is present but remains a separately validated integration; its SSH/WSL execution profiles must be exercised on a supported Windows host and authorized Kali VM before being called end-to-end validated.
 
 ## Safety and deployment boundary
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
@@ -107,6 +111,8 @@ Python 3.11+:
 python -m venv .venv
 python -m pip install -e ".[dev,dashboard,agents]"
 python -m minisoc.preflight
+python -m minisoc.platform_tools --json
+python tools/ot_native_sensor_replay.py --help
 pytest
 ruff check src tests agents tools
 python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
