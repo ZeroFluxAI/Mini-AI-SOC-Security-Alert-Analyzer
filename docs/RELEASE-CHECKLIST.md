@@ -32,6 +32,18 @@ software CI suite does not imply production or industrial OT certification.
       health plus authenticated read-only API access in CI. Re-run on the final release candidate.
 - [x] Confirm optional dashboard and agent extras install and the dashboard test suite passes in CI. Re-run the launch commands on the final release candidate.
 
+## Live external acceptance tooling
+- [x] Add a real-model Ollama probe that checks an already-installed model tag, performs a synthetic prompt-injection/no-action case, and validates bounded JSON output; it does not download weights or prove all Mini SOC API workflows.
+- [x] Add a real-host Linux acceptance script that runs native tool discovery and offline Zeek/Suricata replay on an operator-provided benign PCAP; execution on Kali, Parrot and BlackArch remains pending until run on each host.
+- [x] Add a manually dispatched self-hosted GitHub Actions workflow for a dedicated isolated Linux acceptance runner; it is opt-in and has not been executed by this change.
+- [x] Add target-host recovery drill, retention owner-approval, and independent penetration-test scope runbooks.
+- [ ] Execute the live Ollama probe against each intended task model and complete product API workflow acceptance.
+- [ ] Execute native replay on actual Kali, Parrot and BlackArch hosts and retain sanitized evidence.
+- [ ] Execute target-install service restart, backup/restore, upgrade and rollback drills.
+- [ ] Obtain signed owner-approved retention periods/holds and implement/test the approved enforcement design.
+- [ ] Complete an independent penetration test and retest all reportable findings.
+- [ ] Select and approve the repository licence; add canonical root LICENSE and complete source/dependency provenance review.
+
 ## Security and operational readiness
 - [ ] Complete a final human review of authentication, authorization, secret
       handling, backup/restore and API exposure boundaries.
@@ -53,6 +65,8 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Attach source archive and built distributions with checksums.
 - [ ] Publish release notes from CHANGELOG.md, including limitations.
 - [ ] Verify the public release page and installation instructions.
+
+See [Final Acceptance Playbook](FINAL-ACCEPTANCE-PLAYBOOK.md), [Retention Owner Approval](RETENTION-OWNER-APPROVAL.md), and [Independent Penetration Test Scope](PENETRATION-TEST-SCOPE.md) for executable procedures and owner/assessor evidence requirements.
 
 ## Not eligible for silent deferral
 The following are still open acceptance gates for the agreed ten-phase v1.0 plan, not items to mark complete by documentation alone:
