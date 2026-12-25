@@ -1,6 +1,6 @@
 # Reproducible dependency lock
 
-The repository now commits `uv.lock`, generated from `pyproject.toml` with uv and verified by `uv lock --check` in CI.
+The repository now commits `uv.lock`, generated from `pyproject.toml` with uv and verified by `uv lock --check` in CI. Lock generation and verification use uv 0.14.0, pinned in the CI workflows.
 
 - Lock scope: Python `>=3.11`, project runtime dependencies and all declared optional extras (`dev`, `dashboard`, `agents`).
 - The generated lock contains 58 package records and 1,401 SHA-256 artifact hashes for registry distributions.
