@@ -23,7 +23,8 @@ jobs:
           python-version: "3.13"
       - name: Generate and verify hash-pinned dependency lock
         run: |
-          python -m pip install uv
+          python -m pip install uv==0.14.0
+          uv --version
           uv lock
           uv lock --check
       - name: Commit updated lock when project dependencies change
