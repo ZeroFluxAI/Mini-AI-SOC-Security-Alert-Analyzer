@@ -18,6 +18,9 @@ def test_environment_template_contains_placeholder_not_a_working_secret():
     env = (ROOT / "deploy" / "minisoc.env.example").read_text(encoding="utf-8")
     assert "REPLACE_WITH_A_UNIQUE_RANDOM_TOKEN" in env
     assert "MINISOC_AI_ENABLED=0" in env
+    assert "MINISOC_OLLAMA_URL=http://127.0.0.1:11434" in env
+    assert "MINISOC_OLLAMA_INCIDENT_MODEL=minisoc-ai" in env
+    assert "MINISOC_OLLAMA_QUERY_MODEL=minisoc-ai" in env
     assert "MINISOC_DB_PATH=/var/lib/minisoc/minisoc.db" in env
 
 
