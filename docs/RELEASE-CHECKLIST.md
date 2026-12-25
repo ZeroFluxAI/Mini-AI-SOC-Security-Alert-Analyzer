@@ -17,7 +17,7 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Confirm README links, install commands and documented environment variables.
 
 ## Automated validation
-- [x] Recorded branch-head CI run 51598003682 (run 859) passed 222 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, synthetic benchmark, Nginx HTTPS proxy/body-limit validation and systemd unit static verification passed.
+- [x] Latest reviewed candidate `hardening/security-product-gate-20261224` at `744ae37840737ccf3bf35db3b90f212bbe87dcf6`: CI run [51646489820 (run 1136)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489820) passed 333 tests on each of Python 3.11, 3.12 and 3.13; Ruff, source/wheel build, clean-wheel API startup/auth/read smoke test, controlled OT software-lab validation, and synthetic detection/storage benchmark passed. Dependency audit reported no known vulnerabilities; Bandit reported no medium/high-severity findings. CodeQL run [51646489916](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489916) and push-triggered secret-history scan [51646489918](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51646489918) completed successfully. CodeQL alert counts and full-history/all-ref secret review remain unverified.
 - [ ] Re-run CI after the current documentation corrections and on the exact reviewed release candidate.
 - [ ] Run the complete CI workflow on the final release-tag commit.
 - [x] Build source and wheel distributions and install the wheel with dependencies into a clean
