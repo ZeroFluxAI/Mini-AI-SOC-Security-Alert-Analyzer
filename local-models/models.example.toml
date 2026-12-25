@@ -16,6 +16,13 @@ model_tag = "minisoc-ai"
 workspace = "incident-summaries"
 environment_variable = "MINISOC_OLLAMA_INCIDENT_MODEL"
 
+[profiles.analyst_queries]
+status = "implemented"
+provider = "ollama"
+model_tag = "minisoc-ai"
+workspace = "analyst-queries"
+environment_variable = "MINISOC_OLLAMA_QUERY_MODEL"
+
 [profiles.log_analysis]
 status = "reserved"
 provider = "ollama"
