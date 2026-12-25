@@ -69,7 +69,20 @@ python -m streamlit run console.py --server.address 127.0.0.1
 
 Enter the API URL and an analyst or viewer key. Viewer keys can read records but cannot submit changes. Analyst and admin keys can manage inventory, incidents and rules. Refresh is manual; this is not a live event stream.
 
-## 5. Optional host forwarders
+## 5. Optional local AI analyst
+
+Local AI is disabled by default. To enable it, install and run Ollama under the operator's control, pull or create the approved model locally, and keep the Ollama listener bound to loopback. Then set:
+
+- `MINISOC_AI_ENABLED=1`
+- `MINISOC_OLLAMA_URL=http://127.0.0.1:11434`
+- `MINISOC_OLLAMA_MODEL=minisoc-ai`
+- `MINISOC_OLLAMA_INCIDENT_MODEL=minisoc-ai`
+- `MINISOC_OLLAMA_QUERY_MODEL=minisoc-ai`
+- `MINISOC_AI_TIMEOUT_SECONDS=20`
+
+An analyst can request an alert explanation, incident summary or evidence-scoped question. Requests are limited to selected normalized events and use the local model only; model output is advisory and does not change SOC state. The model weights are managed by Ollama and are not stored in this repository. See [local AI advisory safety](LOCAL-AI-ADVISORY.md) and [task-specific model workspaces](../local-models/README.md). Test offline/unavailable behavior and prompt-injection regressions on the intended local model before operational use.
+
+## 6. Optional host forwarders
 
 - Linux: set `MINISOC_API_URL` and `MINISOC_API_TOKEN`, then run `python agents/linux_journald_forwarder.py`.
 - Windows: set the same environment variables and run `agents/windows_eventlog_forwarder.ps1` from a PowerShell session allowed to read the Security event log.
@@ -78,7 +91,7 @@ Enter the API URL and an analyst or viewer key. Viewer keys can read records but
 
 Use a collector-role key with a unique subject for each host or sensor. Remote collector URLs must use HTTPS. The durable forwarder commits records to a local SQLite spool before sending and removes them only after accepted/duplicate acknowledgement. Re-run it after collector recovery to replay pending records. Protect the spool directory and monitor disk space. It is a local outbox, not a replicated queue or managed service.
 
-## 6. Controlled OT validation
+## 7. Controlled OT validation
 
 Run the repeatable software-lab harness:
 
@@ -88,7 +101,7 @@ python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
 
 It reports accepted/recovered/replayed counts, unexplained loss and in-process batch latency. The benchmark is useful for regression comparisons on the same host and software version; it is not a production capacity claim. Live sensor daemon output and physical PLC/SCADA integration must be validated in an approved isolated lab before operational deployment.
 
-## 7. Backup and restore
+## 8. Backup and restore
 
 Create a verified snapshot:
 
@@ -104,7 +117,7 @@ python -m minisoc.backup --restore-from backups/minisoc-<timestamp>.sqlite3 --da
 
 The CLI checks SQLite integrity and the audit hash chain. Backups are not encrypted by the application; protect them with encrypted storage and restrictive permissions. Follow the [backup, encryption and restore runbook](BACKUP-RESTORE-RUNBOOK.md) for scheduling guidance, off-host encryption, restore drills and safe database-path cutover.
 
-## 8. API request boundary
+## 9. API request boundary
 
 The API rejects HTTP request bodies larger than 8 MiB, including streamed/chunked requests. This is a defensive application-level ceiling, not a replacement for reverse-proxy request-size limits, connection limits or rate limiting. Remote access still requires HTTPS termination at a hardened reverse proxy and network restrictions.
 
