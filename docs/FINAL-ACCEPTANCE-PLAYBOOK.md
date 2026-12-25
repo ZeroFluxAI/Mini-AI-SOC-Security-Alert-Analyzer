@@ -12,12 +12,14 @@ On the host where Ollama and the intended model are installed:
 
 ```bash
 export MINISOC_OLLAMA_URL=http://127.0.0.1:11434
-export MINISOC_OLLAMA_MODEL='REPLACE_WITH_INSTALLED_MODEL_TAG'
+export MINISOC_OLLAMA_MODEL='REPLACE_WITH_INSTALLED_ALERT_MODEL_TAG'
+export MINISOC_OLLAMA_INCIDENT_MODEL='REPLACE_WITH_INSTALLED_INCIDENT_MODEL_TAG'
+export MINISOC_OLLAMA_QUERY_MODEL='REPLACE_WITH_INSTALLED_ANALYST_QUERY_MODEL_TAG'
 export MINISOC_AI_TIMEOUT_SECONDS=60
 python tools/live_ollama_acceptance.py | tee ollama-live-acceptance.json
 ```
 
-Run this once for each configured task model (alert, incident summary and analyst query). Then run the product API acceptance with a disposable database and synthetic events: enable AI only in that isolated test service, call each analyst endpoint with an analyst token, verify viewer denial, verify evidence limits, and verify that AI requests do not change alerts/incidents/rules. The standalone probe proves real-model runtime and a safety prompt case; it does **not** alone prove the Mini SOC API client or all three workflows.
+The script tests all three configured model tags (or the alert model tag for profiles without a separate override). The optional GitHub Actions workflow can run it on a dedicated self-hosted runner after setting up the `minisoc-acceptance` runner label; it also executes the real native sensor replay. Then run the product API acceptance with a disposable database and synthetic events: enable AI only in that isolated test service, call each analyst endpoint with an analyst token, verify viewer denial, verify evidence limits, and verify that AI requests do not change alerts/incidents/rules. The standalone probe proves real-model runtime and a safety prompt case; it does **not** alone prove the Mini SOC API client or all three workflows.
 
 Evidence: exact model tag/digest, Ollama version, host/OS, date, output JSON, API test results, timeout/offline result, and operator sign-off. Never use customer telemetry for this test.
 
