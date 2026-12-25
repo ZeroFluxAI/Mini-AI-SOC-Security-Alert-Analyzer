@@ -64,7 +64,7 @@ This branch adds or updates regression tests for:
 - SQLite storage-budget enforcement and HTTP 507 behavior;
 - account-aware authentication correlation.
 
-The final candidate branch head `e695ab193a4eb35280d161cd6c939e6cb1cd4295` passed CI run 51775728401 (run 1248): 357 tests on each of Python 3.11, 3.12 and 3.13; Ruff, package build/clean-wheel smoke checks, read-only native Linux tool discovery, offline replay CLI validation, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 Kali bridge tests, analyst-only alert/incident/query AI API and console tests, deployment environment-template assertions, and dependency/static security audit. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL run 51775731461 (run 308) completed successfully; alert counts are not available through this interface. Candidate full-history TruffleHog run 51775731403 (run 144) and all-ref aggregate scan run 51774287199 (run 116) completed successfully. The preceding detailed aggregate report run 51773275988 (run 99) recorded zero verified secrets and four unverified findings matching exact documented test-fixture exceptions. This is not a claim of zero CodeQL alerts or a substitute for manual provenance review. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
+The final candidate branch head `6954025e456730a1f7fcc8d1e95af405f3d30ecd` passed CI run 51776062854 (run 1255): 357 tests on each of Python 3.11, 3.12 and 3.13; Ruff, package build/clean-wheel smoke checks, read-only native Linux tool discovery, offline replay CLI validation, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 Kali bridge tests, analyst-only alert/incident/query AI API and console tests, deployment environment-template assertions, and dependency/static security audit. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL run 51776062774 (run 314) completed successfully; alert counts are not available through this interface. Candidate full-history TruffleHog run 51776062773 (run 150) and all-ref aggregate scan run 51774287199 (run 116) completed successfully. The preceding detailed aggregate report run 51773275988 (run 99) recorded zero verified secrets and four unverified findings matching exact documented test-fixture exceptions. This is not a claim of zero CodeQL alerts or a substitute for manual provenance review. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
 
 ## Explicit product and deployment boundaries
 
@@ -84,12 +84,11 @@ The final candidate branch head `e695ab193a4eb35280d161cd6c939e6cb1cd4295` passe
 
 ## Remaining release gates
 
-1. Run the latest branch-head CI, CodeQL and TruffleHog jobs to completion and triage any resulting findings.
-2. Review the first scheduled/manual full-history TruffleHog report and scan all reachable branches; rotate and revoke any discovered credentials.
-4. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
-5. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
-6. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
-7. Run Windows PowerShell/Pester tests on the supported Windows runtime.
-8. Complete independent penetration testing and production security sign-off.
+1. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
+2. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
+3. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
+4. Complete independent penetration testing and production security sign-off.
+
+Completed checks: latest branch-head CI, CodeQL execution, candidate secret-history scan, all-ref aggregate secret-history scan, Windows PowerShell 5.1/7 bridge tests, and hash-pinned dependency-lock generation/verification. CodeQL alert counts are not available through this interface; manual source/provenance review remains separate.
 
 Until these gates are complete, the accurate release status remains **pilot-only / conditional ship**, not production certification.
