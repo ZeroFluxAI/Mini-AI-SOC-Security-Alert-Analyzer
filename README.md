@@ -106,7 +106,14 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 
 ## Development
 
-Python 3.11+:
+Python 3.11+ (reproducible setup with the committed lock):
+
+```bash
+python -m pip install uv
+uv sync --all-extras --locked
+```
+
+Or install with pip for a non-locked editable development environment:
 
 ```bash
 python -m venv .venv
@@ -132,4 +139,4 @@ The ten-phase roadmap is the product delivery plan. Phases 1, 2, 4, 6, 7 and 8 a
 
 The v1.0.0 release checklist records the remaining publication gates. Work remains on `hardening/reaudit-20261225`; draft PR #2 is unmerged and targets the security-product-gate branch, not `main`. Do not interpret the CI software harness as physical OT, target-hardware or production certification.
 
-See [phase definitions](docs/PHASES.md), [OT physical-lab acceptance plan](docs/OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md), [backup/restore runbook](docs/BACKUP-RESTORE-RUNBOOK.md), [event-retention design](docs/EVENT-RETENTION-POLICY-DESIGN.md), [deployment preflight](docs/DEPLOYMENT-PREFLIGHT.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
+See [dependency lock guidance](docs/DEPENDENCY-LOCK.md), [phase definitions](docs/PHASES.md), [OT physical-lab acceptance plan](docs/OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md), [backup/restore runbook](docs/BACKUP-RESTORE-RUNBOOK.md), [event-retention design](docs/EVENT-RETENTION-POLICY-DESIGN.md), [deployment preflight](docs/DEPLOYMENT-PREFLIGHT.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
