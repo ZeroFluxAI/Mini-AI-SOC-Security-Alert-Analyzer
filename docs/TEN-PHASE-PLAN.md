@@ -24,6 +24,7 @@
 **Status:** Software implementation complete; physical acceptance remains open.
 - Passive OT flow metadata, protocol-aware classification, endpoint/zone visibility and evidence-linked review alerts.
 - Zeek and Suricata adapters, durable spool/replay, acknowledgement and recovery handling.
+- Read-only native executable discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu hosts, plus offline PCAP replay through the host-installed Zeek/Suricata binaries. This does not install tools or start live capture.
 - Isolated software-lab validation for duplicates, outage/recovery and event-loss accounting.
 
 **Open external gates:** live Zeek/Suricata daemon feed in an isolated lab; representative PLC/SCADA endpoint validation; physical sensor failure/recovery and event-loss drills; target-network capacity testing. These require approved equipment and lab access. Never claim physical validation from synthetic fixtures.
@@ -41,6 +42,7 @@
 ## Phase 5 — Optional local AI analyst
 **Status:** API/console integration and loopback HTTP protocol-stub integration tests are CI-validated; live local-model acceptance remains pending.
 - Optional local Ollama integration for evidence-grounded alert explanation, investigation summaries and analyst query assistance.
+- Task-specific local model workspaces are provided for alert triage, incident summaries, log analysis, detection review and OT telemetry; only alert triage is currently connected to the API. Model weights remain operator-managed and excluded from source control.
 - AI must be disabled by default, loopback-only by default, bounded by time/token/context limits, and clearly labelled advisory.
 - AI must not create/close incidents, change rules, execute commands, perform containment or override deterministic detections.
 - Treat all event/log content as untrusted prompt data; minimize/redact sensitive evidence and provide graceful offline behavior.
