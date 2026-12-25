@@ -38,7 +38,7 @@ certification or physical OT assessment.
 
 ## Residual risks and release boundaries
 
-This follow-up review is being performed on `audit/reliability-hardening-20261224`, based on the Kali tool-orchestration branch. Automated validation is in progress; no pass status or zero-vulnerability claim is made until the latest branch-head CI and security jobs complete. GitHub code-scanning alert details were not available through the connected interface, so repository alert counts are not asserted.
+This follow-up review is recorded against `hardening/security-product-gate-20261224` at commit `744ae37840737ccf3bf35db3b90f212bbe87dcf6`. Its latest push-triggered CI, CodeQL and secret-history workflows completed successfully. The push-triggered secret scan does not replace the first scheduled/manual full-history TruffleHog review across all reachable refs. GitHub code-scanning alert details were not available through the connected interface, so repository alert counts are not asserted.
 
 1. **Network security:** the API does not terminate TLS. Keep it on loopback or use
    a hardened HTTPS reverse proxy with firewall restrictions. The Nginx example is a
