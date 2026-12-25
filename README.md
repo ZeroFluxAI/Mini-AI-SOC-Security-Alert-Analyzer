@@ -109,7 +109,7 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 Python 3.11+ (reproducible setup with the committed lock):
 
 ```bash
-python -m pip install uv
+python -m pip install uv==0.14.0
 uv sync --all-extras --locked
 ```
 
