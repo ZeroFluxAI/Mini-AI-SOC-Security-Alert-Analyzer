@@ -40,9 +40,9 @@
 **Exit evidence:** rule-by-rule positive and negative corpus, explainable evidence links, bounded runtime/memory behavior and documented benchmark results. Target-hardware sustained throughput and retention measurements remain required before capacity claims.
 
 ## Phase 5 — Optional local AI analyst
-**Status:** API/console integration and loopback HTTP protocol-stub integration tests are CI-validated; live local-model acceptance remains pending.
-- Optional local Ollama integration for evidence-grounded alert explanation, investigation summaries and analyst query assistance.
-- Task-specific local model workspaces are provided for alert triage, incident summaries, log analysis, detection review and OT telemetry; only alert triage is currently connected to the API. Model weights remain operator-managed and excluded from source control.
+**Status:** Alert advisory, incident summary and evidence-scoped analyst-query API/console workflows are CI-validated with a loopback HTTP protocol stub; live local-model acceptance remains pending.
+- Optional local Ollama integration for evidence-grounded alert explanation, incident summaries and analyst query assistance. The incident summary and bounded analyst-query endpoints are analyst-triggered, use selected evidence only, and remain advisory/non-mutating.
+- Task-specific local model workspaces are provided for alert triage, incident summaries, log analysis, detection review and OT telemetry; alert triage and incident summaries are connected to the API; log analysis, detection review and OT telemetry remain reserved profiles. Model weights remain operator-managed and excluded from source control.
 - AI must be disabled by default, loopback-only by default, bounded by time/token/context limits, and clearly labelled advisory.
 - AI must not create/close incidents, change rules, execute commands, perform containment or override deterministic detections.
 - Treat all event/log content as untrusted prompt data; minimize/redact sensitive evidence and provide graceful offline behavior.

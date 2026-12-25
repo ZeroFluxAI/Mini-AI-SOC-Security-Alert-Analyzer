@@ -10,7 +10,7 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Assign the final package/runtime version only after phase closure and release approval. Current development metadata is 0.5.0.dev0.
 - [x] Add the initial changelog and document known limitations.
 - [x] Add read-only Linux-native tool discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu families, plus offline PCAP replay tooling; CI validates discovery, CLI contract and unit tests.
-- [x] Add task-specific local model workspaces for alert triage, incident summaries, log analysis, detection review and OT telemetry; only alert triage is API-integrated, and model weights/caches are excluded from Git.
+- [x] Add task-specific local model workspaces for alert triage, incident summaries, log analysis, detection review and OT telemetry; alert triage and incident summaries are API-integrated, the analyst-query workflow uses selected event evidence, and model weights/caches are excluded from Git.
 - [ ] Choose and approve an open-source license; add the corresponding LICENSE
       file and verify third-party dependency/license obligations. Do not publish
       with an assumed or invented license.
