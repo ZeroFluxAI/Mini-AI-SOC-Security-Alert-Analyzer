@@ -44,6 +44,8 @@ Phase 2 is complete for the documented single-site, single-node scope. The Sigma
 - [x] Durable SQLite outbox for OT forwarder; acknowledgement-gated deletion and outage replay.
 - [x] Automated tests for outbox persistence, repeated input, failed acknowledgement and recovery replay.
 - [x] Controlled software-lab harness for both sensor formats, API ingestion, outage/recovery, idempotent replay and zero unexplained loss.
+- [x] Read-only native tool discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu families; package-state queries are read-only and never install tools.
+- [x] Offline PCAP replay using host-installed Zeek/Suricata binaries, with bounded input/output, timeouts, no live capture, no packet transmission and no API posting; unit tests cover command construction and flow parsing.
 - [x] CI executes the controlled harness on Python 3.11, 3.12 and 3.13; [validation report](OT-SOFTWARE-VALIDATION-REPORT.md) records the latest successful Python 3.11/3.12/3.13 matrix (181 tests passed on each version in [run 51511607248](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51511607248)) and zero unexplained loss in the generated 1,000-flow sensor-format workloads.
 - [ ] Live Zeek/Suricata daemon output integration in an isolated network lab.
 - [ ] Representative physical PLC/SCADA endpoint validation.

@@ -16,6 +16,10 @@ models/
 *.safetensors
 *.pt
 *.pth
+*.ggml
+*.onnx
+local-models/**/weights/
+local-models/**/cache/
 node_modules/
 dist/
 build/

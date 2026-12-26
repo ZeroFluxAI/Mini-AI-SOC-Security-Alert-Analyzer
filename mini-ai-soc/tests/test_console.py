@@ -618,6 +618,7 @@ def test_analyst_console_imports_asset_linked_finding():
 
 
 def test_console_renders_collector_health_and_filters_ot_flow_records():
+    from datetime import datetime, timezone
     from unittest.mock import patch
 
     class HealthResponse:
@@ -654,7 +655,7 @@ def test_console_renders_collector_health_and_filters_ot_flow_records():
             body = [{
                 "sensor_id": "sensor-01", "protocol": "modbus_tcp",
                 "flow": {
-                    "observed_at": "2026-12-24T08:00:00Z",
+                    "observed_at": datetime.now(timezone.utc).isoformat(),
                     "source_ip": "192.0.2.10", "source_port": 50000,
                     "destination_ip": "192.0.2.20", "destination_port": 502,
                     "source_zone": "IT", "destination_zone": "OT",
@@ -912,3 +913,91 @@ def test_console_api_request_ignores_ambient_http_proxy(monkeypatch):
             thread.join(timeout=3)
         target.server_close()
         proxy.server_close()
+
+
+def test_console_submits_evidence_scoped_local_ai_query():
+    from unittest.mock import patch
+
+    import json
+
+    event_id = "88888888-8888-4888-8888-888888888888"
+    requested = []
+
+    class HealthResponse:
+        status_code = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        @staticmethod
+        def iter_content(chunk_size=4096):
+            yield b'{"authentication_configured":true}'
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+    def request_mock(method, url, **kwargs):
+        requested.append((method, url, kwargs.get("json")))
+        if url.endswith("/api/v1/me"):
+            body = {"subject": "ai-analyst", "role": "analyst"}
+        elif url.endswith("/api/v1/events?limit=100"):
+            body = [{
+                "event_id": event_id,
+                "observed_at": "2026-12-25T10:00:00Z",
+                "event_type": "authentication.failed",
+                "source_type": "host",
+                "severity": "high",
+                "host": "workstation-01",
+                "message": "Failed login",
+            }]
+        elif method == "POST" and url.endswith("/api/v1/ai/analyst-query"):
+            body = {
+                "query_id": "query-01",
+                "model": "minisoc-ai",
+                "advisory": json.dumps({
+                    "schema_version": 1,
+                    "summary": "The selected event records one failed login.",
+                    "claims": [],
+                    "indicators": [],
+                    "uncertainty": [],
+                    "benign_alternatives": [],
+                    "safe_validation_steps": [],
+                    "data_gaps": [],
+                }),
+                "evidence_event_count": 1,
+                "advisory_only": True,
+            }
+        else:
+            body = []
+        return FakeResponse(json.dumps(body).encode("utf-8"))
+
+    app = AppTest.from_file(str(CONSOLE_PATH), default_timeout=10).run()
+    app.session_state["minisoc_connected"] = True
+    app.text_input[0].set_value("http://127.0.0.1:8765")
+    app.text_input[1].set_value("a" * 32)
+    with patch.object(CONSOLE.requests.Session, "get", return_value=HealthResponse()), patch.object(
+        CONSOLE.requests.Session, "request", side_effect=request_mock
+    ):
+        app.run()
+        evidence = next(item for item in app.multiselect if item.label == "Evidence events")
+        evidence.set_value([evidence.options[0]])
+        question = next(
+            item for item in app.text_area
+            if item.label == "Question about the selected evidence"
+        )
+        question.set_value("Explain what this failed login establishes.")
+        submit = next(item for item in app.button if item.label == "Ask local AI analyst")
+        submit.click().run()
+
+    assert not app.exception
+    assert any(
+        method == "POST" and url.endswith("/api/v1/ai/analyst-query")
+        and payload["event_ids"] == [event_id]
+        for method, url, payload in requested
+    )
+    assert any("advisory only" in item.value for item in app.caption)

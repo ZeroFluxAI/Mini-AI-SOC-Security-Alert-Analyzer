@@ -6,7 +6,7 @@ Mini SOC can invoke a fixed catalogue of defensive tools on Kali Linux through t
 Install the Pillow build prerequisites, then install Mini SOC in an isolated Kali virtual environment and create a private evidence directory:
     
     sudo apt update && sudo apt install -y libjpeg-dev zlib1g-dev python3-venv git
-    git clone --branch audit/reliability-hardening-20261224 https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
+    git clone --branch hardening/reaudit-20261225 https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer.git ~/Mini-AI-SOC
     python3 -m venv ~/.venvs/minisoc
     ~/.venvs/minisoc/bin/python -m pip install -e ~/Mini-AI-SOC
     mkdir -p ~/minisoc-evidence

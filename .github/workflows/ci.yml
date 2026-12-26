@@ -98,7 +98,11 @@ jobs:
           fi
       - name: Lint maintained API, tests, agents and lab harness
         run: ruff check src tests agents tools mini-ai-soc/app.py mini-ai-soc/src mini-ai-soc/console.py mini-ai-soc/tests
-      - name: Test API and CSV analysis pipelines
+      - name: Verify read-only native Linux tool discovery
+        run: python -m minisoc.platform_tools --json
+      - name: Verify offline sensor replay CLI contract
+        run: python tools/ot_native_sensor_replay.py --help
+      - name: Test API, Linux platform tooling and CSV analysis pipelines
         run: pytest
       - name: Run controlled OT software-lab validation
         run: python tools/ot_lab_harness.py --records 1000 --batch-size 25 --format both
@@ -117,6 +121,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libjpeg-dev zlib1g-dev
+      - name: Generate reproducible dependency lock
+        run: |
+          python -m pip install uv==0.14.0
+          uv --version
+          uv lock --check
+      - name: Upload generated dependency lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minisoc-dependency-lock
+          path: uv.lock
+          if-no-files-found: error
+          retention-days: 90
       - name: Install maintained and legacy runtime dependencies
         run: python -m pip install -e ".[dev,dashboard,agents]"
       - name: Install security audit tools
@@ -157,3 +173,9 @@ jobs:
       - name: Validate Windows account extraction and PowerShell syntax
         shell: pwsh
         run: ./tests/windows/test-forwarder.ps1
+      - name: Validate Kali SSH/WSL bridge with PowerShell 7
+        shell: pwsh
+        run: ./tests/windows/test-kali-module.ps1
+      - name: Validate Kali SSH/WSL bridge with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/windows/test-kali-module.ps1

@@ -267,8 +267,8 @@ def main() -> None:
     if not can_write:
         st.info("Viewer role: data is read-only. Analyst or admin role is required for changes.")
 
-    overview, event_tab, asset_tab, alert_tab, incident_tab, finding_tab, rule_tab, ot_tab = st.tabs(
-        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Findings", "Detection rules", "OT visibility"]
+    overview, event_tab, asset_tab, alert_tab, incident_tab, finding_tab, rule_tab, ai_tab, ot_tab = st.tabs(
+        ["Overview", "Events", "Assets", "Alerts", "Incidents", "Findings", "Detection rules", "AI analyst", "OT visibility"]
     )
 
     with overview:
@@ -494,6 +494,23 @@ def main() -> None:
                 key="incident_activity_selection",
             )
             selected_incident_id = incident_choices[selected_incident_label]
+            if can_write and st.button(
+                "Generate local AI incident summary",
+                key="generate_incident_ai_summary",
+                help="Sends only this incident's linked normalized evidence to the configured loopback Ollama service.",
+            ):
+                try:
+                    summary = api_request(
+                        safe_url, token, "POST",
+                        f'/api/v1/incidents/{quote(selected_incident_id, safe="")}/ai-summary',
+                    )
+                    st.caption(
+                        f"Optional local model: {summary['model']} · "
+                        f"{summary['evidence_event_count']} evidence events · advisory only"
+                    )
+                    st.json(json.loads(summary["advisory"]))
+                except Exception as exc:
+                    show_api_error(exc)
             try:
                 activity = api_request(
                     safe_url, token, "GET",
@@ -763,6 +780,60 @@ def main() -> None:
                     show_api_error(exc)
         else:
             st.info("Import a finding to enable remediation tracking.")
+
+    with ai_tab:
+        st.subheader("Evidence-scoped local AI analyst")
+        st.caption(
+            "Select up to 20 events and ask a bounded question. The request is analyst-triggered, "
+            "uses the configured loopback Ollama service, and cannot change SOC records."
+        )
+        if not can_write:
+            st.info("Analyst or admin role is required to submit a local AI query.")
+        else:
+            event_choices = {
+                f'{item.get("observed_at", "unknown time")} · {item.get("event_type", "event")} · {item.get("event_id")}':
+                item.get("event_id")
+                for item in events
+                if item.get("event_id")
+            }
+            with st.form("local_ai_query_form"):
+                selected_evidence_labels = st.multiselect(
+                    "Evidence events",
+                    options=list(event_choices),
+                    max_selections=20,
+                )
+                analyst_question = st.text_area(
+                    "Question about the selected evidence",
+                    max_chars=500,
+                    placeholder="What sequence is supported by these events, and what evidence is missing?",
+                )
+                submit_ai_query = st.form_submit_button(
+                    "Ask local AI analyst",
+                    disabled=not bool(event_choices),
+                )
+            if submit_ai_query:
+                if not selected_evidence_labels:
+                    st.error("Select at least one evidence event.")
+                elif not analyst_question.strip():
+                    st.error("Enter a question about the selected evidence.")
+                else:
+                    try:
+                        query_result = api_request(
+                            safe_url, token, "POST", "/api/v1/ai/analyst-query",
+                            {
+                                "question": analyst_question,
+                                "event_ids": [
+                                    event_choices[label] for label in selected_evidence_labels
+                                ],
+                            },
+                        )
+                        st.caption(
+                            f"Optional local model: {query_result['model']} · "
+                            f"{query_result['evidence_event_count']} evidence events · advisory only"
+                        )
+                        st.json(json.loads(query_result["advisory"]))
+                    except Exception as exc:
+                        show_api_error(exc)
 
     with ot_tab:
         st.subheader("Passive industrial network visibility")

@@ -1,10 +1,96 @@
 # Mini SOC Center
 
-**Release status:** pre-1.0 development. The ten-phase product roadmap must be completed and validated before a v1.0.0 release is considered. No stable release has been published.
+<p align="center">
+  <strong>Local-first security operations for small IT and OT environments</strong><br/>
+  Passive visibility · Evidence-linked detections · Analyst-led response · Optional local AI
+</p>
 
-A local-first defensive security operations platform for small IT/OT environments, with an OT-aware inventory model and passive-by-default design.
+<p align="center">
+  <a href="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/ci.yml/badge.svg?branch=hardening%2Freaudit-20261225"/></a>
+  <a href="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/codeql.yml/badge.svg?branch=hardening%2Freaudit-20261225"/></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white"/>
+  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white"/>
+  <img alt="Storage" src="https://img.shields.io/badge/Storage-SQLite-003B57?logo=sqlite&logoColor=white"/>
+  <img alt="AI" src="https://img.shields.io/badge/AI-Local%20Ollama%20(optional)-111827?logo=ollama&logoColor=white"/>
+  <img alt="OT" src="https://img.shields.io/badge/OT-Passive%20visibility-orange"/>
+  <img alt="Release" src="https://img.shields.io/badge/Release-Pre--1.0-blue"/>
+  <img alt="Licence status" src="https://img.shields.io/badge/Licence-MIT%20intended%20%7C%20provenance%20pending-yellow"/>
+</p>
 
-**Product boundary:** Mini SOC handles telemetry ingestion, inventory, detections, investigations and reporting. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#architecture-at-a-glance">Architecture</a> ·
+  <a href="#capability-map">Capabilities</a> ·
+  <a href="#safety-and-deployment-boundary">Security boundaries</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#delivery-status">Roadmap status</a>
+</p>
+
+---
+
+## Project status
+
+> **Pre-release software — not certified for production or industrial control environments.** The candidate is being hardened and externally validated. Do not use it as the sole security control for a production environment.
+
+- **Release:** pre-1.0 development; no stable release published.
+- **Licence direction:** MIT selected by the owner, conditional on source-provenance and copyright verification. This repository is **not yet represented as MIT-licensed**; see [the licensing decision record](docs/LICENSING-AND-PROVENANCE.md).
+- **Current work:** candidate branch `hardening/reaudit-20261225`; draft [PR #2](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/pull/2) remains unmerged.
+- **Validation:** automated CI covers Python 3.11, 3.12 and 3.13. CI results validate software tests, not live OT equipment, physical sensors, deployment hardware or independent penetration testing.
+
+## Overview
+
+Mini SOC Center is a local-first defensive security operations platform for small IT/OT environments. It brings together telemetry ingestion, asset inventory, deterministic detections, incident workflows, passive industrial visibility and an analyst-facing dashboard.
+
+**Product boundary:** Mini SOC handles monitoring and security operations. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
+
+### Design principles
+
+| Principle | Implementation |
+|---|---|
+| Local-first | Self-hosted API and SQLite; optional loopback Ollama |
+| Evidence before AI | Deterministic detections remain authoritative; AI is advisory |
+| Passive OT | Metadata visibility only; no PLC writes or active OT probing |
+| Least privilege | Viewer, analyst, collector and administrator roles |
+| Safe by default | AI disabled by default; no automatic containment |
+| Reproducible | Locked Python dependencies and multi-version CI |
+| Honest validation | Software-lab results are separated from real-host and physical acceptance |
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+    A[Windows / Linux telemetry] --> I[Authenticated ingestion API]
+    B[Syslog / CSV / findings] --> I
+    C[Zeek / Suricata metadata] --> I
+    D[Passive OT flow metadata] --> I
+    I --> N[Normalization and validation]
+    N --> E[SQLite event and asset store]
+    E --> R[Deterministic detections and correlation]
+    R --> AL[Alerts and incidents]
+    AL --> UI[Analyst console and API]
+    UI -->|Analyst-triggered only| AI[Optional local Ollama advisory]
+    AI --> UI
+    E --> AU[Append-only audit trail]
+```
+
+The diagram is a logical overview, not a claim that every sensor or external integration has been field-validated.
+
+## Capability map
+
+| Area | Current scope |
+|---|---|
+| Core SOC | Validated ingestion, asset inventory, SQLite persistence and API |
+| Detection | Deterministic rules, bounded correlation and evidence-linked alerts |
+| Incident handling | Case lifecycle, analyst notes, playbooks and report export |
+| Industrial visibility | Passive OT metadata, Zeek/Suricata adapters and durable replay |
+| AI assistance | Optional, local, analyst-triggered Ollama workflows |
+| Linux tooling | Read-only discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu |
+| Analyst interface | API-backed Streamlit console with IT/OT views |
+| Deployment | Preflight, systemd example, Nginx TLS proxy template and recovery guidance |
+
+> **Important:** the Sigma-style evaluator supports a documented subset, not full official Sigma compatibility. SQLite is a single-node/single-site profile. Live OT, physical PLC/SCADA, target-hardware capacity and production recovery acceptance remain open.
+
+---
 
 ## Current capabilities
 
@@ -32,16 +118,20 @@ The Sigma evaluator intentionally supports a documented subset; it is not full o
 - Controlled software-lab harness for Zeek/Suricata-shaped records, authenticated API ingestion, simulated outage/recovery, duplicate replay and zero-loss assertions.
 - Read-only OT visibility tab in the API-backed Streamlit console.
 
+Linux host integration also detects Kali Linux, Parrot Security OS, BlackArch/Arch and Debian/Ubuntu families, resolves already-installed native tools, and can replay a local PCAP through the host's Zeek/Suricata binaries in offline-read mode. It never installs packages, starts live capture, transmits packets or contacts PLCs. See the [Linux platform support guide](docs/LINUX-PLATFORM-SUPPORT.md).
+
 This is flow-metadata visibility, not deep packet inspection. It does not identify PLC read/write function codes, capture payloads or perform active discovery. CI software-lab results do not establish live daemon, physical PLC/SCADA or production capacity validation. See the [OT visibility guide](docs/OT-VISIBILITY.md), [software-lab validation report](docs/OT-SOFTWARE-VALIDATION-REPORT.md), and [detection/storage benchmark methodology](docs/DETECTION-BENCHMARKING.md).
 
 ### Phase 4 — Detection engineering and correlation
 Phase 4 software implementation is complete for the current scope: the versioned catalog now covers authentication and existing passive OT detections; authentication correlation uses a bounded sliding window; and the authenticated API and analyst console expose evidence-linked alert timelines. Regression tests cover IT/OT event families, authorization, timeline retrieval and a 20,000-event unmatched workload. The synthetic benchmark records runtime, SQLite footprint, backup integrity and Python-traced peak allocation (not process RSS). Deployment-specific capacity benchmarking remains a release gate. See [phase definitions](docs/PHASES.md).
 
 ### Phase 5 — Optional local AI analyst
-- Analyst-triggered, authenticated advisory endpoint backed by a loopback-only Ollama service.
-- Disabled by default; bounded to 20 normalized evidence events and excludes raw event payloads.
+- Analyst-triggered, authenticated loopback Ollama workflows for alert explanations, incident summaries and bounded analyst questions over explicitly selected events.
+- Disabled by default; each request is bounded to 20 normalized evidence events and excludes raw event payloads.
 - AI output is not persisted and cannot alter alerts, incidents, rules or OT systems.
 - CI includes loopback HTTP protocol-stub tests for request bounds and oversized-response rejection; live local-model validation remains pending. See the [local AI advisory safety guide](docs/LOCAL-AI-ADVISORY.md).
+
+Task-specific local model workspace directories are provided under `local-models/` for alert triage, incident summaries, log analysis, detection review and OT telemetry. Alert triage and incident summaries are API-integrated; the other task profiles remain reserved. Model weights and caches are ignored by Git; Ollama manages its own model store. See [local model workspace guidance](local-models/README.md).
 
 ### Phase 6 — Incident response and case management
 - Persistent incident lifecycle, assignment, severity and evidence references.
@@ -78,13 +168,14 @@ Phase 4 software implementation is complete for the current scope: the versioned
 ### Existing CSV analyst prototype
 The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and sample CSV fixtures. Optional Ollama advice is loopback-only and does not influence deterministic detections.
 
-### Kali tool orchestration (new feature branch)
+### Kali tool orchestration
 - A PowerShell module can open a Kali session over SSH or WSL, list available tools and run named defensive profiles.
+- The bridge's exported commands, fixed profile allowlist, SSH argument quoting, invalid-input rejection and WSL argument construction are tested with mocked transports on Windows PowerShell 5.1 and PowerShell 7; no real SSH/WSL session is claimed by those unit tests.
 - Initial profiles cover read-only host posture (Lynis, ss, journalctl), endpoint inventory (osquery), ClamAV detection-only malware scanning, Trivy filesystem scanning, and offline PCAP analysis (Zeek, Suricata, TShark).
 - Tool execution uses fixed argument templates, no shell invocation, evidence-root path checks, timeouts and bounded output artifacts. Tools are not silently installed.
 - Small deployments remain deterministic and AI-free; larger local deployments can use loopback-only Ollama; industrial deployments can opt into local-plus-remote AI using an HTTPS allowlisted OpenAI-compatible endpoint and explicit evidence-transfer consent.
 - The AI reviews bounded tool-output excerpts and remains advisory; autonomous browsing, model-generated shell commands and remediation are intentionally not enabled.
-- See [Kali tool orchestration guide](docs/KALI-TOOL-ORCHESTRATION.md). The implementation is in progress and has not yet passed its CI/runtime validation gates.
+- See [Kali tool orchestration guide](docs/KALI-TOOL-ORCHESTRATION.md). The PowerShell orchestration module passes mocked-transport validation on Windows PowerShell 5.1 and 7. A real authenticated SSH/WSL session to an operator-managed Kali host, including installed-tool execution and evidence review, remains a deployment acceptance test.
 
 ## Safety and deployment boundary
 - OT asset records are descriptive only. No PLC writes, active OT scans or control actions are implemented.
@@ -101,12 +192,21 @@ The `mini-ai-soc/` directory retains the earlier Streamlit analyst interface and
 
 ## Development
 
-Python 3.11+:
+Python 3.11+ (reproducible setup with the committed lock):
+
+```bash
+python -m pip install uv==0.14.0
+uv sync --all-extras --locked
+```
+
+Or install with pip for a non-locked editable development environment:
 
 ```bash
 python -m venv .venv
 python -m pip install -e ".[dev,dashboard,agents]"
 python -m minisoc.preflight
+python -m minisoc.platform_tools --json
+python tools/ot_native_sensor_replay.py --help
 pytest
 ruff check src tests agents tools
 python tools/ot_lab_harness.py --records 1000 --batch-size 100 --format both
@@ -121,8 +221,8 @@ uvicorn minisoc.api:app --host 127.0.0.1 --port 8765
 
 ## Delivery status
 
-The ten-phase roadmap is the product delivery plan. Phases 1, 2, 4, 6, 7 and 8 are complete for their documented software scopes. Phase 3 software implementation and controlled CI software-lab validation are complete; live Zeek/Suricata daemon feeds, physical PLC/SCADA acceptance, sensor failure drills and target-hardware capacity remain open isolated-lab gates. Phase 4 software implementation is complete for its documented scope; deployment-specific capacity certification remains open. Phase 5 local AI advisory includes loopback HTTP protocol-stub integration tests; live local-model acceptance remains pending. Phase 7 authenticated JSON/CSV/SARIF 2.1.0 file imports, explicit asset mapping, deduplication and remediation tracking are implemented; live scanner API connectors and continuous configuration-baseline collection remain future work. Phase 8 includes display-only collector heartbeat freshness and time-window filtering over the latest 500 returned flows; durable staleness alerts, saved filters and richer topology visualization remain open. Phase 9 includes API hardening, Dependabot and an illustrative Nginx TLS proxy template; deployed TLS/proxy verification, identity assurance, approved retention enforcement and multi-process reliability remain open. Phase 10 CI now builds and installs the wheel with dependencies, starts the API, and verifies health, authentication and asset reads; target-host systemd, upgrade/rollback and monitoring drills remain open. The latest reviewed candidate is `hardening/security-product-gate-20261224` at commit `744ae37840737ccf3bf35db3b90f212bbe87dcf6`. Its push-triggered CI run 51646489820 (run 1136) passed 333 tests on each of Python 3.11, 3.12 and 3.13, Ruff, package build and clean-wheel smoke checks, the controlled OT software-lab harness and the synthetic detection/storage benchmark. The dependency audit reported no known vulnerabilities; Bandit reported no medium/high-severity findings (eight low-severity findings remain). CodeQL run 51646489916 and the push-triggered secret-history scan run 51646489918 completed successfully. CodeQL alert counts are not asserted, and the push-triggered secret scan does not replace the first scheduled/manual full-history review across all reachable refs. Cross-cutting controls include an 8 MiB streamed API request-body cap, HTTP framing validation, optional in-process rate limiting, configurable database path, private verified backup/restore files and read-only deployment preflight; retention scheduling and policy enforcement remain intentionally absent until approved.
+The ten-phase roadmap is the product delivery plan. Phases 1, 2, 4, 6, 7 and 8 are complete for their documented software scopes. Phase 3 software scope includes passive adapters, durable spool/replay, controlled software-lab loss accounting, read-only native Linux tool discovery for Kali/Parrot/BlackArch and offline PCAP replay tooling; physical sensor daemons, PLC/SCADA equipment, sensor outage drills and target-hardware capacity remain unvalidated external gates. Phase 5 includes disabled-by-default loopback Ollama workflows for alert explanations, incident summaries and bounded analyst queries; alert triage and incident summaries are API-integrated, other model profiles remain reserved, and live Ollama model acceptance remains pending. Phase 9 includes API hardening and security workflows; production TLS/firewall validation, approved retention enforcement, identity assurance and multi-process reliability remain open. Phase 10 includes package build/install/API smoke checks and deployment templates; target-host service start/stop, upgrade/rollback and monitoring drills remain open. Candidate branch `hardening/reaudit-20261225` at final candidate head `6954025e456730a1f7fcc8d1e95af405f3d30ecd` passed CI run [51776062854 (run 1255)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51776062854): 357 tests on each of Python 3.11, 3.12 and 3.13, Ruff, package build/install/API smoke, Linux native-tool discovery and offline replay CLI checks, controlled OT software-lab harness, synthetic detection/storage benchmark, PowerShell bridge tests, dependency audit and Bandit. CodeQL run [51773113284 (run 261)](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51773113284) completed successfully. Full-history TruffleHog candidate scan [run 150](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51776062773) reported zero verified and zero unverified findings in the latest commits; all-ref aggregate scan [run 116](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/runs/51774287199) completed successfully. The preceding detailed all-ref report found zero verified secrets and four exact allowlisted unverified test-fixture findings; no candidate values were printed. No stable release is authorized.
 
-The v1.0.0 release checklist records the remaining publication gates. Work remains on the feature branch and the pull request is unmerged. Do not interpret the CI software harness as physical OT, target-hardware or production certification.
+The [Final Acceptance Playbook](docs/FINAL-ACCEPTANCE-PLAYBOOK.md) now provides live Ollama and native Linux acceptance scripts, a manual self-hosted runner workflow, deployment recovery drill, retention approval record and independent penetration-test scope. These procedures are not evidence that the external tests have already been run. The v1.0.0 release checklist records the remaining publication gates. Work remains on `hardening/reaudit-20261225`; draft PR #2 is unmerged and targets the security-product-gate branch, not `main`. Do not interpret the CI software harness as physical OT, target-hardware or production certification.
 
-See [phase definitions](docs/PHASES.md), [OT physical-lab acceptance plan](docs/OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md), [backup/restore runbook](docs/BACKUP-RESTORE-RUNBOOK.md), [event-retention design](docs/EVENT-RETENTION-POLICY-DESIGN.md), [deployment preflight](docs/DEPLOYMENT-PREFLIGHT.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).
+See [final acceptance playbook](docs/FINAL-ACCEPTANCE-PLAYBOOK.md), [retention owner approval](docs/RETENTION-OWNER-APPROVAL.md), [independent penetration test scope](docs/PENETRATION-TEST-SCOPE.md), [dependency lock guidance](docs/DEPENDENCY-LOCK.md), [phase definitions](docs/PHASES.md), [OT physical-lab acceptance plan](docs/OT-PHYSICAL-LAB-ACCEPTANCE-PLAN.md), [backup/restore runbook](docs/BACKUP-RESTORE-RUNBOOK.md), [event-retention design](docs/EVENT-RETENTION-POLICY-DESIGN.md), [deployment preflight](docs/DEPLOYMENT-PREFLIGHT.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security configuration](docs/SECURITY.md), [collector guide](docs/COLLECTORS.md), [asset inventory guide](docs/ASSET-INVENTORY.md), [deployment guide](docs/DEPLOYMENT.md), [security review](docs/SECURITY-REVIEW.md) and [OT visibility guide](docs/OT-VISIBILITY.md).

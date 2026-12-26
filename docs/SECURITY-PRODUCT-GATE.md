@@ -1,6 +1,8 @@
 # Security Product Gate — December 2026
 
-**Branch:** `hardening/security-product-gate-20261224`
+**Reviewed candidate branch:** `hardening/reaudit-20261225`
+
+**Base branch:** `hardening/security-product-gate-20261224`
 
 **Release decision:** pilot-only / conditional ship. Do not mark this branch production-certified and do not publish a stable v1 release solely on the basis of CI.
 
@@ -20,6 +22,7 @@ This document records the code changes made in this branch and the controls that
 - AI advisory requests have a per-principal sliding-window quota and bounded global/per-principal concurrency. Defaults are five requests per minute, two concurrent requests process-wide and one in-flight request per principal. These limits are in-process and must be complemented by reverse-proxy/API-gateway controls in multi-worker deployments.
 
 ### AI trust boundary
+- Alert explanations, incident summaries and analyst evidence queries share the same loopback-only, disabled-by-default advisory path, per-principal rate/concurrency limiter and evidence-ID validation. Incident/query output is not persisted; audit records retain model and evidence counts, not question text.
 - Local and remote model responses must satisfy a strict Pydantic JSON contract.
 - Every factual claim must cite event IDs from the transmitted evidence.
 - Every IOC must identify its declared type, pass syntax validation and occur in the cited event's message or host.
@@ -61,7 +64,7 @@ This branch adds or updates regression tests for:
 - SQLite storage-budget enforcement and HTTP 507 behavior;
 - account-aware authentication correlation.
 
-Latest branch-head verification is recorded for commit `744ae37840737ccf3bf35db3b90f212bbe87dcf6`: CI run 51646489820 (run 1136) passed 333 tests on each of Python 3.11, 3.12 and 3.13, Ruff, package build/clean-wheel smoke checks, controlled OT software-lab validation, synthetic detection/storage benchmark and the Windows PowerShell validation job. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high-severity findings and eight low-severity findings. CodeQL run 51646489916 and push-triggered secret-history scan 51646489918 completed successfully. This does not establish zero CodeQL alerts or complete all-ref secret-history review. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
+The final candidate branch head `6954025e456730a1f7fcc8d1e95af405f3d30ecd` passed CI run 51776062854 (run 1255): 357 tests on each of Python 3.11, 3.12 and 3.13; Ruff, package build/clean-wheel smoke checks, read-only native Linux tool discovery, offline replay CLI validation, controlled OT software-lab validation, synthetic detection/storage benchmark, Windows PowerShell 5.1/7 Kali bridge tests, analyst-only alert/incident/query AI API and console tests, deployment environment-template assertions, and dependency/static security audit. `pip-audit` reported no known vulnerabilities in the audited installed PyPI dependencies; Bandit reported no medium/high findings. CodeQL run 51776062774 (run 314) completed successfully; alert counts are not available through this interface. Candidate full-history TruffleHog run 51776062773 (run 150) and all-ref aggregate scan run 51774287199 (run 116) completed successfully. The preceding detailed aggregate report run 51773275988 (run 99) recorded zero verified secrets and four unverified findings matching exact documented test-fixture exceptions. This is not a claim of zero CodeQL alerts or a substitute for manual provenance review. CI emits a CycloneDX dependency SBOM artifact. The VCS-pinned Pillow source dependency is not covered by the PyPI advisory database audit or that generated dependency SBOM; its ImageMath overflow behavior is tested separately. Do not claim that `pip-audit` audited or that the SBOM inventories that source-built dependency.
 
 ## Explicit product and deployment boundaries
 
@@ -79,15 +82,29 @@ Latest branch-head verification is recorded for commit `744ae37840737ccf3bf35db3
 - CI's OT harness is a controlled software lab. It does not validate physical PLC/SCADA equipment, live Zeek/Suricata daemons, production sensor placement, failure recovery on target hardware or sustained production capacity.
 - No automated containment, PLC writes or other OT control-plane actions are implemented.
 
+## Live acceptance tooling added on the re-audit branch
+
+- `tools/live_ollama_acceptance.py` tests a real, already-installed local Ollama model using synthetic evidence, validates the expected JSON/no-action contract and reports inference time. It never pulls model weights. This is a model-runtime probe, not full product endpoint acceptance.
+- `tools/linux_host_acceptance.py` runs the platform discovery module and real Zeek/Suricata offline replay against an operator-supplied benign PCAP. It performs no package installation or live capture.
+- `.github/workflows/live-host-acceptance.yml` is a manual-only workflow for a dedicated self-hosted runner labelled `minisoc-acceptance`. It requires both sensors and Ollama already installed. It has not been run as part of this code change.
+- `docs/FINAL-ACCEPTANCE-PLAYBOOK.md` documents the actual model, supported Linux host, target deployment recovery, retention approval and independent assessment procedures.
+- `docs/RETENTION-OWNER-APPROVAL.md` is an unfilled approval record. Automatic deletion remains intentionally disabled; no retention values were guessed.
+- `docs/PENETRATION-TEST-SCOPE.md` defines independent assessor scope and safe rules of engagement. It is not a penetration-test report.
+- No root `LICENSE` was added because the repository owner has not selected/approved a licence or copyright holder.
+
 ## Remaining release gates
 
-1. Run the latest branch-head CI, CodeQL and TruffleHog jobs to completion and triage any resulting findings.
-2. Review the first scheduled/manual full-history TruffleHog report and scan all reachable branches; rotate and revoke any discovered credentials.
-3. Generate and review a fully pinned dependency lock with hashes and reconcile it with the CycloneDX artifact. Keep the Pillow source-build exception separately documented.
-4. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
-5. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
-6. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
-7. Run Windows PowerShell/Pester tests on the supported Windows runtime.
-8. Complete independent penetration testing and production security sign-off.
+1. Perform a target-host backup/restore, upgrade/rollback and service recovery drill.
+2. Validate TLS, proxy configuration, firewall allowlists and outbound egress rules on the actual deployment host.
+3. Complete a live isolated OT lab with Zeek/Suricata, representative controller/SCADA endpoints, sensor outage/recovery and measured event-loss/capacity results.
+4. Complete independent penetration testing and production security sign-off.
+
+Completed checks: latest branch-head CI, CodeQL execution, candidate secret-history scan, all-ref aggregate secret-history scan, Windows PowerShell 5.1/7 bridge tests, and hash-pinned dependency-lock generation/verification. CodeQL alert counts are not available through this interface; manual source/provenance review remains separate.
+
+5. Run the live Ollama model probe for every intended model and test the Mini SOC API workflows against the real local service.
+6. Run native Zeek/Suricata replay on each supported Kali, Parrot and BlackArch target host.
+7. Obtain signed retention-policy approval, then implement and independently review deletion/hold enforcement; preserve the hash-chained audit log until a checkpoint/archive design is approved.
+8. Obtain owner licence approval, add the exact canonical LICENSE text and complete source/dependency provenance review.
+9. Complete independent penetration testing and remediation/retest.
 
 Until these gates are complete, the accurate release status remains **pilot-only / conditional ship**, not production certification.
