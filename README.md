@@ -1,6 +1,6 @@
 # Mini SOC Center
 
-**Release status:** pre-1.0 development. The ten-phase product roadmap must be completed and validated before a v1.0.0 release is considered. No stable release has been published.
+**Release status:** pre-1.0 development. The ten-phase product roadmap must be completed and validated before a v1.0.0 release is considered. No stable release has been published. **Licence direction:** MIT selected by the owner, conditional on source-provenance and copyright verification; no repository-wide licence grant is made until that review is complete ([decision record](docs/LICENSING-AND-PROVENANCE.md)).
 
 A local-first defensive security operations platform for small IT/OT environments, with an OT-aware inventory model and passive-by-default design.
 
