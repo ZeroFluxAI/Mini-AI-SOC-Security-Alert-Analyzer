@@ -1,10 +1,96 @@
 # Mini SOC Center
 
-**Release status:** pre-1.0 development. The ten-phase product roadmap must be completed and validated before a v1.0.0 release is considered. No stable release has been published. **Licence direction:** MIT selected by the owner, conditional on source-provenance and copyright verification; no repository-wide licence grant is made until that review is complete ([decision record](docs/LICENSING-AND-PROVENANCE.md)).
+<p align="center">
+  <strong>Local-first security operations for small IT and OT environments</strong><br/>
+  Passive visibility · Evidence-linked detections · Analyst-led response · Optional local AI
+</p>
 
-A local-first defensive security operations platform for small IT/OT environments, with an OT-aware inventory model and passive-by-default design.
+<p align="center">
+  <a href="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/ci.yml/badge.svg?branch=hardening%2Freaudit-20261225"/></a>
+  <a href="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/actions/workflows/codeql.yml/badge.svg?branch=hardening%2Freaudit-20261225"/></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white"/>
+  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white"/>
+  <img alt="Storage" src="https://img.shields.io/badge/Storage-SQLite-003B57?logo=sqlite&logoColor=white"/>
+  <img alt="AI" src="https://img.shields.io/badge/AI-Local%20Ollama%20(optional)-111827?logo=ollama&logoColor=white"/>
+  <img alt="OT" src="https://img.shields.io/badge/OT-Passive%20visibility-orange"/>
+  <img alt="Release" src="https://img.shields.io/badge/Release-Pre--1.0-blue"/>
+  <img alt="Licence status" src="https://img.shields.io/badge/Licence-MIT%20intended%20%7C%20provenance%20pending-yellow"/>
+</p>
 
-**Product boundary:** Mini SOC handles telemetry ingestion, inventory, detections, investigations and reporting. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#architecture-at-a-glance">Architecture</a> ·
+  <a href="#capability-map">Capabilities</a> ·
+  <a href="#safety-and-deployment-boundary">Security boundaries</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#delivery-status">Roadmap status</a>
+</p>
+
+---
+
+## Project status
+
+> **Pre-release software — not certified for production or industrial control environments.** The candidate is being hardened and externally validated. Do not use it as the sole security control for a production environment.
+
+- **Release:** pre-1.0 development; no stable release published.
+- **Licence direction:** MIT selected by the owner, conditional on source-provenance and copyright verification. This repository is **not yet represented as MIT-licensed**; see [the licensing decision record](docs/LICENSING-AND-PROVENANCE.md).
+- **Current work:** candidate branch `hardening/reaudit-20261225`; draft [PR #2](https://github.com/ZeroFluxAI/Mini-AI-SOC-Security-Alert-Analyzer/pull/2) remains unmerged.
+- **Validation:** automated CI covers Python 3.11, 3.12 and 3.13. CI results validate software tests, not live OT equipment, physical sensors, deployment hardware or independent penetration testing.
+
+## Overview
+
+Mini SOC Center is a local-first defensive security operations platform for small IT/OT environments. It brings together telemetry ingestion, asset inventory, deterministic detections, incident workflows, passive industrial visibility and an analyst-facing dashboard.
+
+**Product boundary:** Mini SOC handles monitoring and security operations. NexusAI remains a separate authorized web-application testing project; it is not a dependency or feature set of this SOC.
+
+### Design principles
+
+| Principle | Implementation |
+|---|---|
+| Local-first | Self-hosted API and SQLite; optional loopback Ollama |
+| Evidence before AI | Deterministic detections remain authoritative; AI is advisory |
+| Passive OT | Metadata visibility only; no PLC writes or active OT probing |
+| Least privilege | Viewer, analyst, collector and administrator roles |
+| Safe by default | AI disabled by default; no automatic containment |
+| Reproducible | Locked Python dependencies and multi-version CI |
+| Honest validation | Software-lab results are separated from real-host and physical acceptance |
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+    A[Windows / Linux telemetry] --> I[Authenticated ingestion API]
+    B[Syslog / CSV / findings] --> I
+    C[Zeek / Suricata metadata] --> I
+    D[Passive OT flow metadata] --> I
+    I --> N[Normalization and validation]
+    N --> E[SQLite event and asset store]
+    E --> R[Deterministic detections and correlation]
+    R --> AL[Alerts and incidents]
+    AL --> UI[Analyst console and API]
+    UI -->|Analyst-triggered only| AI[Optional local Ollama advisory]
+    AI --> UI
+    E --> AU[Append-only audit trail]
+```
+
+The diagram is a logical overview, not a claim that every sensor or external integration has been field-validated.
+
+## Capability map
+
+| Area | Current scope |
+|---|---|
+| Core SOC | Validated ingestion, asset inventory, SQLite persistence and API |
+| Detection | Deterministic rules, bounded correlation and evidence-linked alerts |
+| Incident handling | Case lifecycle, analyst notes, playbooks and report export |
+| Industrial visibility | Passive OT metadata, Zeek/Suricata adapters and durable replay |
+| AI assistance | Optional, local, analyst-triggered Ollama workflows |
+| Linux tooling | Read-only discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu |
+| Analyst interface | API-backed Streamlit console with IT/OT views |
+| Deployment | Preflight, systemd example, Nginx TLS proxy template and recovery guidance |
+
+> **Important:** the Sigma-style evaluator supports a documented subset, not full official Sigma compatibility. SQLite is a single-node/single-site profile. Live OT, physical PLC/SCADA, target-hardware capacity and production recovery acceptance remain open.
+
+---
 
 ## Current capabilities
 
