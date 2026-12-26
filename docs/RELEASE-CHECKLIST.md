@@ -12,9 +12,8 @@ software CI suite does not imply production or industrial OT certification.
 - [x] Add read-only Linux-native tool discovery for Kali, Parrot, BlackArch/Arch and Debian/Ubuntu families, plus offline PCAP replay tooling; CI validates discovery, CLI contract and unit tests.
 - [x] Add task-specific local model workspaces for alert triage, incident summaries, log analysis, detection review and OT telemetry; alert triage and incident summaries are API-integrated, the analyst-query workflow uses selected event evidence, and model weights/caches are excluded from Git.
 - [x] Commit `uv.lock` for Python 3.11+ and all declared extras; CI runs `uv lock --check`. PyPI packages include SHA-256 hashes; the pinned Pillow VCS source exception is documented and separately regression-tested.
-- [ ] Choose and approve an open-source license; add the corresponding LICENSE
-      file and verify third-party dependency/license obligations. Do not publish
-      with an assumed or invented license.
+- [x] Record the owner's MIT licence direction, explicitly conditional on source-provenance and copyright verification; see [Licensing and Source-Provenance Decision](LICENSING-AND-PROVENANCE.md).
+- [ ] Complete the file/history/contributor and third-party provenance review, resolve rights questions, then add the canonical root LICENSE. Do not apply MIT to unverified third-party material.
 - [x] Run full-history TruffleHog on the candidate and an audit-only aggregate of all listed active branch histories; zero verified secrets and four exact allowlisted unverified test fixtures.
 - [ ] Review repository contents for secrets, local databases, customer data,
       generated artifacts and accidental personal information.
@@ -42,7 +41,8 @@ software CI suite does not imply production or industrial OT certification.
 - [ ] Execute target-install service restart, backup/restore, upgrade and rollback drills.
 - [ ] Obtain signed owner-approved retention periods/holds and implement/test the approved enforcement design.
 - [ ] Complete an independent penetration test and retest all reportable findings.
-- [ ] Select and approve the repository licence; add canonical root LICENSE and complete source/dependency provenance review.
+- [x] Record MIT as the owner's intended licence direction, conditional on provenance review.
+- [ ] Complete source/dependency provenance review and add the canonical root LICENSE only after rights are verified.
 
 ## Security and operational readiness
 - [ ] Complete a final human review of authentication, authorization, secret
